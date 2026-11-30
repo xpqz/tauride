@@ -16,6 +16,8 @@ const entries = [
   'src', 'lib', 'style', '_/version.js', '_/monaco',
   'node_modules/jquery/dist',
   'node_modules/toastr/build',
+  'node_modules/marked/lib/marked.umd.js',
+  'node_modules/dompurify/dist/purify.min.js',
   // Buffer for the webview (tauri/shim.js loads it as a CommonJS module).
   'node_modules/buffer',
   'node_modules/base64-js',

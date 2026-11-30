@@ -23,9 +23,11 @@ function build() {
   console.info(`v${version}`);
 }
 
-const include = /^$|^\/(D\.png|favicon[^/]*|[^/]*\.html|licence)$|^\/(src|lib)(\/|$)|^\/_$|^\/_\/version\.js$|^\/_\/monaco(\/|$)|^\/style($|\/(fonts|img)|.*\.css$)|^\/node_modules$|^\/node_modules\/(jquery|toastr)(\/|$)/;
+const include = /^$|^\/(D\.png|favicon[^/]*|[^/]*\.html|licence)$|^\/(src|lib)(\/|$)|^\/_$|^\/_\/version\.js$|^\/_\/monaco(\/|$)|^\/style($|\/(fonts|img)|.*\.css$)|^\/node_modules$|^\/node_modules\/(jquery|toastr|marked|dompurify)(\/|$)/;
 const exclude = file => /toastr\/(?!build($|\/toastr.min))/.test(file)
-  || /jquery\/(?!dist($|\/jquery\.min\.js))/.test(file) || /\.map$/.test(file);
+  || /jquery\/(?!dist($|\/jquery\.min\.js))/.test(file) || /\.map$/.test(file)
+  || /marked\/(?!lib($|\/marked\.umd\.js))/.test(file)
+  || /dompurify\/(?!dist($|\/purify\.min\.js))/.test(file);
 
 function zerofootprint() {
   build();
