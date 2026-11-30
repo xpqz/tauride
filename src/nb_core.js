@@ -48,7 +48,49 @@
     };
   };
 
-  const api = { parseNotebook };
+  // The Dyalog kernel handles these itself; a session has no use for them.
+  const kernelOnly = /^\s*(%suspend\b|\]dinput\b)/i;
+  const quote = (t) => `'${t.replace(/'/g, "''")}'`;
+  // A ∇ block typed into the session would open the editor, so a terminated
+  // block is defined in one line with ⎕FX. ⎕FX reports a rejected definition
+  // as a number rather than a name; the wrapper turns that into text.
+  const fx = (header, body) => {
+    const defn = body.length ? [header, ...body].map(quote).join(' ') : `,⊂${quote(header)}`;
+    return `{0≠10|⎕DR ⍵:'DEFN ERROR'}⎕FX ${defn}`;
+  };
+
+  // The lines to send to the session for one code cell. Never runs anything.
+  const adaptCell = (source) => {
+    const lines = String(source).split(/\r?\n/)
+      .filter((l) => l.trim() !== '' && !kernelOnly.test(l));
+    const out = [];
+    for (let i = 0; i < lines.length; i++) {
+      const t = lines[i].trim();
+      if (t.length > 1 && t[0] === '∇') {
+        let j = i + 1;
+        while (j < lines.length && lines[j].trim() !== '∇') j++;
+        if (j < lines.length) {
+          out.push(fx(t.slice(1).trim(), lines.slice(i + 1, j)));
+          i = j;
+          continue;
+        }
+      }
+      out.push(lines[i]);
+    }
+    return out;
+  };
+
+  // The first command that replaces or ends the workspace, as written.
+  const destructiveCommand = (lines) => {
+    for (const line of lines) {
+      const code = line.replace(/'(?:[^']|'')*'/g, "''").replace(/⍝.*/, '');
+      const m = /^\s*(\)(?:clear|load|xload|off)\b)/i.exec(code) || /(⎕OFF)\b/i.exec(code);
+      if (m) return m[1];
+    }
+    return null;
+  };
+
+  const api = { parseNotebook, adaptCell, destructiveCommand };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else {
     root.nbCore = api;
