@@ -81,6 +81,7 @@ D.cmds = [
   ['NEW','New session',             [D.mac?'Cmd+N':'Ctrl+N']],
   ['NX' ,'Next match',              []],
   ['OWS','Open Workspace',          [D.mac?'Cmd+O':'Ctrl+O']],
+  ['ONB','Open Notebook…',          []],
   ['PAT','Pause all Threads',       []],
   ['POE','Pause on Error',          []],
   ['PRF','Show preferences',        D.mac?['Cmd+,']:[]],

@@ -227,3 +227,50 @@ test('replays traffic recorded from Dyalog', () => {
     assert.deepEqual(ev, c.events, c.name);
   });
 });
+
+test('splitMyst separates admonition fences from Markdown', () => {
+  const parts = nb.splitMyst('before\n\n```{note} A title\nbody line\n```\n\nafter');
+  assert.deepEqual(parts, [
+    { kind: 'md', text: 'before\n' },
+    { kind: 'admonition', type: 'note', text: 'body line' },
+    { kind: 'md', text: '\nafter' },
+  ]);
+  assert.deepEqual(nb.splitMyst('```{tip}\nt\n```')[0], { kind: 'admonition', type: 'tip', text: 't' });
+  assert.equal(nb.splitMyst('```{warning}\nw\n```')[0].type, 'warning');
+});
+
+test('splitMyst leaves unterminated and other fences as Markdown', () => {
+  const open = '```{note}\nnever closed';
+  assert.deepEqual(nb.splitMyst(open), [{ kind: 'md', text: open }]);
+  const code = 'x\n```{code-cell} apl\n1+1\n```\ny';
+  assert.deepEqual(nb.splitMyst(code), [{ kind: 'md', text: code }]);
+  assert.deepEqual(nb.splitMyst('plain'), [{ kind: 'md', text: 'plain' }]);
+  assert.deepEqual(nb.splitMyst(''), []);
+});
+
+test('resolveImageSrc maps relative paths under the notebook directory', () => {
+  const base = 'ridefile://localhost';
+  assert.equal(nb.resolveImageSrc('img/a b.png', '/n/c', base), 'ridefile://localhost/n/c/img/a%20b.png');
+  assert.equal(nb.resolveImageSrc('../x.png', '/n/c', base), 'ridefile://localhost/n/x.png');
+  assert.equal(nb.resolveImageSrc('./y.png', '/n/c', base), 'ridefile://localhost/n/c/y.png');
+  assert.equal(nb.resolveImageSrc('z.png', 'C:\\n\\c', 'http://ridefile.localhost'), 'http://ridefile.localhost/C:/n/c/z.png');
+});
+
+test('resolveImageSrc leaves absolute and unknown-location sources alone', () => {
+  const base = 'ridefile://localhost';
+  assert.equal(nb.resolveImageSrc('https://e/x.png', '/n/c', base), null);
+  assert.equal(nb.resolveImageSrc('data:image/png;base64,AA', '/n/c', base), null);
+  assert.equal(nb.resolveImageSrc('//e/x.png', '/n/c', base), null);
+  assert.equal(nb.resolveImageSrc('/abs/x.png', '/n/c', base), null);
+  assert.equal(nb.resolveImageSrc('a.png', null, null), null);
+  assert.equal(nb.resolveImageSrc('a.png', '/n/c', null), null);
+  assert.equal(nb.resolveImageSrc('a.png', null, base), null);
+});
+
+test('sanitizeOptions forbids page-altering tags but not inline style', () => {
+  const f = nb.sanitizeOptions.FORBID_TAGS;
+  ['style', 'form', 'input', 'button', 'textarea', 'select', 'iframe', 'object', 'embed', 'link', 'meta', 'base']
+    .forEach((t) => assert.ok(f.includes(t), t));
+  assert.ok(!f.includes('span'));
+  assert.equal(nb.sanitizeOptions.FORBID_ATTR, undefined);
+});

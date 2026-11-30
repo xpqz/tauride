@@ -1,0 +1,32 @@
+.nb {
+	background-color: @SW_BG;
+	color: @THEME_WIN_FG;
+}
+.nb_notice {
+	background-color: @THEME_SECONDARY_DIM;
+	color: @LABEL_COL;
+}
+.nb_md {
+	pre {
+		background-color: @THEME_SECONDARY_DIM;
+	}
+	th, td {
+		border: 1px solid @LABEL_COL;
+	}
+	a {
+		color: @THEME_HIGHLIGHT;
+		text-decoration: underline;
+	}
+}
+.nb_admonition {
+	background-color: fade(@THEME_PRIMARY, 12);
+	border-left-color: @THEME_PRIMARY;
+	&.nb_tip {
+		border-left-color: #2e9e5b;
+		background-color: fade(#2e9e5b, 12);
+	}
+	&.nb_warning {
+		border-left-color: #d9822b;
+		background-color: fade(#d9822b, 12);
+	}
+}
