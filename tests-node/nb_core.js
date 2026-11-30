@@ -266,3 +266,11 @@ test('resolveImageSrc leaves absolute and unknown-location sources alone', () =>
   assert.equal(nb.resolveImageSrc('a.png', '/n/c', null), null);
   assert.equal(nb.resolveImageSrc('a.png', null, base), null);
 });
+
+test('sanitizeOptions forbids page-altering tags but not inline style', () => {
+  const f = nb.sanitizeOptions.FORBID_TAGS;
+  ['style', 'form', 'input', 'button', 'textarea', 'select', 'iframe', 'object', 'embed', 'link', 'meta', 'base']
+    .forEach((t) => assert.ok(f.includes(t), t));
+  assert.ok(!f.includes('span'));
+  assert.equal(nb.sanitizeOptions.FORBID_ATTR, undefined);
+});

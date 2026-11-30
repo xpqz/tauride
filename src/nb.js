@@ -7,14 +7,19 @@
   const pending = {}; // id -> { nb, title } handed from open() to the layout component
   let nextId = 1;
 
-  const sanitize = (html) => DOMPurify.sanitize(html);
+  const sanitize = (html) => DOMPurify.sanitize(html, core().sanitizeOptions);
   const fileBase = () => {
     if (!D.el) return null;
     return D.win ? 'http://ridefile.localhost' : 'ridefile://localhost';
   };
-  const openLink = (a) => {
-    const href = a.getAttribute('href');
-    if (!href) return;
+  // One handler on the notebook root covers every link in Markdown and in
+  // outputs: nothing navigates the page, and only web and mail links open.
+  const onLinkClick = (e) => {
+    const a = e.target.closest && e.target.closest('a');
+    if (!a) return;
+    e.preventDefault();
+    const href = a.getAttribute('href') || '';
+    if (!/^(https?:|mailto:)/i.test(href)) return;
     if (D.openExternal) D.openExternal(href);
     else window.open(href, '_blank', 'noopener');
   };
@@ -33,10 +38,6 @@
     root.querySelectorAll('img').forEach((img) => {
       const r = core().resolveImageSrc(img.getAttribute('src') || '', dir, fileBase());
       if (r) img.setAttribute('src', r);
-    });
-    root.querySelectorAll('a').forEach((a) => {
-      a.rel = 'noopener noreferrer';
-      a.onclick = (e) => { e.preventDefault(); openLink(a); };
     });
     return root;
   };
@@ -118,6 +119,7 @@
       this.cellEls = [];
       this.outEls = [];
       this.el = div('nb');
+      this.el.addEventListener('click', onLinkClick);
       this.header = div('nb_header');
       this.el.appendChild(this.header);
       if (!parsed.runnable) {
@@ -185,6 +187,7 @@
     delete pending[state.id];
     if (!p) { container.getElement().append(div('nb_empty')); return undefined; }
     const { nb } = p;
+    notebooks.add(nb);
     nb.container = container;
     container.getElement().append(nb.el);
     container.on('destroy', () => nb.close());
@@ -221,10 +224,16 @@
     const nb = new Notebook(parsed, name, dir);
     const id = nextId; nextId += 1;
     pending[id] = { nb };
-    notebooks.add(nb);
-    addToLayout({
-      type: 'component', componentName: 'nb', componentState: { id }, title: name,
-    });
+    try {
+      addToLayout({
+        type: 'component', componentName: 'nb', componentState: { id }, title: name,
+      });
+    } catch (e) {
+      delete pending[id];
+      nb.close();
+      $.err(e.message, 'Open Notebook');
+      return null;
+    }
     return nb;
   };
 
