@@ -258,7 +258,12 @@
   };
 
   const api = {
-    parseNotebook, adaptCell, destructiveCommand, createRunner, splitMyst, resolveImageSrc,
+    parseNotebook,
+    adaptCell,
+    destructiveCommand,
+    createRunner,
+    splitMyst,
+    resolveImageSrc,
     sanitizeOptions,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
