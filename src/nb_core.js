@@ -1,4 +1,4 @@
-// Notebook pane (#173): the part that needs neither the DOM nor Tauri, so
+// Notebook pane: the part that needs neither the DOM nor Tauri, so
 // `npm run test:unit` can drive it. It loads as a plain script in the webview
 // (D.nbCore) and as a module in node.
 (function nbCoreModule(root) {
@@ -91,6 +91,9 @@
     return found ? found[1] : null;
   };
 
+  // destructiveCommand on a cell as written, before adaptCell quotes ∇ bodies.
+  const destructiveInCell = (source) => destructiveCommand(String(source).split(/\r?\n/));
+
   // Runs lines against the session, one in flight at a time, and turns the
   // RIDE traffic that follows each into cell output. `recv` must see every
   // message after the IDE has handled it; `io.exec` types a line into the
@@ -153,7 +156,9 @@
           return;
         case 'OpenWindow':
         case 'UpdateWindow':
-          if (a.debugger && !cutting) line.cutDue = true;
+          // A tracer is cut back only when this line caused it: the person's
+          // own suspension can also report its window while a cell runs.
+          if (a.debugger && !cutting && (line.errored || run.interrupted)) line.cutDue = true;
           return;
         case 'ShowHTML':
           if (!cutting) line.parts.push({ kind: 'html', value: a.html });
@@ -285,14 +290,17 @@
   const sanitizeOptions = {
     FORBID_TAGS: [
       'style', 'form', 'input', 'button', 'textarea', 'select',
-      'iframe', 'object', 'embed', 'link', 'meta', 'base',
+      'iframe', 'object', 'embed', 'link', 'meta', 'base', 'map', 'area',
     ],
+    // Prefixes id and name, so content cannot shadow globals such as __RIDE__.
+    SANITIZE_NAMED_PROPS: true,
   };
 
   const api = {
     parseNotebook,
     adaptCell,
     destructiveCommand,
+    destructiveInCell,
     createRunner,
     canRun,
     runCells,

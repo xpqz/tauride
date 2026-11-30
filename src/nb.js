@@ -1,4 +1,4 @@
-// Notebook pane (#173): a Jupyter notebook shown as a Golden Layout tab.
+// Notebook pane: a Jupyter notebook shown as a Golden Layout tab.
 // Markdown, stored HTML and stored outputs are sanitised with DOMPurify
 // before they reach the DOM; nothing here evaluates notebook content.
 (function Nb() {
@@ -15,10 +15,10 @@
   // One handler on the notebook root covers every link in Markdown and in
   // outputs: nothing navigates the page, and only web and mail links open.
   const onLinkClick = (e) => {
-    const a = e.target.closest && e.target.closest('a');
+    const a = e.target.closest && e.target.closest('a, area');
     if (!a) return;
     e.preventDefault();
-    const href = a.getAttribute('href') || '';
+    const href = a.getAttribute('href') || a.getAttribute('xlink:href') || '';
     if (!/^(https?:|mailto:)/i.test(href)) return;
     if (D.openExternal) D.openExternal(href);
     else window.open(href, '_blank', 'noopener');
@@ -113,6 +113,9 @@
     if (!runner) {
       runner = core().createRunner({
         exec: (l) => {
+          // se.add reverts unsent edits when it echoes a line, unless the
+          // draft is preserved; the flag lasts until the next prompt.
+          if (D.ide.wins[0]) D.ide.wins[0].preserveDraft = true;
           D.send('Execute', { trace: 0, text: `      ${l}\n` });
           D.ide.getStats();
         },
@@ -160,7 +163,8 @@
 
   const runCell = (o, i, done) => {
     const { nb } = o;
-    const lines = core().adaptCell(nb.editors[i] ? nb.editors[i].getValue() : nb.cells[i].source);
+    const source = nb.editors[i] ? nb.editors[i].getValue() : nb.cells[i].source;
+    const lines = core().adaptCell(source);
     o.cell = i;
     nb.setOutputs(i, []);
     nb.cellEls[i].classList.add('nb_running');
@@ -182,7 +186,7 @@
         done: (d) => finish({ interrupted: d.interrupted }),
       });
     };
-    const cmd = core().destructiveCommand(lines);
+    const cmd = core().destructiveInCell(source);
     if (!cmd) { start(); return; }
     $.confirm(`This cell runs ${cmd}, which replaces or ends the workspace. Run it?`, 'Run Notebook Cell', (yes) => {
       if (owner !== o) return;
@@ -205,13 +209,12 @@
   };
 
   // One open notebook. el is the pane's root; cellEls[i] holds cell i, whose
-  // outputs live in outputEl(i); editors[i] is the Monaco editor of a code
+  // outputs live in outEls[i]; editors[i] is the Monaco editor of a code
   // cell and undefined for other cells.
   class Notebook {
     constructor(parsed, name, dir) {
       this.cells = parsed.cells;
       this.runnable = parsed.runnable;
-      this.kernel = parsed.kernel;
       this.name = name;
       this.dir = dir;
       this.editors = [];
@@ -220,6 +223,7 @@
       this.outEls = [];
       this.el = div('nb');
       this.el.addEventListener('click', onLinkClick);
+      this.el.addEventListener('auxclick', onLinkClick);
       this.header = div('nb_header');
       this.el.appendChild(this.header);
       if (!parsed.runnable) {
@@ -321,7 +325,7 @@
       const title = why || '';
       [this.runBtn, this.runAllBtn].forEach((b) => { b.disabled = !!why; b.title = title; });
       this.stopBtn.disabled = !owns;
-      this.stopBtn.title = owns ? '' : 'nothing of this notebook is running';
+      this.stopBtn.title = owns ? '' : 'Nothing in this notebook is running';
       this.editors.forEach((e) => e && e.updateOptions({ readOnly: !!why }));
     }
 
@@ -351,8 +355,6 @@
       this.cellEls[i].classList.remove('nb_running');
       this.clearWaiting(i);
     }
-
-    outputEl(i) { return this.outEls[i]; }
 
     setOutputs(i, outputs) {
       const el = this.outEls[i];
@@ -431,6 +433,7 @@
   const baseOf = (p) => p.replace(/^.*[\\/]/, '');
 
   const pick = async () => {
+    if (!D.ide || !D.ide.gl) { $.err('Connect to a session first.', 'Open Notebook'); return; }
     if (D.el) {
       const options = {
         title: 'Open Notebook',
