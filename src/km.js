@@ -210,7 +210,13 @@
         });
       });
     },
-    ONB() { D.nb.pick(); },
+    ONB() {
+      if (D.el && D.ide.floating) {
+        D.ipc.of.ride_master.emit('ONB');
+        return;
+      }
+      D.nb.pick().catch((e) => $.err(e.message, 'Open Notebook'));
+    },
     async OWS() {
       if (D.el && D.ide.floating) {
         D.ipc.of.ride_master.emit('OWS');
