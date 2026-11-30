@@ -48,8 +48,10 @@ test('drops %suspend and ]dinput', () => {
   assert.deepEqual(nb.adaptCell('%suspend on\n]dinput\nf←{\n⍵+1\n}\n\nf 2'), ['f←{', '⍵+1', '}', 'f 2']);
 });
 test('∇ blocks become one ⎕FX line', () => {
-  assert.deepEqual(nb.adaptCell("1+1\n∇r←f x\nr←'it''s',x\n∇\nf 2"),
-    ['1+1', "{0≠10|⎕DR ⍵:'DEFN ERROR'}⎕FX 'r←f x' 'r←''it''''s'',x'", 'f 2']);
+  assert.deepEqual(
+    nb.adaptCell("1+1\n∇r←f x\nr←'it''s',x\n∇\nf 2"),
+    ['1+1', "{0≠10|⎕DR ⍵:'DEFN ERROR'}⎕FX 'r←f x' 'r←''it''''s'',x'", 'f 2'],
+  );
   assert.deepEqual(nb.adaptCell('∇f\n∇'), ["{0≠10|⎕DR ⍵:'DEFN ERROR'}⎕FX ,⊂'f'"]);
 });
 test('an unterminated ∇ block is sent as typed', () => {
@@ -60,4 +62,168 @@ test('finds commands that replace the workspace', () => {
   assert.equal(nb.destructiveCommand([')XLOAD dfns']), ')XLOAD');
   assert.equal(nb.destructiveCommand(['x←1 ⋄ ⎕OFF']), '⎕OFF');
   assert.equal(nb.destructiveCommand([')copy dfns', "'⎕OFF'"]), null);
+});
+
+// The run state machine: one line in flight at a time, driven by RIDE messages.
+const drive = () => {
+  const io = { calls: [], exec(l) { io.calls.push(['exec', l]); }, send(c, a) { io.calls.push(['send', c, a]); } };
+  const ev = [];
+  const r = nb.createRunner(io);
+  const h = {
+    output: (o) => ev.push(o),
+    waiting: (p) => ev.push({ waiting: p }),
+    done: (d) => ev.push({ done: d }),
+  };
+  return {
+    io, ev, r, h,
+  };
+};
+const prompt = (r, type) => r.recv('SetPromptType', { type });
+const out = (r, result, type = 1) => r.recv('AppendSessionOutput', { result, type });
+
+test('runs lines in order and collects each line\'s output', () => {
+  const {
+    io, ev, r, h,
+  } = drive();
+  r.run(['1+1', '2+2'], h);
+  assert.deepEqual(io.calls, [['exec', '1+1']]);
+  r.recv('EchoInput', { input: '      1+1\n' }); prompt(r, 0); out(r, '2\n'); prompt(r, 1);
+  assert.deepEqual(io.calls.at(-1), ['exec', '2+2']);
+  out(r, '4\n'); prompt(r, 1);
+  assert.deepEqual(ev, [{ kind: 'text', value: '2' }, { kind: 'text', value: '4' }, { done: { error: false, interrupted: false } }]);
+});
+test('continues after an error and cuts back once per tracer', () => {
+  const {
+    io, ev, r, h,
+  } = drive();
+  r.run(['f 0', '3'], h);
+  out(r, 'DOMAIN ERROR\n'); r.recv('HadError', { error: 11 });
+  r.recv('OpenWindow', { debugger: 1, token: 5 });
+  r.recv('OpenWindow', { debugger: 1, token: 6 });
+  assert.equal(io.calls.length, 1); // nothing is sent at prompt 0
+  prompt(r, 1); // the error's own prompt
+  assert.deepEqual(io.calls.filter((c) => c[1] === '→').length, 1);
+  assert.deepEqual(io.calls.at(-1), ['exec', '→']);
+  r.recv('EchoInput', { input: '      →\n' }); prompt(r, 0); out(r, 'cut-back noise\n'); prompt(r, 1);
+  assert.deepEqual(io.calls.at(-1), ['exec', '3']);
+  out(r, '3\n'); prompt(r, 1);
+  assert.deepEqual(ev[0], { kind: 'error', value: 'DOMAIN ERROR' });
+  assert.deepEqual(ev.at(-1), { done: { error: true, interrupted: false } });
+});
+test('incomplete block', () => {
+  const {
+    io, ev, r, h,
+  } = drive();
+  r.run(['f←{'], h); prompt(r, 3);
+  assert.deepEqual(io.calls.at(-1), ['send', 'ExitMultilineInput', {}]);
+  prompt(r, 1);
+  assert.match(ev[0].value, /incomplete code block/);
+});
+test('continuation lines at prompt 3', () => {
+  const { io, r, h } = drive();
+  r.run(['f←{', '⍵', '}'], h); prompt(r, 3);
+  assert.deepEqual(io.calls.at(-1), ['exec', '⍵']);
+});
+test('waiting for ⍞ input', () => {
+  const { ev, r, h } = drive();
+  r.run(['⍞'], h); prompt(r, 4);
+  assert.deepEqual(ev, [{ waiting: 4 }]);
+});
+test('ShowHTML goes to the cell', () => {
+  const { ev, r, h } = drive();
+  r.run(['x'], h); r.recv('ShowHTML', { title: 't', html: '<b>x</b>' }); prompt(r, 1);
+  assert.deepEqual(ev[0], { kind: 'html', value: '<b>x</b>' });
+});
+test('interrupt: weak then strong, stops after the current line', () => {
+  const {
+    io, ev, r, h,
+  } = drive();
+  r.run(['⎕DL 9', '1'], h); r.interrupt(); r.interrupt();
+  assert.deepEqual(io.calls.slice(1), [['send', 'WeakInterrupt', {}], ['send', 'StrongInterrupt', {}]]);
+  prompt(r, 1);
+  assert.equal(io.calls.length, 3);
+  assert.deepEqual(ev.at(-1), { done: { error: false, interrupted: true } });
+});
+test('abort', () => {
+  const {
+    io, ev, r, h,
+  } = drive();
+  r.run(['1', '2'], h); r.abort(); prompt(r, 1);
+  assert.equal(io.calls.length, 1); assert.deepEqual(ev, []); assert.equal(r.busy(), false);
+});
+test('ignores traffic when idle', () => {
+  const { io, r } = drive(); prompt(r, 1); r.recv('OpenWindow', { debugger: 1 });
+  assert.deepEqual(io.calls, []);
+});
+test('UpdateWindow of a tracer also schedules one cut-back', () => {
+  const { io, r, h } = drive();
+  r.run(['f 0', '3'], h);
+  r.recv('HadError', { error: 11 });
+  r.recv('UpdateWindow', { debugger: 1, token: 5 });
+  r.recv('UpdateWindow', { debugger: 1, token: 5 });
+  prompt(r, 1);
+  assert.equal(io.calls.filter((c) => c[1] === '→').length, 1);
+  assert.deepEqual(io.calls.at(-1), ['exec', '→']);
+});
+test('after an interrupt a continuation prompt sends no further block line', () => {
+  const {
+    io, ev, r, h,
+  } = drive();
+  r.run(['f←{', '⍵', '}'], h);
+  r.interrupt();
+  prompt(r, 3);
+  assert.deepEqual(io.calls.at(-1), ['send', 'ExitMultilineInput', {}]);
+  assert.equal(io.calls.filter((c) => c[0] === 'exec').length, 1);
+  prompt(r, 1);
+  assert.equal(ev.at(-1).done.interrupted, true);
+  assert.equal(io.calls.filter((c) => c[0] === 'exec').length, 1);
+});
+test('a line\'s outputs keep their arrival order', () => {
+  const { ev, r, h } = drive();
+  r.run(['x'], h);
+  out(r, 'a\n'); out(r, 'b\n'); r.recv('ShowHTML', { html: '<i>' }); out(r, 'c\n'); prompt(r, 1);
+  assert.deepEqual(ev.slice(0, 3), [{ kind: 'text', value: 'a\nb' }, { kind: 'html', value: '<i>' }, { kind: 'text', value: 'c' }]);
+  const d = drive();
+  d.r.run(['x'], d.h);
+  d.r.recv('ShowHTML', { html: '<i>' }); out(d.r, 'c\n'); prompt(d.r, 1);
+  assert.deepEqual(d.ev.slice(0, 2), [{ kind: 'html', value: '<i>' }, { kind: 'text', value: 'c' }]);
+});
+test('run throws while running', () => {
+  const { r, h } = drive();
+  r.run(['1'], h);
+  assert.equal(r.busy(), true);
+  assert.throws(() => r.run(['2'], h));
+});
+test('blank continuation prompt and echoes are not output', () => {
+  const { ev, r, h } = drive();
+  r.run(['{', '}'], h); out(r, '      {\n', 14); out(r, '      ', 1); prompt(r, 3);
+  out(r, '      }\n', 11); out(r, ' {} \n', 2); prompt(r, 1);
+  assert.deepEqual(ev, [{ kind: 'text', value: ' {} ' }, { done: { error: false, interrupted: false } }]);
+});
+
+test('replays traffic recorded from Dyalog', () => {
+  const { cases } = JSON.parse(fixture('ride-traffic.json'));
+  assert.ok(cases.length > 0);
+  cases.forEach((c) => {
+    const {
+      io, ev, r, h,
+    } = drive();
+    let used = 0;
+    r.run(c.lines, h);
+    c.script.forEach(([kind, a, b]) => {
+      if (kind === 'recv' || kind === 'interrupt') {
+        assert.equal(io.calls.length, used, `${c.name}: a send was made before ${a || kind}`);
+        if (kind === 'recv') r.recv(a, b); else r.interrupt();
+      }
+      if (kind === 'expect') {
+        const call = io.calls[used];
+        used += 1;
+        assert.ok(call, `${c.name}: expected ${a} ${b}, got no call`);
+        assert.equal(call[0], a, `${c.name}: call kind`);
+        assert.equal(call[1], b, `${c.name}: call`);
+      }
+    });
+    assert.equal(io.calls.length, used, `${c.name}: unconsumed calls`);
+    assert.deepEqual(ev, c.events, c.name);
+  });
 });
