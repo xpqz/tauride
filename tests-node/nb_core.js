@@ -274,3 +274,48 @@ test('sanitizeOptions forbids page-altering tags but not inline style', () => {
   assert.ok(!f.includes('span'));
   assert.equal(nb.sanitizeOptions.FORBID_ATTR, undefined);
 });
+
+test('canRun', () => {
+  const s = { connected: 1, promptType: 1, pending: [] };
+  assert.equal(nb.canRun(s), null);
+  assert.equal(nb.canRun({ ...s, connected: 0 }), 'not connected');
+  assert.equal(nb.canRun({ ...s, promptType: 0 }), 'the interpreter is busy');
+  assert.equal(nb.canRun({ ...s, promptType: 2 }), 'the session is waiting for input');
+  assert.equal(nb.canRun({ ...s, promptType: 4 }), 'the session is waiting for input');
+  assert.equal(nb.canRun({ ...s, promptType: 3 }), 'the session has unfinished multi-line input');
+  assert.equal(nb.canRun({ ...s, pending: ['x'] }), 'the session has queued input');
+});
+
+const sequence = (indices) => {
+  const log = [];
+  const dones = [];
+  const c = nb.runCells(indices, (i, done) => { log.push(i); dones.push(done); });
+  return { log, dones, c };
+};
+test('runCells steps in order, each after the previous is done', () => {
+  const { log, dones } = sequence([2, 3, 5]);
+  assert.deepEqual(log, [2]);
+  dones[0]({ interrupted: false });
+  assert.deepEqual(log, [2, 3]);
+  dones[1]({ interrupted: false });
+  dones[2]({ interrupted: false });
+  assert.deepEqual(log, [2, 3, 5]);
+});
+test('runCells stops after an interrupted cell', () => {
+  const { log, dones } = sequence([2, 3, 5]);
+  dones[0]({ interrupted: false });
+  dones[1]({ interrupted: true });
+  assert.deepEqual(log, [2, 3]);
+});
+test('runCells cancel prevents further steps', () => {
+  const { log, dones, c } = sequence([2, 3, 5]);
+  c.cancel();
+  dones[0]({ interrupted: false });
+  assert.deepEqual(log, [2]);
+});
+test('runCells ignores a second done for the same step', () => {
+  const { log, dones } = sequence([2, 3, 5]);
+  dones[0]({ interrupted: false });
+  dones[0]({ interrupted: false });
+  assert.deepEqual(log, [2, 3]);
+});

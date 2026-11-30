@@ -104,6 +104,103 @@
     return me;
   };
 
+  // One runner serves every notebook, so a single line is in flight in the
+  // session at a time. `owner` is set from the start of a run until it ends
+  // and records which notebook it belongs to.
+  let runner = null;
+  let owner = null;
+  const getRunner = () => {
+    if (!runner) {
+      runner = core().createRunner({
+        exec: (l) => { D.ide.exec([`      ${l}`], 0); },
+        send: (name, args) => { D.send(name, args); },
+      });
+    }
+    return runner;
+  };
+  const sessionState = () => {
+    const ide = D.ide || {};
+    return {
+      connected: !!(ide.connected && !ide.dead && ide.promptReceived),
+      promptType: ide.promptType,
+      pending: ide.pending,
+    };
+  };
+  // Why this notebook cannot start a run now, or null.
+  const whyNot = () => {
+    if (owner) return 'a notebook is running';
+    return core().canRun(sessionState());
+  };
+
+  const refresh = () => {
+    const why = whyNot();
+    notebooks.forEach((nb) => nb.applyRunState(why, owner && owner.nb === nb));
+  };
+
+  const endRun = (o) => {
+    if (owner !== o) return;
+    owner = null;
+    refresh();
+  };
+
+  // Ends the run if `nb` (or any notebook, when omitted) owns it. The line
+  // in flight keeps running in the session; no further output is collected.
+  const abort = (nb) => {
+    if (!owner || (nb && owner.nb !== nb)) return;
+    const o = owner;
+    owner = null;
+    if (o.seq) o.seq.cancel();
+    if (runner) runner.abort();
+    o.nb.endCell(o.cell);
+    refresh();
+  };
+
+  const runCell = (o, i, done) => {
+    const { nb } = o;
+    const lines = core().adaptCell(nb.editors[i] ? nb.editors[i].getValue() : nb.cells[i].source);
+    o.cell = i;
+    nb.setOutputs(i, []);
+    nb.cellEls[i].classList.add('nb_running');
+    const finish = (r) => {
+      nb.endCell(i);
+      o.cell = null;
+      done(r);
+    };
+    const start = () => {
+      const why = core().canRun(sessionState());
+      if (why) {
+        nb.appendOutput(i, { kind: 'error', value: `Not run: ${why}.` });
+        finish({ interrupted: true });
+        return;
+      }
+      getRunner().run(lines, {
+        output: (out) => nb.appendOutput(i, out),
+        waiting: () => nb.showWaiting(i),
+        done: (d) => finish({ interrupted: d.interrupted }),
+      });
+    };
+    const cmd = core().destructiveCommand(lines);
+    if (!cmd) { start(); return; }
+    $.confirm(`This cell runs ${cmd}, which replaces or ends the workspace. Run it?`, 'Run Notebook Cell', (yes) => {
+      if (owner !== o) return;
+      if (yes) { start(); return; }
+      nb.appendOutput(i, { kind: 'text', value: `Skipped: not running ${cmd}.` });
+      finish({ interrupted: false });
+    });
+  };
+
+  const runCells = (nb, indices) => {
+    if (!nb.runnable || !indices.length || whyNot()) return;
+    const o = { nb, seq: null, cell: null };
+    owner = o;
+    refresh();
+    const last = indices[indices.length - 1];
+    o.seq = core().runCells(indices, (i, done) => runCell(o, i, (r) => {
+      if (r.interrupted || i === last) endRun(o);
+      done(r);
+    }));
+  };
+
   // One open notebook. el is the pane's root; cellEls[i] holds cell i, whose
   // outputs live in outputEl(i); editors[i] is the Monaco editor of a code
   // cell and undefined for other cells.
@@ -126,6 +223,8 @@
         const n = div('nb_notice');
         n.textContent = `This notebook is for the ${parsed.kernel || 'unknown'} kernel; it can be read but not run.`;
         this.header.appendChild(n);
+      } else {
+        this.buildToolbar();
       }
       this.body = div('nb_cells');
       this.el.appendChild(this.body);
@@ -159,8 +258,83 @@
     // are created only once the pane's element is attached.
     attach() {
       this.hosts.forEach((host, i) => {
-        if (host && !this.editors[i]) this.editors[i] = makeEditor(host, this.cells[i].source);
+        if (host && !this.editors[i]) {
+          const ed = makeEditor(host, this.cells[i].source);
+          this.editors[i] = ed;
+          if (this.runnable) {
+            ed.addCommand(monaco.KeyMod.Shift + monaco.KeyCode.Enter, () => this.runCell(i));
+            ed.onDidFocusEditorText(() => { this.current = i; });
+          }
+        }
       });
+      refresh();
+    }
+
+    buildToolbar() {
+      const bar = div('nb_toolbar');
+      const button = (label, onClick) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = label;
+        b.addEventListener('click', onClick);
+        bar.appendChild(b);
+        return b;
+      };
+      this.runBtn = button('Run cell', () => this.runCurrent());
+      this.runAllBtn = button('Run all', () => this.runAll());
+      this.stopBtn = button('Interrupt', () => { if (runner) runner.interrupt(); });
+      this.header.appendChild(bar);
+    }
+
+    codeIndices() {
+      return this.cells.map((c, i) => (c.type === 'code' ? i : -1)).filter((i) => i >= 0);
+    }
+
+    runCell(i) { runCells(this, [i]); }
+
+    runAll() { runCells(this, this.codeIndices()); }
+
+    runCurrent() {
+      const i = this.current != null ? this.current : this.codeIndices()[0];
+      if (i != null) this.runCell(i);
+    }
+
+    // Run controls follow the session: `why` is the reason a run cannot
+    // start (null when it can); the editors are read-only whenever it cannot.
+    applyRunState(why, owns) {
+      if (!this.runnable) return;
+      const title = why || '';
+      [this.runBtn, this.runAllBtn].forEach((b) => { b.disabled = !!why; b.title = title; });
+      this.stopBtn.disabled = !owns;
+      this.stopBtn.title = owns ? '' : 'nothing of this notebook is running';
+      this.editors.forEach((e) => e && e.updateOptions({ readOnly: !!why }));
+    }
+
+    appendOutput(i, o) {
+      const el = this.outEls[i];
+      if (!el) return;
+      this.clearWaiting(i);
+      el.appendChild(renderOutput(o));
+    }
+
+    showWaiting(i) {
+      const el = this.outEls[i];
+      if (!el || el.querySelector('.nb_waiting')) return;
+      const n = div('nb_waiting');
+      n.textContent = 'Waiting for input in the session.';
+      el.appendChild(n);
+    }
+
+    clearWaiting(i) {
+      const el = this.outEls[i];
+      const n = el && el.querySelector('.nb_waiting');
+      if (n) n.remove();
+    }
+
+    endCell(i) {
+      if (i == null || !this.cellEls[i]) return;
+      this.cellEls[i].classList.remove('nb_running');
+      this.clearWaiting(i);
     }
 
     outputEl(i) { return this.outEls[i]; }
@@ -173,6 +347,7 @@
     }
 
     close() {
+      abort(this);
       this.editors.forEach((e) => e && e.dispose());
       this.editors = [];
       this.hosts = [];
@@ -268,7 +443,25 @@
     inp.click();
   };
 
+  // ide.js passes every message here after its own handler has run, so
+  // ide.promptType is current when the runner sends the next line.
+  const recv = (name, args) => {
+    if (!notebooks.size) return;
+    try {
+      if (runner) runner.recv(name, args);
+      if (name === 'SetPromptType' || name === 'Disconnect' || name === 'SysError') refresh();
+    } catch (e) {
+      setTimeout(() => { throw e; }); // surfaced without stopping the message queue
+    }
+  };
+
   D.nb = {
-    notebooks, open, pick, mount,
+    notebooks,
+    open,
+    pick,
+    mount,
+    recv,
+    claimsHTML: () => !!(runner && runner.busy()),
+    disconnected: () => { abort(); refresh(); },
   };
 }());
