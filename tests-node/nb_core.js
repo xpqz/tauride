@@ -43,3 +43,21 @@ test('maps each output type', () => {
   assert.deepEqual(out({ output_type: 'display_data', data: { 'image/png': 'QUJD\n', 'text/plain': 'p' } }), [{ kind: 'png', value: 'QUJD' }]);
   assert.deepEqual(out({ output_type: 'execute_result', data: { 'text/plain': ['1 ', '2'] } }), [{ kind: 'text', value: '1 2' }]);
 });
+
+test('drops %suspend and ]dinput', () => {
+  assert.deepEqual(nb.adaptCell('%suspend on\n]dinput\nf←{\n⍵+1\n}\n\nf 2'), ['f←{', '⍵+1', '}', 'f 2']);
+});
+test('∇ blocks become one ⎕FX line', () => {
+  assert.deepEqual(nb.adaptCell("1+1\n∇r←f x\nr←'it''s',x\n∇\nf 2"),
+    ['1+1', "{0≠10|⎕DR ⍵:'DEFN ERROR'}⎕FX 'r←f x' 'r←''it''''s'',x'", 'f 2']);
+  assert.deepEqual(nb.adaptCell('∇f\n∇'), ["{0≠10|⎕DR ⍵:'DEFN ERROR'}⎕FX ,⊂'f'"]);
+});
+test('an unterminated ∇ block is sent as typed', () => {
+  assert.deepEqual(nb.adaptCell('∇f\n1'), ['∇f', '1']);
+});
+test('finds commands that replace the workspace', () => {
+  assert.equal(nb.destructiveCommand(['  )clear   ⍝ clean', '1']), ')clear');
+  assert.equal(nb.destructiveCommand([')XLOAD dfns']), ')XLOAD');
+  assert.equal(nb.destructiveCommand(['x←1 ⋄ ⎕OFF']), '⎕OFF');
+  assert.equal(nb.destructiveCommand([')copy dfns', "'⎕OFF'"]), null);
+});
