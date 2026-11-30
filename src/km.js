@@ -203,6 +203,7 @@
         });
       });
     },
+    ONB() { D.nb.pick(); },
     async OWS() {
       if (D.el && D.ide.floating) {
         D.ipc.of.ride_master.emit('OWS');
