@@ -247,8 +247,19 @@
     return fileBase + encodeURI(`/${stack.join('/')}`);
   };
 
+  // DOMPurify options for notebook HTML. Inline style attributes stay (the
+  // kernel's text wrappers use them); tags that restyle the page, submit
+  // forms, embed documents or change its base URL do not.
+  const sanitizeOptions = {
+    FORBID_TAGS: [
+      'style', 'form', 'input', 'button', 'textarea', 'select',
+      'iframe', 'object', 'embed', 'link', 'meta', 'base',
+    ],
+  };
+
   const api = {
     parseNotebook, adaptCell, destructiveCommand, createRunner, splitMyst, resolveImageSrc,
+    sanitizeOptions,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else {
