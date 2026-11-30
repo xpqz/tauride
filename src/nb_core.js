@@ -64,33 +64,150 @@
     const lines = String(source).split(/\r?\n/)
       .filter((l) => l.trim() !== '' && !kernelOnly.test(l));
     const out = [];
-    for (let i = 0; i < lines.length; i++) {
+    let i = 0;
+    while (i < lines.length) {
       const t = lines[i].trim();
+      let j = i + 1;
       if (t.length > 1 && t[0] === '∇') {
-        let j = i + 1;
-        while (j < lines.length && lines[j].trim() !== '∇') j++;
-        if (j < lines.length) {
-          out.push(fx(t.slice(1).trim(), lines.slice(i + 1, j)));
-          i = j;
-          continue;
-        }
+        while (j < lines.length && lines[j].trim() !== '∇') j += 1;
       }
-      out.push(lines[i]);
+      if (t.length > 1 && t[0] === '∇' && j < lines.length) {
+        out.push(fx(t.slice(1).trim(), lines.slice(i + 1, j)));
+        i = j + 1;
+      } else {
+        out.push(lines[i]);
+        i += 1;
+      }
     }
     return out;
   };
 
   // The first command that replaces or ends the workspace, as written.
   const destructiveCommand = (lines) => {
-    for (const line of lines) {
+    const found = lines.map((line) => {
       const code = line.replace(/'(?:[^']|'')*'/g, "''").replace(/⍝.*/, '');
-      const m = /^\s*(\)(?:clear|load|xload|off)\b)/i.exec(code) || /(⎕OFF)\b/i.exec(code);
-      if (m) return m[1];
-    }
-    return null;
+      return /^\s*(\)(?:clear|load|xload|off)\b)/i.exec(code) || /(⎕OFF)\b/i.exec(code);
+    }).find(Boolean);
+    return found ? found[1] : null;
   };
 
-  const api = { parseNotebook, adaptCell, destructiveCommand };
+  // Runs lines against the session, one in flight at a time, and turns the
+  // RIDE traffic that follows each into cell output. `recv` must see every
+  // message after the IDE has handled it; `io.exec` types a line into the
+  // session and is a no-op while the interpreter is busy (prompt type 0).
+  const createRunner = (io) => {
+    let run = null;
+    const fresh = () => ({
+      parts: [], errored: false, cutDue: false, cutSent: false,
+    });
+
+    const flush = () => {
+      const kind = run.line.errored ? 'error' : 'text';
+      const emit = (chunks) => {
+        const value = chunks.join('').replace(/\n$/, '');
+        if (value !== '') run.h.output({ kind, value });
+      };
+      let chunks = [];
+      run.line.parts.forEach((p) => {
+        if (typeof p === 'string') chunks.push(p);
+        else {
+          emit(chunks);
+          chunks = [];
+          run.h.output(p);
+        }
+      });
+      emit(chunks);
+    };
+    const sendLine = () => { io.exec(run.lines[run.i]); };
+    const finishLine = () => {
+      flush();
+      if (run.line.errored) run.anyError = true;
+      if (run.interrupted || run.i + 1 >= run.lines.length) {
+        const { h, anyError, interrupted } = run;
+        run = null;
+        h.done({ error: anyError, interrupted });
+        return;
+      }
+      run.i += 1;
+      run.line = fresh();
+      sendLine();
+    };
+    const asText = (a) => (a && a.result != null ? String(a.result) : '');
+
+    const recv = (name, args) => {
+      if (!run) return;
+      const a = args || {};
+      const { line } = run;
+      const cutting = line.cutSent;
+      switch (name) {
+        case 'AppendSessionOutput': {
+          const t = a.type;
+          if (cutting || t === 11 || t === 14) return;
+          const text = asText(a);
+          if (t === 1 && /^\s*$/.test(text)) return;
+          line.parts.push(text);
+          return;
+        }
+        case 'HadError':
+          if (!cutting) line.errored = true;
+          return;
+        case 'OpenWindow':
+        case 'UpdateWindow':
+          if (a.debugger && !cutting) line.cutDue = true;
+          return;
+        case 'ShowHTML':
+          if (!cutting) line.parts.push({ kind: 'html', value: a.html });
+          return;
+        case 'SetPromptType':
+          if (a.type === 2 || a.type === 4) run.h.waiting(a.type);
+          else if (a.type === 3) {
+            if (!run.interrupted && run.i + 1 < run.lines.length) {
+              run.i += 1;
+              sendLine();
+            } else {
+              io.send('ExitMultilineInput', {});
+              line.errored = true;
+              line.parts.push('INPUT INTERRUPT: incomplete code block\n');
+            }
+          } else if (a.type === 1) {
+            if (line.cutDue && !line.cutSent) {
+              line.cutSent = true;
+              io.exec('\u2192');
+            } else finishLine();
+          }
+          break;
+        default:
+      }
+    };
+
+    return {
+      run(lines, h) {
+        if (run) throw new Error('a run is already in progress');
+        run = {
+          lines, h, i: 0, line: fresh(), anyError: false, interrupted: false, interrupts: 0,
+        };
+        if (!lines.length) {
+          run = null;
+          h.done({ error: false, interrupted: false });
+          return;
+        }
+        sendLine();
+      },
+      recv,
+      interrupt() {
+        if (!run) return;
+        run.interrupted = true;
+        io.send(run.interrupts ? 'StrongInterrupt' : 'WeakInterrupt', {});
+        run.interrupts += 1;
+      },
+      abort() { run = null; },
+      busy: () => !!run,
+    };
+  };
+
+  const api = {
+    parseNotebook, adaptCell, destructiveCommand, createRunner,
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else {
     root.nbCore = api;
