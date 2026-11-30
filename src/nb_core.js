@@ -205,6 +205,38 @@
     };
   };
 
+  // Why a notebook cannot send a line to the session now, or null. Input is
+  // accepted only at the normal prompt with nothing queued behind it.
+  const canRun = ({ connected, promptType, pending }) => {
+    if (!connected) return 'not connected';
+    if (promptType === 0) return 'the interpreter is busy';
+    if (promptType === 2 || promptType === 4) return 'the session is waiting for input';
+    if (promptType === 3) return 'the session has unfinished multi-line input';
+    if (pending && pending.length) return 'the session has queued input';
+    return null;
+  };
+
+  // Calls step(i, done) for each index in turn, the next only after done. A
+  // sequence ends after a done reporting an interrupt or after cancel().
+  const runCells = (indices, step) => {
+    let k = 0;
+    let cancelled = false;
+    const next = () => {
+      if (cancelled || k >= indices.length) return;
+      const i = indices[k];
+      k += 1;
+      let called = false;
+      step(i, (r) => {
+        if (called || cancelled) return;
+        called = true;
+        if (r && r.interrupted) return;
+        next();
+      });
+    };
+    next();
+    return { cancel() { cancelled = true; } };
+  };
+
   // MyST admonition fences (```{note} Title ... ```) become their own parts;
   // any other fence, and a fence that never closes, stays in the Markdown.
   const splitMyst = (md) => {
@@ -262,6 +294,8 @@
     adaptCell,
     destructiveCommand,
     createRunner,
+    canRun,
+    runCells,
     splitMyst,
     resolveImageSrc,
     sanitizeOptions,

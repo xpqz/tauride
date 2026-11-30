@@ -62,3 +62,20 @@
 	font-family: @APL_FONT;
 	white-space: pre-wrap;
 }
+.nb_toolbar {
+	display: flex;
+	gap: 6px;
+	margin-bottom: 8px;
+	button {
+		padding: 2px 10px;
+		cursor: pointer;
+		&:disabled {
+			cursor: default;
+			opacity: 0.5;
+		}
+	}
+}
+.nb_waiting {
+	padding: 2px 0;
+	font-style: italic;
+}
