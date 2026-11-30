@@ -267,6 +267,38 @@ test('resolveImageSrc leaves absolute and unknown-location sources alone', () =>
   assert.equal(nb.resolveImageSrc('a.png', null, base), null);
 });
 
+test('sanitizeOptions forbids image maps and prefixes named properties', () => {
+  assert.ok(nb.sanitizeOptions.FORBID_TAGS.includes('map'));
+  assert.ok(nb.sanitizeOptions.FORBID_TAGS.includes('area'));
+  assert.equal(nb.sanitizeOptions.SANITIZE_NAMED_PROPS, true);
+});
+
+test('destructiveInCell sees ⎕OFF inside a ∇ block and ignores quoted text', () => {
+  assert.equal(nb.destructiveInCell('∇ bye\n⎕OFF\n∇\nbye'), '⎕OFF');
+  assert.equal(nb.destructiveInCell('1\r\n)clear\n2'), ')clear');
+  assert.equal(nb.destructiveInCell("'⎕OFF'\n1+1"), null);
+  assert.equal(nb.destructiveCommand(nb.adaptCell('∇ bye\n⎕OFF\n∇\nbye')), null);
+});
+
+test('a tracer window without an error schedules no cut-back', () => {
+  ['OpenWindow', 'UpdateWindow'].forEach((m) => {
+    const { io, r, h } = drive();
+    r.run(['foo', '3'], h);
+    r.recv(m, { debugger: 1, token: 5 });
+    prompt(r, 1);
+    assert.equal(io.calls.filter((c) => c[1] === '→').length, 0, m);
+    assert.deepEqual(io.calls.at(-1), ['exec', '3']);
+  });
+});
+test('a tracer window after an interrupt schedules a cut-back', () => {
+  const { io, r, h } = drive();
+  r.run(['foo', '3'], h);
+  r.interrupt();
+  r.recv('OpenWindow', { debugger: 1, token: 5 });
+  prompt(r, 1);
+  assert.deepEqual(io.calls.at(-1), ['exec', '→']);
+});
+
 test('sanitizeOptions forbids page-altering tags but not inline style', () => {
   const f = nb.sanitizeOptions.FORBID_TAGS;
   ['style', 'form', 'input', 'button', 'textarea', 'select', 'iframe', 'object', 'embed', 'link', 'meta', 'base']

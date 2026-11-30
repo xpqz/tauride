@@ -315,6 +315,7 @@
       srv.on('LOG', () => D.commands.LOG());
       srv.on('NEW', () => D.commands.NEW());
       srv.on('OWS', () => D.commands.OWS());
+      srv.on('ONB', () => D.commands.ONB());
       srv.on('RIDE', ([type, payload]) => D.send(type, payload));
     });
     return D.ipc.server.start();
