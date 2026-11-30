@@ -205,8 +205,66 @@
     };
   };
 
+  // MyST admonition fences (```{note} Title ... ```) become their own parts;
+  // any other fence, and a fence that never closes, stays in the Markdown.
+  const splitMyst = (md) => {
+    const lines = String(md).split(/\r?\n/);
+    const parts = [];
+    let buf = [];
+    const flushMd = () => {
+      if (buf.length) parts.push({ kind: 'md', text: buf.join('\n') });
+      buf = [];
+    };
+    let i = 0;
+    while (i < lines.length) {
+      const open = /^```\{(note|tip|warning)\}/.exec(lines[i]);
+      let j = i + 1;
+      if (open) while (j < lines.length && !/^```\s*$/.test(lines[j])) j += 1;
+      if (open && j < lines.length) {
+        flushMd();
+        parts.push({ kind: 'admonition', type: open[1], text: lines.slice(i + 1, j).join('\n') });
+        i = j + 1;
+      } else {
+        buf.push(lines[i]);
+        i += 1;
+      }
+    }
+    flushMd();
+    return parts.filter((p) => p.kind !== 'md' || p.text !== '');
+  };
+
+  // The URL an image in a Markdown cell loads from, or null to leave the
+  // source as written (absolute, data:, protocol-relative, or no known
+  // notebook location).
+  const resolveImageSrc = (src, dir, fileBase) => {
+    if (dir == null || fileBase == null) return null;
+    if (/^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(src)) return null;
+    const stack = [];
+    `${dir.replace(/\\/g, '/')}/${src.replace(/\\/g, '/')}`.split('/').forEach((seg) => {
+      if (seg === '..') stack.pop();
+      else if (seg !== '' && seg !== '.') stack.push(seg);
+    });
+    return fileBase + encodeURI(`/${stack.join('/')}`);
+  };
+
+  // DOMPurify options for notebook HTML. Inline style attributes stay (the
+  // kernel's text wrappers use them); tags that restyle the page, submit
+  // forms, embed documents or change its base URL do not.
+  const sanitizeOptions = {
+    FORBID_TAGS: [
+      'style', 'form', 'input', 'button', 'textarea', 'select',
+      'iframe', 'object', 'embed', 'link', 'meta', 'base',
+    ],
+  };
+
   const api = {
-    parseNotebook, adaptCell, destructiveCommand, createRunner,
+    parseNotebook,
+    adaptCell,
+    destructiveCommand,
+    createRunner,
+    splitMyst,
+    resolveImageSrc,
+    sanitizeOptions,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else {

@@ -1,0 +1,64 @@
+.nb {
+	height: 100%;
+	overflow: auto;
+	box-sizing: border-box;
+	padding: 8px 16px;
+	font-family: @SANS_SERIF_FONT;
+}
+.nb_notice {
+	padding: 4px 8px;
+	margin-bottom: 8px;
+	font-size: 12px;
+}
+.nb_cell {
+	margin-bottom: 10px;
+}
+.nb_code {
+	min-height: 20px;
+	.monaco-editor, .overflow-guard {
+		border-radius: 3px;
+	}
+}
+.nb_md {
+	line-height: 1.5;
+	img {
+		max-width: 100%;
+	}
+	pre, code {
+		font-family: @APL_FONT;
+	}
+	pre {
+		padding: 6px 8px;
+		overflow: auto;
+	}
+	table {
+		border-collapse: collapse;
+	}
+	th, td {
+		padding: 2px 8px;
+	}
+	a {
+		cursor: pointer;
+	}
+}
+.nb_admonition {
+	margin: 8px 0;
+	padding: 2px 12px;
+	border-left: 4px solid;
+}
+.nb_outputs {
+	margin-top: 2px;
+}
+.nb_out {
+	margin: 2px 0;
+	font-family: @APL_FONT;
+	white-space: pre-wrap;
+	overflow: auto;
+}
+.nb_png {
+	max-width: 100%;
+}
+.nb_raw {
+	font-family: @APL_FONT;
+	white-space: pre-wrap;
+}

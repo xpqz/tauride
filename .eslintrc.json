@@ -18,7 +18,9 @@
         "D":true,
         "monaco":true,
         "GoldenLayout":true,
-        "toastr":true
+        "toastr":true,
+        "marked":true,
+        "DOMPurify":true
 
     },
     "settings": {
