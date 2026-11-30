@@ -112,7 +112,10 @@
   const getRunner = () => {
     if (!runner) {
       runner = core().createRunner({
-        exec: (l) => { D.ide.exec([`      ${l}`], 0); },
+        exec: (l) => {
+          D.send('Execute', { trace: 0, text: `      ${l}\n` });
+          D.ide.getStats();
+        },
         send: (name, args) => { D.send(name, args); },
       });
     }
@@ -262,7 +265,19 @@
           const ed = makeEditor(host, this.cells[i].source);
           this.editors[i] = ed;
           if (this.runnable) {
-            ed.addCommand(monaco.KeyMod.Shift + monaco.KeyCode.Enter, () => this.runCell(i));
+            // Monaco's keybinding service is shared by all editors, so the
+            // binding is scoped to this editor with a context.
+            const key = monaco.KeyMod.Shift + monaco.KeyCode.Enter;
+            const when = `editorId == ${ed.getId()}`;
+            const run = () => this.runCell(i);
+            if (D.mac) {
+              const command = `nb-run-${ed.getId()}`;
+              const ds = [
+                monaco.editor.registerCommand(command, run),
+                monaco.editor.addKeybindingRules([{ command, keybinding: key, when }]),
+              ];
+              ed.onDidDispose(() => ds.forEach((d) => d.dispose()));
+            } else ed.addCommand(key, run, when);
             ed.onDidFocusEditorText(() => { this.current = i; });
           }
         }
@@ -282,7 +297,7 @@
       };
       this.runBtn = button('Run cell', () => this.runCurrent());
       this.runAllBtn = button('Run all', () => this.runAll());
-      this.stopBtn = button('Interrupt', () => { if (runner) runner.interrupt(); });
+      this.stopBtn = button('Interrupt', () => { if (runner && runner.busy()) runner.interrupt(); else abort(this); });
       this.header.appendChild(bar);
     }
 
