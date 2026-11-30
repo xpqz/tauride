@@ -239,7 +239,7 @@ Also add a replay test driven by `tests-node/fixtures/nb/ride-traffic.json` (alr
 
 **Files:**
 - Create: `src/nb.js`
-- Create: `style/nb.less` (or the project's style source convention; check `npm run css` inputs) and include it where the other pane styles are
+- Create: `style/less/layout/notebook.less` and `style/less/colour/notebook.less` (picked up by the globs in `style/layout.less` and the theme files; colours use the theme variables in `style/less/themes/`)
 - Create: `tests-node/fixtures/nb/hostile.ipynb` (Markdown with `<script>alert(1)</script>`, `<img src=x onerror=alert(1)>`, `[x](javascript:alert(1))`; a stored `text/html` output with the same)
 - Modify: `package.json`, `package-lock.json` (add `marked`, `dompurify`)
 - Modify: `index.html` (script tags for `marked`, `dompurify`, `src/nb_core.js`, `src/nb.js` after `src/agent.js`)
