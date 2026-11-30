@@ -143,9 +143,9 @@ Algorithm (one line in flight at a time):
 1. `run` sends `lines[0]` via `io.exec`.
 2. `AppendSessionOutput` with `type !== 14` and `EchoInput` are handled as in `agent_core.js` `recv`: echoes are not output; other text is appended to the current line's buffer.
 3. `HadError` marks the current line as errored.
-4. `OpenWindow` with `debugger` truthy while a line is in flight: `io.exec('→')` once for that line, and mark a cut-back outstanding. Output and the echo of `→` until the cut-back's prompt are not part of the cell.
+4. `OpenWindow` with `debugger` truthy while a line is in flight marks a cut-back due for that line (once, however many tracers open). The `→` is not sent at once: `ide.exec` ignores input while the prompt is 0.
 5. `ShowHTML`: `h.output({ kind: 'html', value: args.html })`.
-6. `SetPromptType`: `0` ignored; `2`/`4` → `h.waiting(type)`; `3` → send the next line, or if none remain, `io.send('ExitMultilineInput', {})`, mark errored and buffer `INPUT INTERRUPT: incomplete code block`; `1` → if a cut-back is outstanding, the first type-1 prompt after the `→` echo clears it and finishes the line; otherwise it finishes the line.
+6. `SetPromptType`: `0` ignored; `2`/`4` → `h.waiting(type)`; `3` → send the next line, or if none remain, `io.send('ExitMultilineInput', {})`, mark errored and buffer `INPUT INTERRUPT: incomplete code block`; `1` → if a cut-back is due and not yet sent, `io.exec('→')` and keep the line open; output from then until the next type-1 prompt is not part of the cell, and that prompt finishes the line. Otherwise the prompt finishes the line.
 7. Finishing a line flushes its buffer as one output (`kind: 'error'` if errored, else `'text'`, lines joined with `\n`, skipped when empty), then sends the next line, or calls `done`. An error does not stop the remaining lines.
 
 - [ ] **Step 1: Write the failing tests.** A helper drives a runner with a fake `io` recording `exec`/`send` calls and a handler recording events:
@@ -175,11 +175,12 @@ test('continues after an error and cuts back once per tracer', () => {
   r.run(['f 0', '3'], h);
   out(r, 'DOMAIN ERROR\n'); r.recv('HadError', { error: 11 });
   r.recv('OpenWindow', { debugger: 1, token: 5 });
-  r.recv('OpenWindow', { debugger: 1, token: 5 });
+  r.recv('OpenWindow', { debugger: 1, token: 6 });
+  assert.equal(io.calls.length, 1); // nothing is sent at prompt 0
+  prompt(r, 1); // the error's own prompt
   assert.deepEqual(io.calls.filter((c) => c[1] === '→').length, 1);
-  prompt(r, 1); // the error's own prompt, before the → echo
-  assert.equal(io.calls.at(-1)[1], '→');
-  r.recv('EchoInput', { input: '      →\n' }); prompt(r, 1);
+  assert.deepEqual(io.calls.at(-1), ['exec', '→']);
+  r.recv('EchoInput', { input: '      →\n' }); prompt(r, 0); out(r, 'cut-back noise\n'); prompt(r, 1);
   assert.deepEqual(io.calls.at(-1), ['exec', '3']);
   out(r, '3\n'); prompt(r, 1);
   assert.deepEqual(ev[0], { kind: 'error', value: 'DOMAIN ERROR' });
