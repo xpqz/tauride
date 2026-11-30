@@ -141,12 +141,13 @@ A `∇` block opens on a line whose trimmed text starts with `∇` and closes on
 Algorithm (one line in flight at a time):
 
 1. `run` sends `lines[0]` via `io.exec`.
-2. `AppendSessionOutput` with `type !== 14` and `EchoInput` are handled as in `agent_core.js` `recv`: echoes are not output; other text is appended to the current line's buffer.
+2. `EchoInput`, and `AppendSessionOutput` of `type` 11 or 14, are echoes, not output. `AppendSessionOutput` of `type` 1 whose text is only blanks is the multi-line continuation prompt, not output. Any other `AppendSessionOutput` text is appended to the current line's buffer as received.
 3. `HadError` marks the current line as errored.
 4. `OpenWindow` with `debugger` truthy while a line is in flight marks a cut-back due for that line (once, however many tracers open). The `→` is not sent at once: `ide.exec` ignores input while the prompt is 0.
 5. `ShowHTML`: `h.output({ kind: 'html', value: args.html })`.
 6. `SetPromptType`: `0` ignored; `2`/`4` → `h.waiting(type)`; `3` → send the next line, or if none remain, `io.send('ExitMultilineInput', {})`, mark errored and buffer `INPUT INTERRUPT: incomplete code block`; `1` → if a cut-back is due and not yet sent, `io.exec('→')` and keep the line open; output from then until the next type-1 prompt is not part of the cell, and that prompt finishes the line. Otherwise the prompt finishes the line.
-7. Finishing a line flushes its buffer as one output (`kind: 'error'` if errored, else `'text'`, lines joined with `\n`, skipped when empty), then sends the next line, or calls `done`. An error does not stop the remaining lines.
+7. Finishing a line flushes its buffer as one output (`kind: 'error'` if errored, else `'text'`; the chunks concatenated with one trailing `\n` removed; skipped when empty), then sends the next line, or calls `done`. An error does not stop the remaining lines. `done.error` is true when any line errored.
+8. An interrupt that suspends a function arrives as `HadError` (1002) and a tracer, so step 4 cuts it back before `done`; after an interrupt no further cell lines are sent.
 
 - [ ] **Step 1: Write the failing tests.** A helper drives a runner with a fake `io` recording `exec`/`send` calls and a handler recording events:
 
@@ -227,6 +228,8 @@ test('ignores traffic when idle', () => {
 });
 ```
 
+Also add a replay test driven by `tests-node/fixtures/nb/ride-traffic.json` (already committed): traffic recorded from Tauride against Dyalog 21.0, with the runner's expected sends interleaved. Its `_about` field defines the step format. For each case: `run(case.lines, h)`, then walk `script` in order — deliver each `recv` step to `runner.recv`, call `runner.interrupt()` on an `interrupt` step, and on an `expect` step assert that the runner's next unconsumed `io` call is exactly that `exec` text or `send` name; at the end assert no unconsumed calls remain and that the handler events equal `case.events` exactly. The hand-written tests above that disagree with the fixture's output format (for example `'2'` without its newline) follow the fixture.
+
 - [ ] **Step 2: Run** `node --test tests-node/nb_core.js` — new tests FAIL.
 - [ ] **Step 3: Implement `createRunner`.**
 - [ ] **Step 4: Run** `npm run test:unit` — PASS.
@@ -247,13 +250,16 @@ test('ignores traffic when idle', () => {
 
 **Interfaces:**
 - Consumes: `D.nbCore.parseNotebook` (Task 1).
+- Produces in `src/nb_core.js` (unit-tested first, RED then GREEN, in `tests-node/nb_core.js`):
+  - `splitMyst(md: string) -> Array<{ kind: 'md', text: string } | { kind: 'admonition', type: 'note'|'tip'|'warning', text: string }>` — splits out ```` ```{note} ```` / `{tip}` / `{warning}` fences (the fence line may carry a title after the brace, which is dropped); other ```` ```{…} ```` fences stay inside `md` text. Tests: a note between two paragraphs gives three parts in order; an unterminated fence stays `md`; ```` ```{code-cell} ```` stays `md`.
+  - `resolveImageSrc(src: string, dir: string|null, fileBase: string|null) -> string|null` — `null` (leave as is) for absolute URLs, `data:` and `//` sources, or when `dir`/`fileBase` is null; otherwise `fileBase + encodeURI(normalised absolute path)`. Tests: `('img/a b.png', '/n/c', 'ridefile://localhost')` → `'ridefile://localhost/n/c/img/a%20b.png'`; `('../x.png', '/n/c', …)` → `…/n/x.png`; `('https://e/x.png', …)` → `null`; `('a.png', null, null)` → `null`.
 - Produces: `D.nb.open(text: string, name: string, dir: string|null)` adds a tab titled `name`; `D.nb.notebooks` is the set of open `Notebook` objects. Each `Notebook` has `cells` (parsed), `el` (root DOM), `cellEls[i]`, `outputEl(i)`, `setOutputs(i, Output[])`, `editors[i]` (Monaco for code cells), `close()`.
 
 - [ ] **Step 1: Add dependencies:** `npm install marked dompurify`, then `rm -rf node_modules && npm ci` — clean. Note the browser build files (`marked/lib/marked.umd.js`, `dompurify/dist/purify.min.js`; confirm the paths in the installed packages) and use them in `index.html` and `tauri/stage.js`.
 - [ ] **Step 2: Implement `src/nb.js`:**
   - `ONB` (in `km.js`, calling `D.nb.pick()`): desktop (`window.__RIDE__`) uses `D.el.dialog.showOpenDialog(D.wm.main().native, { title: 'Open Notebook', filters: [{ name: 'Jupyter Notebook', extensions: ['ipynb'] }], properties: ['openFile'] })` and reads with `nodeRequire('fs').readFileSync(p, 'utf8')`; browser uses an `<input type=file accept=.ipynb>` and `File.text()`. Parse errors go to `$.err(message, 'Open Notebook')`.
   - The component is added to the layout as a new stack item next to the session the way `ide.js` adds editors (`gl.root.contentItems[0]` → `addChild({ type: 'component', componentName: 'nb', componentState: { id }, title: name })`).
-  - Markdown: `DOMPurify.sanitize(marked.parse(src))`. Before parsing, rewrite MyST fences ```` ```{note|tip|warning} … ``` ```` to `<div class="nb_admonition nb_<kind>">` + parsed body + `</div>`; other ```` ```{…} ```` fences stay code blocks. Desktop: relative `img` `src` resolves against the notebook's directory via `ridefile://` the way `src/wm.js` `appUrl` builds it; browser leaves them. Links open externally (`D.openExternal` if present, else `target=_blank rel=noopener`).
+  - Markdown: for each part of `splitMyst(src)`, `DOMPurify.sanitize(marked.parse(text))`; admonitions are wrapped in `<div class="nb_admonition nb_<type>">`. After sanitising (DOMPurify strips unknown schemes such as `ridefile:`), set each `img` `src` from `resolveImageSrc(src, dir, fileBase)`, where `fileBase` is `'ridefile://localhost'` (`'http://ridefile.localhost'` on Windows), as `src/wm.js` builds it, and `null` in the browser. Links open externally (`D.openExternal` if present, else `target=_blank rel=noopener`).
   - Code cells: one Monaco editor each, `language: 'apl'`, Ride's current theme and font, `automaticLayout`, height set from `getContentHeight()` on `onDidContentSizeChange`, no minimap, no scrollbars.
   - Outputs: `text` in `<pre class="nb_out">`; `error` in `<pre class="nb_out nb_err">` using the session error colour; `html` via `DOMPurify.sanitize(value)` inline; `png` as `<img src="data:image/png;base64,…">`.
   - Non-runnable notebooks show a one-line notice: `This notebook is for the <kernel> kernel; it can be read but not run.`
@@ -272,6 +278,7 @@ test('ignores traffic when idle', () => {
 
 **Interfaces:**
 - Consumes: `adaptCell`, `destructiveCommand` (Task 2); `createRunner` (Task 3); `Notebook` (Task 4).
+- Produces: `nbCore.runCells(indices: number[], step: (i: number, done: (r: { interrupted: boolean }) => void) => void) -> { cancel(): void }` — calls `step` for each index in order, the next only after `done`; stops after a `done` with `interrupted: true` or after `cancel()`. Unit tests first: order `[2,3,5]`; stop on interrupted; `cancel()` mid-sequence prevents further steps; a `done` called twice is ignored.
 - Produces: `nbCore.canRun({ connected, promptType, pending }) -> string|null` — `null` when runnable, else the reason: `'not connected'`, `'the interpreter is busy'` (prompt 0), `'the session is waiting for input'` (2 or 4), `'the session has unfinished multi-line input'` (3), `'the session has queued input'` (`pending.length > 0`).
 - `D.nb.recv(name, args)` forwards to the one shared runner; `D.nb.claimsHTML()` is `runner.busy()`.
 
@@ -292,7 +299,7 @@ test('canRun', () => {
   - One runner for all notebooks, `io.exec = (l) => D.ide.exec([\`      ${l}\`], 0)`, `io.send = D.send`. While it is busy, every notebook's run controls are disabled.
   - Toolbar per notebook: Run cell, Run all, Interrupt. Shift+Enter in a code cell's editor runs that cell (Monaco `addCommand`). Run controls are disabled, with `canRun`'s reason as the tooltip, on every `SetPromptType` and connection change; the notebook is read-only when not runnable.
   - Running a cell: clear its outputs, mark it running, `adaptCell`; if `destructiveCommand` finds one, `$.confirm(\`This cell runs ${cmd}, which replaces or ends the workspace. Run it?\`, 'Run Notebook Cell', …)`; declining skips the cell with the output `{ kind: 'text', value: \`Skipped: not running ${cmd}.\` }`. `waiting` shows `Waiting for input in the session.` under the cell until the next output or `done`.
-  - Run all: cells in order, next on `done`; stops only on interrupt or when the tab closes.
+  - Run all: `runCells` over the code cells; a declined confirmation calls `done({ interrupted: false })` so the sequence continues; closing the tab calls `cancel()`.
   - Closing the tab or `D.ide` disconnecting calls `runner.abort()` if that notebook owns the run.
 - [ ] **Step 6: Stage and verify in the app** with `RIDE_SPAWN=/usr/local/bin/dyalog npm start`:
   - `intro.ipynb` Run all: outputs match the stored ones in substance; `∇` definitions work and re-running works.

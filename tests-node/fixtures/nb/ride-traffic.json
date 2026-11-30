@@ -1,0 +1,885 @@
+{
+ "_about": "RIDE traffic recorded from Tauride 4.8 against Dyalog 21.0.54424 (macOS), Nov 2026, with the runner's expected sends interleaved. Script steps: [recv, name, args] is delivered to runner.recv; [expect, exec, text] / [expect, send, name] is the next call the runner must have made; [interrupt] calls runner.interrupt(); [waiting, n] is informational. events is the exact list of handler events.",
+ "cases": [
+  {
+   "name": "plain",
+   "lines": [
+    "1+1",
+    "2+2"
+   ],
+   "script": [
+    [
+     "expect",
+     "exec",
+     "1+1"
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "      1+1\n",
+      "type": 14,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "SetPromptType",
+     {
+      "type": 0
+     }
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "2\n",
+      "type": 2,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "SetPromptType",
+     {
+      "type": 1
+     }
+    ],
+    [
+     "expect",
+     "exec",
+     "2+2"
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "      2+2\n",
+      "type": 14,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "SetPromptType",
+     {
+      "type": 0
+     }
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "4\n",
+      "type": 2,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "SetPromptType",
+     {
+      "type": 1
+     }
+    ]
+   ],
+   "events": [
+    {
+     "kind": "text",
+     "value": "2"
+    },
+    {
+     "kind": "text",
+     "value": "4"
+    },
+    {
+     "done": {
+      "error": false,
+      "interrupted": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "immediate error, no suspension",
+   "lines": [
+    "1÷0",
+    "3"
+   ],
+   "script": [
+    [
+     "expect",
+     "exec",
+     "1÷0"
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "      1÷0\n",
+      "type": 14,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "SetPromptType",
+     {
+      "type": 0
+     }
+    ],
+    [
+     "recv",
+     "HadError",
+     {
+      "error": 11,
+      "dmx": 1
+     }
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "DOMAIN ERROR: Divide by zero\n",
+      "type": 5,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "      1÷0\n",
+      "type": 5,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "       ∧\n",
+      "type": 5,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "SetPromptType",
+     {
+      "type": 1
+     }
+    ],
+    [
+     "expect",
+     "exec",
+     "3"
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "      3\n",
+      "type": 14,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "SetPromptType",
+     {
+      "type": 0
+     }
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "3\n",
+      "type": 2,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "SetPromptType",
+     {
+      "type": 1
+     }
+    ]
+   ],
+   "events": [
+    {
+     "kind": "error",
+     "value": "DOMAIN ERROR: Divide by zero\n      1÷0\n       ∧"
+    },
+    {
+     "kind": "text",
+     "value": "3"
+    },
+    {
+     "done": {
+      "error": true,
+      "interrupted": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "dfn error at top level opens no tracer",
+   "lines": [
+    "f 0",
+    "4"
+   ],
+   "script": [
+    [
+     "expect",
+     "exec",
+     "f 0"
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "      f 0\n",
+      "type": 14,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "SetPromptType",
+     {
+      "type": 0
+     }
+    ],
+    [
+     "recv",
+     "HadError",
+     {
+      "error": 11,
+      "dmx": 1
+     }
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "DOMAIN ERROR: Divide by zero\n",
+      "type": 5,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "f[0] f←{1÷⍵}\n",
+      "type": 5,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "         ∧\n",
+      "type": 5,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "SetPromptType",
+     {
+      "type": 1
+     }
+    ],
+    [
+     "expect",
+     "exec",
+     "4"
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "      4\n",
+      "type": 14,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "SetPromptType",
+     {
+      "type": 0
+     }
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "4\n",
+      "type": 2,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "SetPromptType",
+     {
+      "type": 1
+     }
+    ]
+   ],
+   "events": [
+    {
+     "kind": "error",
+     "value": "DOMAIN ERROR: Divide by zero\nf[0] f←{1÷⍵}\n         ∧"
+    },
+    {
+     "kind": "text",
+     "value": "4"
+    },
+    {
+     "done": {
+      "error": true,
+      "interrupted": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "tradfn error: tracer, cut-back, continue",
+   "lines": [
+    "g 0",
+    "5"
+   ],
+   "script": [
+    [
+     "expect",
+     "exec",
+     "g 0"
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "      g 0\n",
+      "type": 14,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "SetPromptType",
+     {
+      "type": 0
+     }
+    ],
+    [
+     "recv",
+     "HadError",
+     {
+      "error": 11,
+      "dmx": 1
+     }
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "DOMAIN ERROR: Divide by zero\n",
+      "type": 5,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "g[1] r←1÷x\n",
+      "type": 5,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "        ∧\n",
+      "type": 5,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "OpenWindow",
+     {
+      "currentRow": 1,
+      "debugger": 1,
+      "entityType": 1,
+      "name": "g",
+      "token": 1,
+      "text": [
+       " r←g x",
+       " r←1÷x"
+      ]
+     }
+    ],
+    [
+     "recv",
+     "SetHighlightLine",
+     {
+      "win": 1,
+      "line": 1,
+      "end_line": 1,
+      "start_col": 0,
+      "end_col": 0
+     }
+    ],
+    [
+     "recv",
+     "SetPromptType",
+     {
+      "type": 1
+     }
+    ],
+    [
+     "expect",
+     "exec",
+     "→"
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "      →\n",
+      "type": 14,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "SetPromptType",
+     {
+      "type": 0
+     }
+    ],
+    [
+     "recv",
+     "CloseWindow",
+     {
+      "win": 1
+     }
+    ],
+    [
+     "recv",
+     "SetPromptType",
+     {
+      "type": 1
+     }
+    ],
+    [
+     "expect",
+     "exec",
+     "5"
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "      5\n",
+      "type": 14,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "SetPromptType",
+     {
+      "type": 0
+     }
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "5\n",
+      "type": 2,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "SetPromptType",
+     {
+      "type": 1
+     }
+    ]
+   ],
+   "events": [
+    {
+     "kind": "error",
+     "value": "DOMAIN ERROR: Divide by zero\ng[1] r←1÷x\n        ∧"
+    },
+    {
+     "kind": "text",
+     "value": "5"
+    },
+    {
+     "done": {
+      "error": true,
+      "interrupted": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "multi-line dfn",
+   "lines": [
+    "{",
+    "1+2",
+    "}"
+   ],
+   "script": [
+    [
+     "expect",
+     "exec",
+     "{"
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "      {\n",
+      "type": 14,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "      ",
+      "type": 1,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "SetPromptType",
+     {
+      "type": 3
+     }
+    ],
+    [
+     "expect",
+     "exec",
+     "1+2"
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "      1+2\n",
+      "type": 14,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "      ",
+      "type": 1,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "SetPromptType",
+     {
+      "type": 3
+     }
+    ],
+    [
+     "expect",
+     "exec",
+     "}"
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "      }\n",
+      "type": 14,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": " {} \n",
+      "type": 2,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "SetPromptType",
+     {
+      "type": 1
+     }
+    ]
+   ],
+   "events": [
+    {
+     "kind": "text",
+     "value": " {} "
+    },
+    {
+     "done": {
+      "error": false,
+      "interrupted": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "quote-quad input answered in the session",
+   "lines": [
+    "x←⍞",
+    "x"
+   ],
+   "script": [
+    [
+     "expect",
+     "exec",
+     "x←⍞"
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "      x←⍞\n",
+      "type": 14,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "SetPromptType",
+     {
+      "type": 0
+     }
+    ],
+    [
+     "recv",
+     "SetPromptType",
+     {
+      "type": 4
+     }
+    ],
+    [
+     "waiting",
+     4
+    ],
+    [
+     "recv",
+     "SetPromptType",
+     {
+      "type": 1
+     }
+    ],
+    [
+     "expect",
+     "exec",
+     "x"
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "      x\n",
+      "type": 14,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "SetPromptType",
+     {
+      "type": 0
+     }
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "hello\n",
+      "type": 2,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "SetPromptType",
+     {
+      "type": 1
+     }
+    ]
+   ],
+   "events": [
+    {
+     "waiting": 4
+    },
+    {
+     "kind": "text",
+     "value": "hello"
+    },
+    {
+     "done": {
+      "error": false,
+      "interrupted": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "interrupt inside a function",
+   "lines": [
+    "h",
+    "6"
+   ],
+   "script": [
+    [
+     "expect",
+     "exec",
+     "h"
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "      h\n",
+      "type": 14,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "SetPromptType",
+     {
+      "type": 0
+     }
+    ],
+    [
+     "interrupt"
+    ],
+    [
+     "expect",
+     "send",
+     "WeakInterrupt"
+    ],
+    [
+     "recv",
+     "HadError",
+     {
+      "error": 1002,
+      "dmx": 0
+     }
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "\n",
+      "type": 5,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "h[0]\n",
+      "type": 5,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "OpenWindow",
+     {
+      "currentRow": 0,
+      "debugger": 1,
+      "entityType": 1,
+      "name": "h",
+      "token": 1,
+      "text": [
+       " h",
+       " ⎕DL 5"
+      ]
+     }
+    ],
+    [
+     "recv",
+     "SetPromptType",
+     {
+      "type": 1
+     }
+    ],
+    [
+     "expect",
+     "exec",
+     "→"
+    ],
+    [
+     "recv",
+     "AppendSessionOutput",
+     {
+      "result": "      →\n",
+      "type": 14,
+      "group": 0
+     }
+    ],
+    [
+     "recv",
+     "SetPromptType",
+     {
+      "type": 0
+     }
+    ],
+    [
+     "recv",
+     "CloseWindow",
+     {
+      "win": 1
+     }
+    ],
+    [
+     "recv",
+     "SetPromptType",
+     {
+      "type": 1
+     }
+    ]
+   ],
+   "events": [
+    {
+     "kind": "error",
+     "value": "\nh[0]"
+    },
+    {
+     "done": {
+      "error": true,
+      "interrupted": true
+     }
+    }
+   ]
+  }
+ ]
+}
