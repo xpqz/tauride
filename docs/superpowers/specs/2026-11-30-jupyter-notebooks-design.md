@@ -83,12 +83,16 @@ workspace. Clear it now?". On yes, and when the session can take input, the
 notebook runs `)clear` and, on desktop, `1 ⎕SE.Dyalog.Utils.CD '<notebook
 folder>'` (`⎕SE.Dyalog.Utils.CD` ships with 21.0; its left argument 1 skips the
 relative-tie check, moot after `)clear`) as a run owned by the notebook, so the
-run controls are disabled meanwhile. Their output is not shown in any cell. If
+run controls are disabled meanwhile. Both run through silent execute (#185),
+`)clear` as a raw line since a system command cannot run inside its wrapper, so
+neither the lines nor their output appear in the Session or any cell; with an
+interpreter silent execute does not support, they run visibly in the Session. If
 the session cannot take input, nothing is sent and the header says "Workspace not
 cleared: <reason>."; if a line errors, the header says "Could not prepare the
 session: <error>." On no, nothing is sent. Non-runnable notebooks are not asked.
-The working directory stays as set when the notebook closes; closing during the
-load run aborts it as it does a cell run.
+The working directory stays as set when the notebook closes; closing during
+silent preparation lets it finish, and closing during a visible one aborts it as
+it does a cell run.
 
 ### Recognition
 

@@ -103,6 +103,14 @@
     return lines;
   };
 
+  // Prepares the session silently: )clear as a raw line, since a system
+  // command cannot run inside silent execute's wrapper, then CD.
+  const prepareSession = (silex, dir) => {
+    const [clear, cd] = loadLines(dir);
+    const cleared = silex(clear, { raw: true });
+    return cd ? cleared.then(() => silex(cd)) : cleared;
+  };
+
   // Runs lines against the session, one in flight at a time, and turns the
   // RIDE traffic that follows each into cell output. `recv` must see every
   // message after the IDE has handled it; `io.exec` types a line into the
@@ -347,6 +355,7 @@
     destructiveCommand,
     destructiveInCell,
     loadLines,
+    prepareSession,
     createRunner,
     canRun,
     runCells,
