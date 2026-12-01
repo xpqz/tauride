@@ -232,20 +232,75 @@ test('splitMyst separates admonition fences from Markdown', () => {
   const parts = nb.splitMyst('before\n\n```{note} A title\nbody line\n```\n\nafter');
   assert.deepEqual(parts, [
     { kind: 'md', text: 'before\n' },
-    { kind: 'admonition', type: 'note', text: 'body line' },
+    {
+      kind: 'admonition', type: 'note', title: 'A title', text: 'body line',
+    },
     { kind: 'md', text: '\nafter' },
   ]);
-  assert.deepEqual(nb.splitMyst('```{tip}\nt\n```')[0], { kind: 'admonition', type: 'tip', text: 't' });
+  assert.deepEqual(nb.splitMyst('```{tip}\nt\n```')[0], {
+    kind: 'admonition', type: 'tip', title: '', text: 't',
+  });
   assert.equal(nb.splitMyst('```{warning}\nw\n```')[0].type, 'warning');
 });
 
-test('splitMyst leaves unterminated and other fences as Markdown', () => {
+test('splitMyst leaves unterminated fences and plain text as Markdown', () => {
   const open = '```{note}\nnever closed';
   assert.deepEqual(nb.splitMyst(open), [{ kind: 'md', text: open }]);
-  const code = 'x\n```{code-cell} apl\n1+1\n```\ny';
-  assert.deepEqual(nb.splitMyst(code), [{ kind: 'md', text: code }]);
   assert.deepEqual(nb.splitMyst('plain'), [{ kind: 'md', text: 'plain' }]);
   assert.deepEqual(nb.splitMyst(''), []);
+});
+
+test('splitMyst reads colon fences, titles and options', () => {
+  assert.deepEqual(
+    nb.splitMyst(':::{note} Other resources\n:class: resources\n\nDyalog docs : [Error guards](https://x)\n:::'),
+    [{
+      kind: 'admonition', type: 'note', title: 'Other resources', text: 'Dyalog docs : [Error guards](https://x)',
+    }],
+  );
+  assert.deepEqual(
+    nb.splitMyst('a\n\n:::{warning}\nw\n:::\nb'),
+    [
+      { kind: 'md', text: 'a\n' },
+      {
+        kind: 'admonition', type: 'warning', title: '', text: 'w',
+      },
+      { kind: 'md', text: 'b' },
+    ],
+  );
+  assert.deepEqual(nb.splitMyst('::::{tip}\nx\n:::\ny\n::::'), [{
+    kind: 'admonition', type: 'tip', title: '', text: 'x\n:::\ny',
+  }]);
+  assert.deepEqual(nb.splitMyst(':::{note}\nnever closed'), [{ kind: 'md', text: ':::{note}\nnever closed' }]);
+});
+
+test('splitMyst turns image directives into image parts', () => {
+  assert.deepEqual(
+    nb.splitMyst(':::{image} ./IMG/atop.svg\n:alt: The Atop rule, R = f(X g Y)\n:width: 170px\n:class: fig-float-right\n:::'),
+    [{
+      kind: 'image', src: './IMG/atop.svg', alt: 'The Atop rule, R = f(X g Y)', width: '170px',
+    }],
+  );
+  const noWidth = nb.splitMyst(':::{image} ./IMG/ride2.png\n:alt: Opening the edit window\n:align: center\n:::');
+  assert.equal(noWidth.length, 1);
+  assert.equal(noWidth[0].kind, 'image');
+  assert.equal(noWidth[0].alt, 'Opening the edit window');
+  assert.equal(noWidth[0].width, undefined);
+  assert.equal(nb.splitMyst(':::{image} a.png\n:width: 70%\n:::')[0].width, '70%');
+  assert.equal(nb.splitMyst(':::{image} a.png\n:width: 100px;background:red\n:::')[0].width, undefined);
+  assert.equal(nb.splitMyst('```{image} a.png\n```')[0].alt, '');
+});
+
+test('splitMyst unwraps div and keeps unknown directives as code', () => {
+  assert.deepEqual(
+    nb.splitMyst(':::{div}\n:class: data-panel\n\n|a|b|\n|-|-|\n|1|2|\n:::'),
+    [{ kind: 'md', text: '|a|b|\n|-|-|\n|1|2|' }],
+  );
+  const f = ':::{iframe} https://example.com\n:::';
+  assert.deepEqual(nb.splitMyst(f), [{ kind: 'code', text: f }]);
+  const g = 'x\n```{code-cell} apl\n1+1\n```\ny';
+  assert.deepEqual(nb.splitMyst(g), [
+    { kind: 'md', text: 'x' }, { kind: 'code', text: '```{code-cell} apl\n1+1\n```' }, { kind: 'md', text: 'y' },
+  ]);
 });
 
 test('resolveImageSrc maps relative paths under the notebook directory', () => {
