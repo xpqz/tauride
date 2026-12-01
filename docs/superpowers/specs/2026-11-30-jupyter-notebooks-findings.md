@@ -158,8 +158,11 @@ github.com/Dyalog/dyalog-jupyter-notebooks.
 Results: "clean" is no errors where none are stored; "matches stored errors"
 is the same number as stored, in the cells where the notebook intends them.
 Rows marked **re-run** come from a second run, after other runs but without
-the conflicting state (Mandelbrot and Sudoku after `)clear`). The notes do
-not record the first-pass results for `TacitTechniques` and `SharpPlot`.
+the conflicting state (Mandelbrot and Sudoku after `)clear`). First-pass
+notes: the first pass of `TacitTechniques` was invalid: it ran
+while the session was still busy with the hung last line of `SudokuSolver`, so
+no line was sent (0 inputs). The first pass of `PlottingwithSharpPlot` gave the
+same result as the re-run (92 lines, 11 errors from the `]dinput` cell).
 
 | Notebook | Code cells | Result | Reason |
 |---|---|---|---|
@@ -200,10 +203,10 @@ not record the first-pass results for `TacitTechniques` and `SharpPlot`.
 | `Functions` | 40 | matches stored errors | 1 stored, 1 raised |
 | `LeadingAxisTheoryandPractice` | 1 | Markdown only | one empty code cell; same timeout artefact |
 | `Newinv17` | 7 | ran cleanly | |
-| `PlottingwithSharpPlot` | 11 | failed (**re-run**) | cell 18: `]dinput` dropped, so the tradfn header is a SYNTAX ERROR and the function fails; later cells depend on it. `)clear` cell asked for confirmation and worked |
+| `PlottingwithSharpPlot` | 11 | failed (re-run gave the same result as the first pass) | cell 18: `]dinput` dropped, so the tradfn header is a SYNTAX ERROR and the function fails; later cells depend on it. `)clear` cell asked for confirmation and worked |
 | `RandomNumbers` | 9 | ran cleanly | |
 | `SudokuSolver` | 70 | ran cleanly (**re-run**, after `)clear`) | 22 s; first pass: errors, then the final line never returned (see Hazards) |
-| `TacitTechniques` | 73 | matches stored errors (**re-run**) | 3 stored, 3 raised |
+| `TacitTechniques` | 73 | matches stored errors (**re-run**) | 3 stored, 3 raised; first pass invalid: session busy with the hung Sudoku line |
 | `YourFirstMandelbrotSet` | 72 | matches stored errors (**re-run**, after `)clear`) | 3 stored, 3 raised; first pass: INDEX ERROR from `⎕IO←0` left by earlier notebooks |
 
 `PlottingwithSharpPlot` stores no error, so either the current kernel handles
