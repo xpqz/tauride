@@ -406,3 +406,16 @@ test('runCells ignores a second done for the same step', () => {
   dones[0]({ interrupted: false });
   assert.deepEqual(log, [2, 3]);
 });
+
+test('loadLines clears the workspace only when there is no directory', () => {
+  assert.deepEqual(nb.loadLines(null), [')clear']);
+});
+test('loadLines sets the working directory after clearing', () => {
+  assert.deepEqual(nb.loadLines('/Users/x/nb'), [')clear', "1 ⎕SE.Dyalog.Utils.CD '/Users/x/nb'"]);
+});
+test('loadLines doubles single quotes in the path', () => {
+  assert.deepEqual(nb.loadLines("/tmp/it's"), [')clear', "1 ⎕SE.Dyalog.Utils.CD '/tmp/it''s'"]);
+});
+test('loadLines passes Windows paths through unchanged', () => {
+  assert.deepEqual(nb.loadLines('C:\\Users\\x'), [')clear', "1 ⎕SE.Dyalog.Utils.CD 'C:\\Users\\x'"]);
+});
