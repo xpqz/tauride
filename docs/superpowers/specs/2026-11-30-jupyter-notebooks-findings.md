@@ -9,11 +9,15 @@ integration branch (after #181), Dyalog 21.0.54424 unless stated.
 
 The spike opens `.ipynb` files written for Dyalog's kernel, renders their
 Markdown and code cells, and runs cells in the connected session. Of the 42
-notebooks tried (32 from Learn APL, 10 from dyalog-jupyter-notebooks), 24 ran
-cleanly, 6 produced exactly the errors stored in the notebook, 3 contain only
-Markdown, and 9 differed from their stored output or failed. Each of the 9 has a
-cause identified. The one unexplained result is a Sudoku run that hung in a
-shared session and ran in 22 s after `)clear`.
+notebooks tried (32 from Learn APL, 10 from dyalog-jupyter-notebooks), 25 ran
+cleanly, 7 raised the number of errors stored in the notebook, 3 contain only
+Markdown, and 7 differed from their stored output or failed. Each of the 7 has a
+cause identified. Counts include re-runs after carry-over from earlier
+notebooks was removed. "Ran cleanly" means no APL errors were raised; outputs
+were not compared with the stored outputs, so a result that silently differs
+(for example from a `⎕IO` left by an earlier notebook) would not be caught.
+The one unexplained result is a Sudoku run that hung in a shared session and
+ran in 22 s after `)clear`.
 
 The gaps that remain are not in rendering or in cell execution. They come from
 running in the shared session and from a few kernel behaviours the spike does
@@ -43,8 +47,11 @@ which is roughly how often each would affect a user:
    cell 18 fails and the `]plot`-style cells after it depend on it. Establish
    how the current Dyalog kernel treats `]dinput` before changing anything,
    because the notebook stores no error.
-4. **Browser-only Ride.** Not exercised live. The issue requires it, so it
-   should be checked before the feature is called done.
+
+Browser-only Ride is not an open gap: it was checked live (question 7).
+
+Two minor defects found, to fix alongside: `<b>` in cell HTML output renders
+without bold, and the code cell of a read-only non-APL notebook is coloured as APL.
 
 Separately, the Sudoku hang followed by an interpreter termination (see Hazards)
 should be reproduced and, if it recurs, raised with Dyalog.
@@ -60,8 +67,11 @@ Invalid JSON or nbformat below 4 is an error dialog.
 
 Observed: Learn APL notebooks use kernelspec `dyalog_apl`, Dyalog's use
 `dyalog-kernel`, and both have `language_info.name` `APL`. All 42 were
-recognised as runnable. The read-only path for other kernels was not exercised
-in the live checks recorded in the notes.
+recognised as runnable. A `python3` notebook opens read-only with the notice
+"This notebook is for the python3 kernel; it can be read but not run." Its code
+cell is coloured as APL, which is a minor defect. A file that is not JSON gives
+the error dialog "Open Notebook — not a notebook: JSON Parse error: Unexpected
+identifier "not"". nbformat below 4 was not tried.
 
 ### 2. Cell execution
 
@@ -88,12 +98,13 @@ Decided: the current session, sharing its workspace and transcript.
 Observed consequences:
 
 - Notebooks change the shared session: `⎕IO`, `]box` settings and defined names.
-  Run back to back they interfere: `products` and `errors` failed with
-  "Can't change nameclass" on a name an earlier notebook had defined;
-  `testing` failed with VALUE ERROR in the first pass; `YourFirstMandelbrotSet`
-  failed with INDEX ERROR from a `⎕IO←0` left by earlier notebooks. The last
-  two ran as stored after the conflicting state was removed (`)clear` for
-  Mandelbrot).
+  Run back to back they interfere: `products` failed with "Can't change
+  nameclass" on a name an earlier notebook had defined, and `errors` raised the
+  same extra error; `testing` failed with VALUE ERROR in the first pass;
+  `YourFirstMandelbrotSet` failed with INDEX ERROR from a `⎕IO←0` left by
+  earlier notebooks. `products` (after `)clear`), `testing` and Mandelbrot (after
+  `)clear`) ran without those errors once the conflicting state was removed, and
+  `errors` run alone raised exactly its 5 stored errors.
 - A `WS FULL` raised by a notebook cell (`errors.ipynb`, `⎕SIGNAL 1`) unwinds
   the user's own suspension. This is interpreter behaviour, not the runner's.
 - Session draft text survives notebook runs.
@@ -115,7 +126,12 @@ Observed:
   inserted inline, not placed in a sandboxed frame as the question suggests.
   A hostile notebook (script, `onerror`, `javascript:` link, `<style>`, form)
   was inert.
-- Live `ShowHTML` capture is not among the checks recorded in the notes.
+- `ShowHTML`: a cell running `'t'(3500⌶)'<b>bold</b> html'` shows the HTML in
+  the cell, no window opens, and Run all continues. The same call in the
+  session with no notebook running still opens its own HTML window, so existing
+  behaviour is unchanged. Minor defect: `<b>` in cell HTML output renders
+  without bold, because Ride's CSS reset applies to `.nb_html` and the styles
+  added for Markdown do not cover it.
 - Local SVG and PNG images load.
 
 ### 5. Rendering
@@ -129,7 +145,9 @@ memory. Maths is not rendered; inline `$…$` stays text.
 The notebook opens as a GoldenLayout tab in the main window, not through
 `src/wm.js`, so that it works unchanged in browser-only Ride and shares session
 state without cross-window messaging. Open Notebook from a floating window was
-not checked.
+not checked. A regression check after the change to the shared APL language
+module found Ride's own editor (`⎕ED` on a tradfn) still colours the header and
+locals; completion in editors was not checked.
 
 ### 6. Saving
 
@@ -138,11 +156,12 @@ outputs from a run are lost on close. Writing nbformat 4 was not attempted.
 
 ### 7. Browser-only Ride
 
-The browser zip builds and contains `nb.js`, `nb_core.js`, `marked` and
-DOMPurify. The view uses an `<input type=file>` in the browser, following
-`src/demo.js`. Action > Open Notebook and the file chooser were not exercised,
-because that needs an interpreter serving Ride over HTTP. Whether it works
-there is unverified.
+It works. Ride was served by a copy of the Dyalog 21.0 installation with RIDEapp
+linked to the current `_/zf` build (`RIDE_INIT=HTTP:…`) and opened in Chrome.
+Action > Open Notebook… is present; choosing `intro.ipynb` through the browser
+file chooser opened it with the current rendering, and Run all ran every cell
+(`∇` via `⎕FX` included), leaving `⎕SI` at 0. The browser zip contains
+`nb.js`, `nb_core.js`, `marked` and DOMPurify.
 
 ## Corpus results
 
@@ -155,8 +174,9 @@ notebooks (`~/work/notebooks/learnapl/contents/`) ran back to back in one
 session. The 10 Dyalog notebooks are from
 github.com/Dyalog/dyalog-jupyter-notebooks.
 
-Results: "clean" is no errors where none are stored; "matches stored errors"
-is the same number as stored, in the cells where the notebook intends them.
+Results: "ran cleanly" is no APL errors raised and none stored; outputs were
+not compared with the stored outputs. "Matches stored errors" is the same
+number of errors as stored.
 Rows marked **re-run** come from a second run, after other runs but without
 the conflicting state (Mandelbrot and Sudoku after `)clear`). First-pass
 notes: the first pass of `TacitTechniques` was invalid: it ran
@@ -174,7 +194,7 @@ same result as the re-run (92 lines, 11 errors from the `]dinput` cell).
 | `decode` | 22 | ran cleanly | |
 | `dfnsws` | 24 | ran cleanly | |
 | `dyadictrn` | 37 | ran cleanly | |
-| `errors` | 18 | differs from stored output | stores 5 errors; extra errors are the nameclass clash from an earlier notebook and the run's own intentional ones |
+| `errors` | 18 | matches stored errors when run alone | run alone it raised exactly the 5 stored errors (INDEX ERROR, VALUE ERROR `nums`, assertion failure, WS FULL, ERROR 8); the corpus pass had extra errors from carry-over (nameclass clash) |
 | `find` | 27 | matches stored errors | 1 stored, 1 raised (intentional) |
 | `functions` | 29 | ran cleanly | |
 | `glyphiary` | 59 | ran cleanly | |
@@ -190,8 +210,8 @@ same result as the re-run (92 lines, 11 errors from the `]dinput` cell).
 | `over` | 3 | ran cleanly | |
 | `partitions` | 8 | ran cleanly | |
 | `Preface` | 1 | Markdown only | no runnable code; the driver's 240 s timeout is an artefact (no prompt event), not a failure |
-| `products` | 18 | differs from stored output | "Can't change nameclass" on `X←`, `X` defined by an earlier notebook |
-| `rank` | 29 | differs from stored output | stores 1 error, raises 3; the cell comments announce the SYNTAX and RANK errors |
+| `products` | 18 | ran cleanly (**re-run**, after `)clear`) | 36 lines, 0 errors; first pass: nameclass clash on `X` defined by an earlier notebook |
+| `rank` | 29 | differs from stored output | stores 1 error, raises 3, also when re-run alone after `)clear`. All three are intentional and in one cell (`a∘//b ⍝ Nope... SYNTAX ERROR`, `{a/⍵}/b ⍝ Nope... RANK ERROR`, `a∘{⍺/⍵}/b ⍝ Nope...`); the stored output holds only the first. The local kernel (`dyalog_kernel/kernel.py`) also continues after an error within a cell, so the stored output does not match it either; probably produced by a different kernel version (not established) |
 | `ride` | 0 | Markdown only | no code cells; same timeout artefact |
 | `stencil` | 12 | ran cleanly | |
 | `tacit` | 87 | ran cleanly | |
@@ -218,8 +238,7 @@ the stored outputs predate that behaviour. This is an open question.
 
 Multi-line cells (a dfn over several lines, `:If` outside `∇`, `:Namespace`,
 `∇` via `⎕FX`) were verified on 21.0.54424, 20.0.52760 and 19.0.50015. 19.0 is
-the oldest verified and the oldest on hand. Multi-line session input arrived in
-Dyalog 18.0, so 18.0 is the floor in principle; it was not tested.
+the oldest verified and the oldest on hand. Older versions were not tested.
 
 ## Hazards
 
@@ -231,32 +250,40 @@ Dyalog 18.0, so 18.0 is the floor in principle; it was not tested.
   Ride has no agent.
 - **Sudoku hang and interpreter exit.** In the first pass, after errors left by
   earlier notebooks, the last line of `SudokuSolver` (`sudoku3D s333`) did not
-  return for 13 minutes. Weak interrupts from the notebook got no response. A
-  strong interrupt was followed 13 s later by the interpreter terminating with
-  SIGQUIT (a macOS crash report, with the main thread idle in its event loop).
+  return for 13 minutes. One weak interrupt (a single Interrupt click at the
+  240 s cap) got no response. Later a strong interrupt was sent from the agent
+  tool. Tauride sends a strong interrupt as the RIDE `StrongInterrupt` message
+  (`src/km.js`) and sends no signal; the interpreter terminated with SIGQUIT 13 s
+  later (a macOS crash report, with the main thread idle in its event loop).
   From a cleared workspace the notebook ran in 22 s without error. The cause
   is not established.
-- **Interrupt during `⎕DL`.** It stopped the run, but no 1002 event or tracer
-  was seen, unlike the recorded fixture. Unexplained.
+- **Interrupt.** In a loop (a tradfn with an endless `:While`), Interrupt gave
+  HadError 1002, a tracer opened, the notebook sent one `→`, the tracer closed,
+  `⎕SI` was 0 and the run stopped with a later cell not run. Interrupt during
+  `⎕DL` stopped the run but no 1002 event or tracer was seen, unlike the
+  recorded fixture; that case is unexplained.
 - **Bare RIDE client.** In the recorder, sending a continuation line at prompt
   3 crashed Dyalog 21 (SysError, aplcore). Ride's own input path did not.
   This may be worth raising with Dyalog.
 - **Many open notebooks.** Each code cell is a Monaco editor. With about 40
   notebooks open, Monaco logged listener-leak warnings (hundreds of
-  listeners). Editors are disposed on tab close; that was not stress-tested.
+  listeners). The code disposes each cell editor when the notebook closes
+  (`close()` in `src/nb.js`); disposal under many open and closed notebooks was
+  not stress-tested.
 - **Shared workspace.** See question 3.
 - **Upstream corpus.** In Dyalog's repository two files are not valid JSON and
   two names differ only in case (from the design; not re-checked here).
 
 ## Not checked
 
-- Browser-only Ride: Action > Open Notebook and the browser file chooser.
 - Open Notebook from a floating window.
 - Clicking an http link in a rendered notebook (unit-tested only).
-- Opening a notebook for another kernel (the read-only path), and invalid
-  JSON or nbformat below 4, in the running app.
-- Live `ShowHTML` capture into a cell.
+- Completion in editors after the change to the shared APL language module.
+- nbformat below 4.
 - Windows and Linux; all observations are from macOS.
-- Dyalog 18.0, and interpreters older than 19.0.
+- Interpreters older than 19.0.
 - Editor disposal under many open and closed notebooks.
+- Output comparison against the stored outputs: runs were judged by errors
+  raised, so a result that silently differs from the stored output (for
+  example from `⎕IO` left by an earlier notebook) would not be caught.
 - Saving; not implemented.
