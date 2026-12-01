@@ -6,6 +6,17 @@
 	background-color: @THEME_SECONDARY_DIM;
 	color: @LABEL_COL;
 }
+.nb_md, .nb_admonition {
+	blockquote {
+		border-left-color: @LABEL_COL;
+	}
+	code {
+		background-color: @THEME_SECONDARY_DIM;
+	}
+	pre code {
+		background-color: transparent;
+	}
+}
 .nb_md {
 	pre {
 		background-color: @THEME_SECONDARY_DIM;
