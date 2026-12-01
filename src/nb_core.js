@@ -94,6 +94,15 @@
   // destructiveCommand on a cell as written, before adaptCell quotes ∇ bodies.
   const destructiveInCell = (source) => destructiveCommand(String(source).split(/\r?\n/));
 
+  // The lines that prepare the session when a notebook opens: they are not
+  // cell source, so destructiveCommand does not apply to them. CD's left
+  // argument 1 skips its relative-tie check, which is moot after )clear.
+  const loadLines = (dir) => {
+    const lines = [')clear'];
+    if (dir != null) lines.push(`1 ⎕SE.Dyalog.Utils.CD '${String(dir).replace(/'/g, "''")}'`);
+    return lines;
+  };
+
   // Runs lines against the session, one in flight at a time, and turns the
   // RIDE traffic that follows each into cell output. `recv` must see every
   // message after the IDE has handled it; `io.exec` types a line into the
@@ -337,6 +346,7 @@
     adaptCell,
     destructiveCommand,
     destructiveInCell,
+    loadLines,
     createRunner,
     canRun,
     runCells,
