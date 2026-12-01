@@ -10,16 +10,18 @@ integration branch (after #181), Dyalog 21.0.54424 unless stated.
 The spike opens `.ipynb` files written for Dyalog's kernel, renders their
 Markdown and code cells, and runs cells in the connected session. Of the 42
 notebooks tried (32 from Learn APL, 10 from dyalog-jupyter-notebooks), 25 ran
-cleanly, 7 raised the number of errors stored in the notebook, 3 contain only
-Markdown, and 7 differed from their stored output or failed. Each of the 7 has a
-cause identified. Counts include re-runs after carry-over from earlier
+cleanly, 7 raised exactly the stored number of errors, 3 contain only
+Markdown, and 7 differed from their stored output or failed. Causes are
+identified for the missing-data and carry-over cases. Why `rank`'s stored output
+holds fewer errors than the run raises, and why `PlottingwithSharpPlot` stores
+no error, are open questions. Counts include re-runs after carry-over from earlier
 notebooks was removed. "Ran cleanly" means no APL errors were raised; outputs
 were not compared with the stored outputs, so a result that silently differs
 (for example from a `⎕IO` left by an earlier notebook) would not be caught.
 The one unexplained result is a Sudoku run that hung in a shared session and
 ran in 22 s after `)clear`.
 
-The gaps that remain are not in rendering or in cell execution. They come from
+The gaps that remain are mainly not in rendering or in cell execution. They come from
 running in the shared session and from a few kernel behaviours the spike does
 not reproduce.
 
@@ -28,7 +30,7 @@ not reproduce.
 This section is a proposal, based on the evidence below.
 
 Keep the spike and continue with it. Close these gaps first, in this order,
-which is roughly how often each would affect a user:
+ordered by my judgement of impact (the first two affect several notebooks each):
 
 1. **Working directory.** Relative paths in a cell resolve against the
    interpreter's working directory, where Tauride was started. Jupyter starts
@@ -39,7 +41,7 @@ which is roughly how often each would affect a user:
    regardless.
 2. **Shared-session state.** Running notebooks back to back in one session left
    names and settings behind (nameclass clashes, `⎕IO←0`) that broke later
-   notebooks, and one notebook (Sudoku) hung in that state. Options to evaluate:
+   notebooks, and the last line of one notebook (Sudoku) did not return in the first pass, after earlier notebooks had run; cause not established. Options to evaluate:
    a prompt or button to clear the workspace before a notebook, a separate
    interpreter per notebook (rejected for the spike, see question 3), or a
    documented limitation. Which to choose needs a decision.
@@ -66,8 +68,8 @@ Any other notebook opens read-only with Run disabled and a one-line notice.
 Invalid JSON or nbformat below 4 is an error dialog.
 
 Observed: Learn APL notebooks use kernelspec `dyalog_apl`, Dyalog's use
-`dyalog-kernel`, and both have `language_info.name` `APL`. All 42 were
-recognised as runnable. A `python3` notebook opens read-only with the notice
+`dyalog-kernel`, and both have `language_info.name` `APL`. Run all was
+enabled and ran on all 42. A `python3` notebook opens read-only with the notice
 "This notebook is for the python3 kernel; it can be read but not run." Its code
 cell is coloured as APL, which is a minor defect. A file that is not JSON gives
 the error dialog "Open Notebook — not a notebook: JSON Parse error: Unexpected
@@ -118,7 +120,7 @@ answered in the session.
 
 Observed:
 
-- Errors are shown in the cell, as are their stored counterparts.
+- Errors raised by a cell are shown in the cell.
 - `⍞` and `⎕` prompts: the cell shows "Waiting for input in the session." and
   the answer typed in the session is collected. Answering inline in the cell
   was not built.
@@ -136,11 +138,13 @@ Observed:
 
 ### 5. Rendering
 
-Decided and observed: Markdown through `marked`, sanitised by DOMPurify, both
-bundled. Headings, blockquotes, lists, MyST admonitions in backtick and colon
+Decided: Markdown through `marked`, sanitised by DOMPurify, both bundled; code
+cells as Monaco editors with Ride's APL language, editable in memory; maths not
+rendered, so inline `$…$` stays text.
+
+Observed: headings, blockquotes, lists, MyST admonitions in backtick and colon
 forms with titles, `:::{image}` and `:::{div}` render; `{iframe}` is shown as a
-code block. Code cells are Monaco editors with Ride's APL language, editable in
-memory. Maths is not rendered; inline `$…$` stays text.
+code block.
 
 The notebook opens as a GoldenLayout tab in the main window, not through
 `src/wm.js`, so that it works unchanged in browser-only Ride and shares session
@@ -178,11 +182,11 @@ Results: "ran cleanly" is no APL errors raised and none stored; outputs were
 not compared with the stored outputs. "Matches stored errors" is the same
 number of errors as stored.
 Rows marked **re-run** come from a second run, after other runs but without
-the conflicting state (Mandelbrot and Sudoku after `)clear`). First-pass
+the conflicting state (`products`, Mandelbrot and Sudoku after `)clear`). First-pass
 notes: the first pass of `TacitTechniques` was invalid: it ran
 while the session was still busy with the hung last line of `SudokuSolver`, so
 no line was sent (0 inputs). The first pass of `PlottingwithSharpPlot` gave the
-same result as the re-run (92 lines, 11 errors from the `]dinput` cell).
+same result as the re-run (92 inputs, 11 error events, 4 distinct errors).
 
 | Notebook | Code cells | Result | Reason |
 |---|---|---|---|
