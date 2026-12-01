@@ -242,8 +242,10 @@
     return { cancel() { cancelled = true; } };
   };
 
-  // MyST admonition fences (```{note} Title ... ```) become their own parts;
-  // any other fence, and a fence that never closes, stays in the Markdown.
+  // MyST directive fences, in backticks or colons: ```{note} Title ... ```.
+  // Admonitions, images and divs become their own parts; every other
+  // directive is kept verbatim as a code part so nothing in it is rendered
+  // or embedded. A fence that never closes stays in the Markdown.
   const splitMyst = (md) => {
     const lines = String(md).split(/\r?\n/);
     const parts = [];
@@ -252,14 +254,48 @@
       if (buf.length) parts.push({ kind: 'md', text: buf.join('\n') });
       buf = [];
     };
+    const directive = (name, arg, body, whole) => {
+      const options = {};
+      let k = 0;
+      for (let m; k < body.length && (m = /^:([\w-]+):\s*(.*?)\s*$/.exec(body[k])); k += 1) {
+        [, , options[m[1]]] = m;
+      }
+      if (k > 0 && k < body.length && body[k].trim() === '') k += 1;
+      const text = body.slice(k).join('\n');
+      switch (name) {
+        case 'note':
+        case 'tip':
+        case 'warning':
+          return {
+            kind: 'admonition', type: name, title: arg, text,
+          };
+        case 'image': {
+          const part = { kind: 'image', src: arg, alt: options.alt || '' };
+          if (/^\d+(\.\d+)?(px|%)?$/.test(options.width || '')) part.width = options.width;
+          return part;
+        }
+        case 'div':
+          return { kind: 'md', text };
+        default:
+          return { kind: 'code', text: whole };
+      }
+    };
     let i = 0;
     while (i < lines.length) {
-      const open = /^```\{(note|tip|warning)\}/.exec(lines[i]);
+      const open = /^(`{3,}|:{3,})\{([^}]*)\}(.*)$/.exec(lines[i]);
       let j = i + 1;
-      if (open) while (j < lines.length && !/^```\s*$/.test(lines[j])) j += 1;
+      if (open) {
+        const [, fence] = open;
+        const close = (l) => {
+          const t = l.trim();
+          return t.length >= fence.length && t === fence[0].repeat(t.length);
+        };
+        while (j < lines.length && !close(lines[j])) j += 1;
+      }
       if (open && j < lines.length) {
         flushMd();
-        parts.push({ kind: 'admonition', type: open[1], text: lines.slice(i + 1, j).join('\n') });
+        const body = lines.slice(i + 1, j);
+        parts.push(directive(open[2].trim(), open[3].trim(), body, lines.slice(i, j + 1).join('\n')));
         i = j + 1;
       } else {
         buf.push(lines[i]);
