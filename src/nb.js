@@ -31,8 +31,28 @@
     root.className = 'nb_md';
     core().splitMyst(src).forEach((part) => {
       const box = document.createElement('div');
-      box.innerHTML = sanitize(marked.parse(part.text));
-      if (part.kind === 'admonition') box.className = `nb_admonition nb_${part.type}`;
+      if (part.kind === 'image') {
+        const img = document.createElement('img');
+        img.setAttribute('src', part.src);
+        img.setAttribute('alt', part.alt);
+        if (part.width) img.setAttribute('width', part.width);
+        box.innerHTML = sanitize(img.outerHTML);
+      } else if (part.kind === 'code') {
+        const pre = document.createElement('pre');
+        pre.textContent = part.text;
+        box.appendChild(pre);
+      } else {
+        box.innerHTML = sanitize(marked.parse(part.text));
+      }
+      if (part.kind === 'admonition') {
+        box.className = `nb_admonition nb_${part.type}`;
+        if (part.title) {
+          const t = document.createElement('div');
+          t.className = 'nb_admonition_title';
+          t.textContent = part.title;
+          box.insertBefore(t, box.firstChild);
+        }
+      }
       root.appendChild(box);
     });
     root.querySelectorAll('img').forEach((img) => {
@@ -73,7 +93,7 @@
     const fs = D.zoom2fs[D.prf.zoom() + 10];
     const me = monaco.editor.create(host, {
       value,
-      language: 'apl',
+      language: 'apl-nb',
       fontFamily: 'apl',
       fontSize: fs,
       lineHeight: fs + 2,
@@ -93,6 +113,7 @@
       contextmenu: false,
       wordWrap: 'off',
       fixedOverflowWidgets: true,
+      unicodeHighlight: { ambiguousCharacters: false },
     });
     const fit = () => {
       const h = me.getContentHeight();

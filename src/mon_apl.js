@@ -155,10 +155,11 @@
   let sw = swPref();
   let swm = swmPref();
 
+  const initialState = (hdr) => () => new State(hdr, [{
+    t: '', oi: 0, ii: 0, r: 0,
+  }], [], 0);
   const aplTokens = {
-    getInitialState: () => new State(1, [{
-      t: '', oi: 0, ii: 0, r: 0,
-    }], [], 0),
+    getInitialState: initialState(1),
     tokenize: (line, state) => {
       const lt = {
         tokens: [],
@@ -583,9 +584,11 @@
   };
 
   const aplanTokens = {
-    getInitialState: () => new State(0, [{
-      t: '', oi: 0, ii: 0, r: 0,
-    }], [], 0),
+    getInitialState: initialState(0),
+    tokenize: aplTokens.tokenize,
+  };
+  const aplNbTokens = {
+    getInitialState: initialState(0),
     tokenize: aplTokens.tokenize,
   };
 
@@ -671,7 +674,12 @@
   const stateCache = new WeakMap();
   let stateGeneration = 0;
   const getState = (model, line) => {
-    const providers = { apl: aplTokens, aplan: aplanTokens, 'apl-session': aplSessionTokens };
+    const providers = {
+      apl: aplTokens,
+      aplan: aplanTokens,
+      'apl-nb': aplNbTokens,
+      'apl-session': aplSessionTokens,
+    };
     const provider = providers[model.getLanguageId()] || aplTokens;
     let cache = stateCache.get(model);
     if (!cache || cache.version !== model.getVersionId() || cache.generation !== stateGeneration
@@ -1179,6 +1187,16 @@
     ml.registerDocumentRangeFormattingEditProvider('aplan', aplFormat);
     ml.registerOnTypeFormattingEditProvider('aplan', aplFormat);
 
+    // A notebook cell is not a function body: its first line is not a tradfn
+    // header unless a ∇ says so.
+    ml.register({ id: 'apl-nb' });
+    ml.setTokensProvider('apl-nb', aplNbTokens);
+    ml.setLanguageConfiguration('apl-nb', aplConfig());
+    ml.registerHoverProvider('apl-nb', aplHover);
+    ml.registerDocumentFormattingEditProvider('apl-nb', aplFormat);
+    ml.registerDocumentRangeFormattingEditProvider('apl-nb', aplFormat);
+    ml.registerOnTypeFormattingEditProvider('apl-nb', aplFormat);
+
     ml.register({ id: 'apl-session' });
     ml.setTokensProvider('apl-session', aplSessionTokens);
     ml.setLanguageConfiguration('apl-session', aplSessionConfig);
@@ -1193,6 +1211,7 @@
       stateGeneration += 1;
       // Re-registering invalidates Monaco's cached states in every open model.
       ml.setTokensProvider('apl', aplTokens);
+      ml.setTokensProvider('apl-nb', aplNbTokens);
       ml.setTokensProvider('aplan', aplanTokens);
       ml.setTokensProvider('apl-session', aplSessionTokens);
     };
@@ -1202,11 +1221,13 @@
     const ac = aplCompletions(D.prf.prefixKey());
     acProviders.push(ml.registerCompletionItemProvider('apl', ac));
     acProviders.push(ml.registerCompletionItemProvider('apl-session', ac));
+    acProviders.push(ml.registerCompletionItemProvider('apl-nb', ac));
     D.prf.prefixKey((x) => {
       while (acProviders.length) acProviders.pop().dispose();
       const acs = aplCompletions(x);
       acProviders.push(ml.registerCompletionItemProvider('apl', acs));
       acProviders.push(ml.registerCompletionItemProvider('apl-session', acs));
+      acProviders.push(ml.registerCompletionItemProvider('apl-nb', acs));
     });
   });
 }
