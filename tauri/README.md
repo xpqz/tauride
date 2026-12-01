@@ -715,7 +715,10 @@ it out of the Session (`D.silex(expr)` resolves its value as `⎕JSON` sees it;
 `D.runSilex(expr)` is what `=SILEX(...)` menu entries and `<SILEX(...)>` PF
 keys call). The expression is wrapped in an anonymous dfn that writes one line,
 a random tag followed by JSON, with `⍞←` so `]box` and `]rows` leave it alone;
-the session folds that line at its width and the core rejoins it.
+the session folds that line at its width and the core rejoins it. A system
+command cannot run inside the dfn, so `D.silex(line, { raw: true })` sends the
+line as typed and resolves at the next prompt, rejecting with its first error
+line; notebooks prepare the session this way.
 
 `ide.js` passes every received message through the core before dispatch. From
 the `Execute` to the next non-zero prompt it drops the echo, output, errors and

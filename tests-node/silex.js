@@ -209,3 +209,22 @@ test('PF key definitions split into text, commands and silent expressions', () =
   );
   assert.deepEqual(silex.pfKeySteps('<SILEX(1<2)><TC>'), [{ silex: '1<2' }, { cmd: 'TC' }]);
 });
+
+test('a raw line is sent as typed and resolves at the prompt', async () => {
+  const { s, sent } = fake();
+  const p = s.run(')clear', { raw: true });
+  assert.equal(sent[0][1].text, '      )clear\n');
+  assert.ok(s.filter('AppendSessionOutput', { result: '      )clear\n', type: 14 }));
+  assert.ok(s.filter('SetPromptType', { type: 0 }));
+  assert.ok(s.filter('AppendSessionOutput', { result: 'clear ws\n', type: 2 }));
+  assert.ok(s.filter('SetPromptType', { type: 1 }));
+  assert.equal(await p, undefined);
+});
+
+test('a raw line that reports an error rejects with it', async () => {
+  const { s } = fake();
+  const p = s.run(')load nosuch', { raw: true });
+  s.filter('AppendSessionOutput', { result: 'nosuch.dws: Unable to open file\n', type: 5 });
+  s.filter('SetPromptType', { type: 1 });
+  await assert.rejects(p, /Unable to open file/);
+});
