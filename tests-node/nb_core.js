@@ -419,3 +419,23 @@ test('loadLines doubles single quotes in the path', () => {
 test('loadLines passes Windows paths through unchanged', () => {
   assert.deepEqual(nb.loadLines('C:\\Users\\x'), [')clear', "1 ⎕SE.Dyalog.Utils.CD 'C:\\Users\\x'"]);
 });
+
+test('prepareSession clears silently, then sets the directory silently', async () => {
+  const calls = [];
+  const silex = (expr, opts) => { calls.push([expr, opts || {}]); return Promise.resolve(); };
+  await nb.prepareSession(silex, "/tmp/it's");
+  assert.deepEqual(calls, [[')clear', { raw: true }], ["1 ⎕SE.Dyalog.Utils.CD '/tmp/it''s'", {}]]);
+});
+
+test('prepareSession without a directory only clears', async () => {
+  const calls = [];
+  await nb.prepareSession((expr, opts) => { calls.push([expr, opts || {}]); return Promise.resolve(); }, null);
+  assert.deepEqual(calls, [[')clear', { raw: true }]]);
+});
+
+test('prepareSession stops at the first failure', async () => {
+  const calls = [];
+  const silex = (expr) => { calls.push(expr); return Promise.reject(new Error('silex: DOMAIN ERROR')); };
+  await assert.rejects(nb.prepareSession(silex, '/x'), /DOMAIN ERROR/);
+  assert.equal(calls.length, 1);
+});

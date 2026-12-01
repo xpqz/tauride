@@ -217,14 +217,25 @@
     });
   };
 
-  // Runs the session-preparation lines as a run owned by `nb`. Their output
-  // is not shown in any cell.
+  // Prepares the session as a run owned by `nb`, silently where the
+  // interpreter supports it; otherwise the lines run visibly in the session.
+  // Their output is not shown in any cell.
   const prepareSession = (nb) => {
     const why = whyNot();
     if (why) { nb.setNotice(`Workspace not cleared: ${why}.`); return; }
     const o = { nb, seq: null, cell: null };
     owner = o;
     refresh();
+    if (D.silex && D.silexCore.supports(D.remoteIdentification)) {
+      core().prepareSession(D.silex, nb.dir).then(() => {
+        if (owner === o) endRun(o);
+      }, (e) => {
+        if (owner !== o) return;
+        endRun(o);
+        nb.setNotice(`Could not prepare the session: ${e.message.replace(/^silex: /, '')}.`);
+      });
+      return;
+    }
     let firstError = null;
     getRunner().run(core().loadLines(nb.dir), {
       output: (out) => {
