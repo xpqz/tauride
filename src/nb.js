@@ -217,6 +217,36 @@
     });
   };
 
+  // Runs the session-preparation lines as a run owned by `nb`. Their output
+  // is not shown in any cell.
+  const prepareSession = (nb) => {
+    const why = whyNot();
+    if (why) { nb.setNotice(`Workspace not cleared: ${why}.`); return; }
+    const o = { nb, seq: null, cell: null };
+    owner = o;
+    refresh();
+    let firstError = null;
+    getRunner().run(core().loadLines(nb.dir), {
+      output: (out) => {
+        if (out.kind === 'error' && firstError === null) firstError = String(out.value).trim();
+      },
+      waiting: () => {},
+      done: () => {
+        if (owner !== o) return;
+        endRun(o);
+        if (firstError !== null) nb.setNotice(`Could not prepare the session: ${firstError}.`);
+      },
+    });
+  };
+
+  // Asks once, after the notebook is mounted, whether to clear the workspace.
+  const offerClear = (nb) => {
+    if (!nb.runnable) return;
+    $.confirm('Opening this notebook clears the workspace. Clear it now?', 'Open Notebook', (yes) => {
+      if (yes && notebooks.has(nb)) prepareSession(nb);
+    });
+  };
+
   const runCells = (nb, indices) => {
     if (!nb.runnable || !indices.length || whyNot()) return;
     const o = { nb, seq: null, cell: null };
@@ -257,6 +287,15 @@
       this.body = div('nb_cells');
       this.el.appendChild(this.body);
       this.cells.forEach((c, i) => this.addCell(c, i));
+    }
+
+    // A message in the header, replacing any earlier one of this kind.
+    setNotice(text) {
+      if (!this.sessionNotice) {
+        this.sessionNotice = div('nb_notice');
+        this.header.appendChild(this.sessionNotice);
+      }
+      this.sessionNotice.textContent = text;
     }
 
     addCell(c, i) {
@@ -405,6 +444,7 @@
     container.getElement().append(nb.el);
     container.on('destroy', () => nb.close());
     nb.attach();
+    offerClear(nb);
     return nb;
   };
 
