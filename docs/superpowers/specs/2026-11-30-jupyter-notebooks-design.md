@@ -78,6 +78,18 @@ default shortcut. Desktop: `D.el.dialog.showOpenDialog` filtered to `*.ipynb`,
 then read the file through the shim's `fs`. Browser: an `<input type=file>`
 as `src/demo.js` does. Several notebooks may be open at once, one tab each.
 
+Once a runnable notebook is mounted, Ride asks "Opening this notebook clears the
+workspace. Clear it now?". On yes, and when the session can take input, the
+notebook runs `)clear` and, on desktop, `1 ⎕SE.Dyalog.Utils.CD '<notebook
+folder>'` (`⎕SE.Dyalog.Utils.CD` ships with 21.0; its left argument 1 skips the
+relative-tie check, moot after `)clear`) as a run owned by the notebook, so the
+run controls are disabled meanwhile. Their output is not shown in any cell. If
+the session cannot take input, nothing is sent and the header says "Workspace not
+cleared: <reason>."; if a line errors, the header says "Could not prepare the
+session: <error>." On no, nothing is sent. Non-runnable notebooks are not asked.
+The working directory stays as set when the notebook closes; closing during the
+load run aborts it as it does a cell run.
+
 ### Recognition
 
 Parse as nbformat 4 JSON. The examples use `kernelspec.name` `dyalog-kernel`
@@ -124,7 +136,8 @@ recorded in the write-up rather than changed.
 Before sending, the cell is adapted to match the Dyalog kernel:
 
 - a leading `%suspend on|off` line is dropped; the spike always runs as `off`;
-- `]dinput` lines are dropped;
+- `]dinput` lines are dropped, so a tradfn written after `]dinput` without `∇`
+  fails; that is the notebook's problem;
 - a `∇` … `∇` block is defined with `⎕FX`, as the kernel does. Typed as session
   input it fails with "defn error" when the name already exists, so a re-run
   would fail.
@@ -137,8 +150,8 @@ error. A line's output is the `AppendSessionOutput` and `HadError` traffic from
 its echo to the next prompt of type 1; at prompt type 3 (multi-line input) the
 next line goes as a continuation. Dfns and control structures spanning lines,
 including `]dinput` blocks and `:Class` scripts, rely on the interpreter's
-multi-line input, as the kernel's line-per-`Execute` approach does. The minimum
-interpreter version this needs is a finding for the write-up.
+multi-line input, as the kernel's line-per-`Execute` approach does. Notebooks assume
+Dyalog 21.0 or later.
 
 After an error, the suspension the cell created is cut back: when a tracer opens
 for the error, the notebook sends `→` once, as the kernel does, so the person's
