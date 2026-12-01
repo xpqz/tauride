@@ -18,7 +18,7 @@ no error, are open questions. Counts include re-runs after carry-over from earli
 notebooks was removed. "Ran cleanly" means no APL errors were raised; outputs
 were not compared with the stored outputs, so a result that silently differs
 (for example from a `⎕IO` left by an earlier notebook) would not be caught.
-The one unexplained result is a Sudoku run that hung in a shared session and
+The one unexplained hang is a Sudoku run that hung in a shared session and
 ran in 22 s after `)clear`.
 
 The gaps that remain are mainly not in rendering or in cell execution. They come from
@@ -30,7 +30,7 @@ not reproduce.
 This section is a proposal, based on the evidence below.
 
 Keep the spike and continue with it. Close these gaps first, in this order,
-ordered by my judgement of impact (the first two affect several notebooks each):
+ordered by impact (the first two affect several notebooks each):
 
 1. **Working directory.** Relative paths in a cell resolve against the
    interpreter's working directory, where Tauride was started. Jupyter starts
@@ -69,7 +69,7 @@ Invalid JSON or nbformat below 4 is an error dialog.
 
 Observed: Learn APL notebooks use kernelspec `dyalog_apl`, Dyalog's use
 `dyalog-kernel`, and both have `language_info.name` `APL`. Run all was
-enabled and ran on all 42. A `python3` notebook opens read-only with the notice
+enabled on all 42. A `python3` notebook opens read-only with the notice
 "This notebook is for the python3 kernel; it can be read but not run." Its code
 cell is coloured as APL, which is a minor defect. A file that is not JSON gives
 the error dialog "Open Notebook — not a notebook: JSON Parse error: Unexpected
@@ -103,10 +103,13 @@ Observed consequences:
   Run back to back they interfere: `products` failed with "Can't change
   nameclass" on a name an earlier notebook had defined, and `errors` raised the
   same extra error; `testing` failed with VALUE ERROR in the first pass;
-  `YourFirstMandelbrotSet` failed with INDEX ERROR from a `⎕IO←0` left by
-  earlier notebooks. `products` (after `)clear`), `testing` and Mandelbrot (after
-  `)clear`) ran without those errors once the conflicting state was removed, and
-  `errors` run alone raised exactly its 5 stored errors.
+  `YourFirstMandelbrotSet` was run three times: the first pass was invalid (0
+  inputs, the session was busy with the hung Sudoku line), the second, in a new
+  session after `PlottingwithSharpPlot` and `TacitTechniques`, raised INDEX
+  ERROR from a `⎕IO←0` left by an earlier notebook, and the third, after
+  `)clear`, raised the 3 stored errors. `products` (after `)clear`) and
+  `testing` also ran without their first-pass errors once the conflicting state
+  was removed, and `errors` run alone raised exactly its 5 stored errors.
 - A `WS FULL` raised by a notebook cell (`errors.ipynb`, `⎕SIGNAL 1`) unwinds
   the user's own suspension. This is interpreter behaviour, not the runner's.
 - Session draft text survives notebook runs.
@@ -231,7 +234,7 @@ same result as the re-run (92 inputs, 11 error events, 4 distinct errors).
 | `RandomNumbers` | 9 | ran cleanly | |
 | `SudokuSolver` | 70 | ran cleanly (**re-run**, after `)clear`) | 22 s; first pass: errors, then the final line never returned (see Hazards) |
 | `TacitTechniques` | 73 | matches stored errors (**re-run**) | 3 stored, 3 raised; first pass invalid: session busy with the hung Sudoku line |
-| `YourFirstMandelbrotSet` | 72 | matches stored errors (**re-run**, after `)clear`) | 3 stored, 3 raised; first pass: INDEX ERROR from `⎕IO←0` left by earlier notebooks |
+| `YourFirstMandelbrotSet` | 72 | matches stored errors (third run, after `)clear`) | 3 stored, 3 raised; first run invalid (0 inputs, session busy with the hung Sudoku line); second run: INDEX ERROR from `⎕IO←0` left by an earlier notebook |
 
 `PlottingwithSharpPlot` stores no error, so either the current kernel handles
 `]dinput` differently from the local copy of the kernel
