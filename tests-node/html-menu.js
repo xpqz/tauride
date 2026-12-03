@@ -384,3 +384,9 @@ test('browser-only Ride uses the HTML bar even on macOS', () => {
   );
   assert.ok(api.dom.doc('.menu').length === 1);
 });
+
+test('a saved menu that lists the removed Explain Last Error command still parses without it', () => {
+  const api = setup({ platform: 'win', electron: true, local: true });
+  const items = api.D.parseMenuDSL('&Agent\n  Explain Last Error…      =AGE\n  Observe Session         =AGO');
+  assert.deepEqual([...items[0].items.map((item) => item.cmd)], ['AGO']);
+});

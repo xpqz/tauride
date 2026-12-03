@@ -1,59 +1,9 @@
 (() => {
-  const utf8Size = (point) => {
-    if (point <= 0x7f) return 1;
-    if (point <= 0x7ff) return 2;
-    if (point <= 0xffff) return 3;
-    return 4;
-  };
-  const byteLength = (value) => Array.from(value)
-    .reduce((size, c) => size + utf8Size(c.codePointAt(0)), 0);
-  const validateProviders = (providers, selected, settings) => {
-    if (!providers.some((p) => p.id === selected)) return 'Choose a known error explanation provider.';
-    if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return 'Provider settings must be a map.';
-    const ids = Object.keys(settings);
-    for (let n = 0; n < ids.length; n += 1) {
-      const id = ids[n];
-      const provider = providers.find((p) => p.id === id);
-      if (!provider) return `Unknown provider: ${id}`;
-      const config = settings[id];
-      if (!config || typeof config !== 'object' || Array.isArray(config)
-        || Object.keys(config).some((k) => !['executable', 'model', 'args'].includes(k) || typeof config[k] !== 'string')) return `Invalid settings for ${provider.name}.`;
-      if (Object.entries(config).some(([k, value]) => value.includes('\0') || byteLength(value) > (k === 'model' ? 256 : 4096))) return `Invalid settings for ${provider.name}.`;
-      if (!provider.supports_model && config.model) return `${provider.name} does not support a model setting.`;
-      if (!provider.supports_args && 'args' in config) return `${provider.name} does not take arguments.`;
-    }
-    return null;
-  };
-  if (typeof module !== 'undefined' && module.exports) module.exports = { validateProviders };
   if (typeof D === 'undefined') return;
   // Preferences > Code
   // Is this now Preferences > General?
 
   let q; // DOM elements whose ids start with "code_", keyed by the rest of the id
-  let providers = null; let providerError = ''; let drafts = {}; let selected; let loading = 0;
-  const capture = () => {
-    if (selected && drafts && typeof drafts === 'object' && !Array.isArray(drafts)) {
-      const previous = drafts[selected];
-      if (previous === undefined || (previous && typeof previous === 'object' && !Array.isArray(previous)
-        && Object.keys(previous).every((k) => typeof previous[k] === 'string'))) {
-        const provider = providers && providers.find((p) => p.id === selected);
-        drafts[selected] = {
-          ...previous,
-          executable: q.provider_executable.value.trim(),
-          model: q.provider_model.value.trim(),
-        };
-        if (provider && provider.supports_args) drafts[selected].args = q.provider_args.value;
-      }
-    }
-  };
-  const display = () => {
-    const provider = providers && providers.find((p) => p.id === selected);
-    const config = (drafts && drafts[selected]) || {};
-    q.provider_executable.value = config.executable || ''; q.provider_model.value = config.model || '';
-    q.provider_args.value = config.args || '';
-    q.provider_modelrow.hidden = !!provider && !provider.supports_model;
-    q.provider_argsrow.hidden = !provider || !provider.supports_args;
-  };
   D.prf_tabs.code = {
     name: 'Code',
     init() {
@@ -73,7 +23,6 @@
       };
       // The agent pairing port (tauri/agent-pairing.md) exists in Tauride only.
       q.agent.hidden = !window.__RIDE__;
-      q.provider.onchange = () => { capture(); selected = q.provider.value; display(); };
     },
     load() {
       const p = D.prf;
@@ -103,27 +52,6 @@
       q.ago.checked = !!p.agent();
       q.agc.checked = !!p.agentControl();
       q.agk.checked = !!p.agentConfirm();
-      selected = p.agentProvider();
-      drafts = JSON.parse(JSON.stringify(p.agentProviderSettings()));
-      providers = null; providerError = '';
-      display();
-      if (window.__RIDE__) {
-        loading += 1;
-        const ticket = loading;
-        q.provider.disabled = true; q.provider_status.textContent = 'Loading providers…';
-        window.__TAURI_INTERNALS__.invoke('companion_providers', {}).then((result) => {
-          if (ticket !== loading) return;
-          providers = result; q.provider.textContent = '';
-          providers.forEach((provider) => {
-            const option = document.createElement('option'); option.value = provider.id; option.textContent = provider.name;
-            q.provider.appendChild(option);
-          });
-          q.provider.value = selected; q.provider.disabled = false; q.provider_status.textContent = ''; display();
-        }).catch((e) => {
-          if (ticket !== loading) return;
-          providerError = String(e.message || e); q.provider_status.textContent = providerError;
-        });
-      }
       q.ac.onchange();
       q.mme.onchange();
     },
@@ -156,17 +84,8 @@
       p.agent(q.ago.checked);
       p.agentControl(q.agc.checked);
       p.agentConfirm(q.agk.checked);
-      if (window.__RIDE__) {
-        capture(); p.agentProvider(selected); p.agentProviderSettings(drafts);
-      }
     },
     validate() {
-      if (window.__RIDE__) {
-        if (!providers) return { msg: providerError || 'Wait for providers to load.', el: q.provider };
-        capture();
-        const message = validateProviders(providers, selected, drafts);
-        if (message) return { msg: message, el: q.provider };
-      }
       // An integer that fits in 32 bits, at least minX.
       const isInt = (x, minX) => {
         const n = +x;

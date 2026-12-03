@@ -60,7 +60,8 @@
       tauri: typeof window !== 'undefined' && !!window.__RIDE__, // the agent pairing port exists in Tauride only
       true: true,
     };
-    return D.menuDsl.parse(md, vars, (h, { cmd, url, silex }) => {
+    // A saved menu may still list the removed Explain Last Error command (=AGE).
+    return D.menuDsl.parse(md.replace(/^.*=AGE[ \t]*\r?\n?/gm, ''), vars, (h, { cmd, url, silex }) => {
       if (silex) {
         h.isEnabled = () => !!(D.ide && D.ide.canRunOutputCommand && D.ide.canRunOutputCommand());
         h.action = () => { if (h.isEnabled()) D.runSilex(silex); };

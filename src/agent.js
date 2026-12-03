@@ -457,33 +457,6 @@ if (window.__RIDE__) {
       clearErrorContext: () => errorCapture && errorCapture.clear(),
       errorInfo: () => (errorCapture ? errorCapture.info() : null),
       errorContext: (id) => (errorCapture ? errorCapture.context(id) : Promise.resolve(null)),
-      errorAt(win, lineNumber) {
-        if (!errorCapture || !want) return null;
-        const w = typeof win === 'object' ? win : D.ide && D.ide.wins[win];
-        if (!w || !w.me) return null;
-        if (typeof w.me.getModel !== 'function') {
-          const summary = errorCapture.info();
-          const cached = protocolWindows.get(w.id);
-          return summary && !summary.stale && cached && cached.kind === 'tracer' && lineNumber === cached.currentLine + 1 && (errorTracers.get(summary.id) || []).includes(w.id) ? summary.id : null;
-        }
-        const model = w.me.getModel();
-        const marked = [...errorMarks].find(([, mark]) => {
-          const range = mark.model === model && model.getDecorationRange(mark.decoration);
-          return range
-            && range.endColumn > range.startColumn
-            && model.getLineContent(range.startLineNumber).trim() === mark.text
-            && lineNumber >= range.startLineNumber
-            && lineNumber <= range.endLineNumber;
-        });
-        if (marked) return marked[0];
-        const summary = errorCapture.info();
-        if (w.tc && summary && !summary.stale
-          && (errorTracers.get(summary.id) || []).includes(w.id)
-          && w.HIGHLIGHT && lineNumber === w.HIGHLIGHT.lineStart) {
-          return summary.id;
-        }
-        return null;
-      },
       onErrorChange(listener) {
         errorListeners.add(listener);
         return () => errorListeners.delete(listener);

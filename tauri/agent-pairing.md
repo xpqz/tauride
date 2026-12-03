@@ -367,37 +367,3 @@ Not verified: Linux and Windows, the confirm toast end to end (the deny
 timeout is not tested; the unit tests only check which requests ask),
 transcript rotation at
 32 MB, and the MCP adapter under Claude Code itself beyond its stdio tests.
-
-
-## Explain errors with a provider
-
-With **Agent > Observe Session** or **Allow Control** enabled, choose **Agent > Explain Last Error…**, or right-click a captured error in the Session and choose **Explain This Error…**. The same action is available on the associated stopped tracer line. The command is `AGE` in custom menus and keyboard mappings; it has no default shortcut. Errors that occurred before observation was enabled do not have a captured context.
-
-Tauride opens an explanation panel and streams a concise explanation and suggested correction from the selected explanation provider: Codex, Claude Code or a custom command. The panel shows only the buttons that apply: **Cancel** while an explanation is running; **Try Again** after one was cancelled or failed, which makes a fresh request for the same error; **Copy error context**, which copies the diagnostic bundle, once an error has been captured; and **Close**. The companion does not apply changes or execute APL.
-
-On first use, the panel checks the selected provider's installation and existing sign-in without sending error context or starting a model request. Missing installation or sign-in shows guidance and a link to the official setup guide; the provider and its executable are set under **Preferences > Code > Code Agent**. **Check Again** repeats the setup check, and when it succeeds the panel continues with the explanation. **Enable Observation** enables context capture without granting control; reproduce the error afterwards. The panel explains which context is sent when an explanation is requested.
-
-Choose the provider under **Preferences > Code > Code Agent**. Under **Advanced**, **Provider executable** can specify its executable path (including paths containing spaces); blank uses automatic discovery. **Provider model** can select a model, or remain blank to use the provider's configured default. A model the installed CLI does not support produces an error in the panel: upgrade the CLI or select a compatible model. Authentication remains managed by each provider; Tauride does not copy credentials or add an API-key store.
-
-The Codex companion starts on the first explanation and keeps its process available for subsequent requests. Each error uses a new ephemeral conversation so earlier explanations cannot contaminate the context. Closing the panel, disabling observation or closing the session releases the companion. The existing MCP socket remains available independently.
-
-Context includes a bounded snapshot of the failing input, error output and available tracer source, stack and named-value previews. Modified editor text is distinguished from the saved source. Missing or truncated data is labelled, and an earlier error is marked stale after execution advances or the selected stack frame changes. Later values are not substituted for values at the time of that error. Breakpoint stops are not classified as runtime errors.
-
-The setup probe runs separately from the warm companion, reads `account/read` with `refreshToken: false`, and terminates after checking. It returns only setup status and the resolved executable, never account details or credentials. A successful check confirms local setup, not model access or availability. The probe runs to its own time limit and cleans itself up; closing the panel discards its result. Changing the provider or executable invalidates the setup cache and replaces the explanation process on the next request. Changing only the model does neither; it is sent with each new explanation.
-
-The initial adapter uses the [Codex app-server protocol](https://learn.chatgpt.com/docs/app-server). It disables inherited MCP servers, connectors, plugins and execution tools for these requests, uses read-only permissions, and rejects tool/approval requests. The diagnostic snapshot is passed as data. Requests and streamed replies are correlated within the owning session window; cancellation and session shutdown terminate the owned companion.
-
-Provider descriptors are exposed by `companion_providers` to both the panel and Preferences. Settings are stored as `agentProvider` and `agentProviderSettings`, a map of provider ids to their executable and model overrides. The earlier `agentExecutable` and `agentModel` preferences are replaced without migration. The panel only promises enforced read-only operation and disabled tools when the descriptor's `enforces_no_tools` flag is true. An attached agent can read the same context with the `last_error` request (the MCP tool `last_error`, the CLI `last-error`) and explain an error in its own conversation; see [the provider design](agent-providers.md).
-
-### Claude Code
-
-Claude Code runs one `claude -p` process per explanation; nothing stays running between requests. Each run has no tools, no MCP servers, no user or project settings (so no hooks or plugins), no slash commands or skills, and no saved session, in an empty private working directory. A run that reports any tool or MCP server, or that asks to use a tool, fails. Cancellation, disabling observation and closing the session kill the running process.
-
-The setup check runs `claude auth status --json` and starts no model request. Sign in with `claude auth login`. If `ANTHROPIC_API_KEY` is set in Tauride's environment, Claude Code uses that key instead of the claude.ai sign-in; the check still reports ready, and an account without credit fails at explanation time with the service's message.
-
-### Custom command
-
-**Custom command** runs a program you choose, for agents without a dedicated provider, such as `llm` or `ollama run`. Set **Provider executable** to the program and **Arguments** to its arguments, one per line; blank lines are skipped, and no shell is involved, so a pipeline needs `/bin/sh` with `-c` and the pipeline as its argument. The command reads the whole prompt, instructions and diagnostic snapshot, on standard input and writes the explanation to standard output, which streams into the panel. Exit status 0 completes it; any other status shows the start of its standard error.
-
-Tauride cannot know what the command does with the data or whether it uses tools or takes actions, and the panel says so. The command runs in an empty working directory; cancelling, disabling observation and closing the session end it and anything it started. The setup check only confirms that the executable exists.
-
