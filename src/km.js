@@ -168,9 +168,16 @@
         ['Character matrix', '-'], ['Array notation', '⋄'], ['Namespace', '⍟'], ['Class', '○']];
       D.util.stringDialog({ title: 'New item', text: 'Name:', token: `nwi-name-${Date.now()}` }, (name) => {
         if (!name || !/^[\w∆⍙#.⎕]+$/.test(name)) return;
-        D.util.optionsDialog({
-          title: 'New item', text: `Kind of ${name}:`, token: `nwi-kind-${Date.now()}`, options: kinds.map((k) => k[0]).concat('Cancel'),
-        }, (i) => {
+        // A task dialog lists the kinds one under another; a message box puts
+        // all eight buttons in one row.
+        D.util.taskDialog({
+          title: 'New item',
+          text: `Kind of ${name}:`,
+          token: `nwi-kind-${Date.now()}`,
+          buttonText: kinds.map((k) => k[0]),
+          options: ['Cancel'],
+        }, (index) => {
+          const i = index - 100;
           if (!(i >= 0 && i < kinds.length)) return;
           D.silex(`'${kinds[i][1]}'⎕ED'${name}'`).catch((e) => toastr.error(e.message, 'New item'));
         });

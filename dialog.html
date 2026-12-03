@@ -42,6 +42,8 @@
     // The dialog's own height: the body may be sized to the window.
     const gd = document.getElementById('gd');
     const contentHeight = () => Math.ceil(gd.getBoundingClientRect().height);
+    // The content height the window was last sized to.
+    let sized = 0;
     const setContentSize = async () => {
       if (!T) return bw.setContentSize(bw.getContentSize()[0], contentHeight());
       const cw = T.window.getCurrentWindow();
@@ -50,13 +52,21 @@
       // macOS counts the title bar in the inner size, so the page is shorter
       // than the window by that much.
       const bar = process.platform === 'darwin' ? Math.max(0, Math.round(inner.height - window.innerHeight)) : 0;
-      const size = new T.dpi.LogicalSize(inner.width, contentHeight() + bar);
+      sized = contentHeight();
+      const size = new T.dpi.LogicalSize(inner.width, sized + bar);
       await cw.setMinSize(size);
       await cw.setMaxSize(size);
       await cw.setSize(size);
       await cw.show();
       return cw.setFocus();
     };
+    // The content can grow after the window is sized, as when Font Awesome
+    // swaps in the task buttons' icons, so the window follows it.
+    if (T) {
+      new ResizeObserver(() => {
+        if (sized && contentHeight() !== sized) setContentSize();
+      }).observe(gd);
+    }
     const qp = require('querystring').parse(window.location.search.slice(1));
     const iswin = /^win/i.test(process.platform);
 
@@ -112,7 +122,10 @@
           }).join('');
           gd_btns.innerHTML = btns;
           gd_footer_btns.innerHTML = x.options.map((y) => `<button>${y}</button>`).join('');
-          gd_footer_qn_lbl.innerHTML = x.questionlabel;
+          // The remember-this-answer box only for a request that has a key to remember.
+          gd_footer_qn.hidden = !x.questionkey;
+          gd_footer_qn_lbl.hidden = !x.questionkey;
+          gd_footer_qn_lbl.innerHTML = x.questionlabel || '';
           gd_footer_qn.checked = false;
           const ret = (index, questionkey) => {
             [...gd_btns.getElementsByTagName('button')].forEach(x => x.onclick = null);

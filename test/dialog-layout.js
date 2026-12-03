@@ -1,5 +1,5 @@
-// The string dialog helper window (dialog.html) and the New item command that
-// uses it. The window sizes itself to its content while hidden, so these
+// The dialog helper window (dialog.html) and the New item command that uses
+// it for the name and the kind. The window sizes itself to its content while hidden, so these
 // tests check what the user sees once it is shown, not only that a reply
 // arrives.
 const test = require('ava');
@@ -106,18 +106,54 @@ test('string dialog is laid out across its window, first and reused', async (t) 
   ]);
 });
 
+async function kindLayout(c) {
+  return c.execute(async () => {
+    const w = window.__TAURI__.window.getCurrentWindow();
+    const rect = (node) => {
+      const r = node.getBoundingClientRect();
+      return {
+        label: node.textContent.trim(),
+        x: r.x,
+        y: r.y,
+        width: r.width,
+        height: r.height,
+        right: r.right,
+        bottom: r.bottom,
+      };
+    };
+    const shown = (node) => !node.hidden && node.getClientRects().length > 0;
+    const footer = document.getElementById('gd_footer');
+    return {
+      visible: await w.isVisible(),
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+      text: document.getElementById('gd_content').innerText.trim(),
+      pageText: document.body.innerText,
+      kinds: [...document.querySelectorAll('#gd_btns button.task')].map(rect),
+      footer: [...document.querySelectorAll('#gd_footer_btns button')].map(rect),
+      checkbox: shown(document.getElementById('gd_footer_qn')) || shown(document.getElementById('gd_footer_qn_lbl')),
+      footerShown: shown(footer),
+    };
+  });
+}
+
 test('New item asks for a name and a kind and opens the editor on the new item', async (t) => {
   const c = t.context.app.client;
   const main = await c.getWindowHandle();
-  // The kind is chosen in a native message box, which the test answers.
-  await c.execute(() => {
+  const kinds = ['Function/Operator', 'Character vector', 'Vector of character vectors',
+    'Character matrix', 'Array notation', 'Namespace', 'Class'];
+  const windows = process.platform === 'win32';
+  await c.execute((native) => {
     window.kindRequests = [];
-    D.el.dialog.showMessageBox = async (owner, options) => {
-      window.kindRequests.push(options);
-      return { response: options.buttons.indexOf('Function/Operator') };
-    };
+    // Windows asks for the kind in its native task dialog, which the test answers.
+    if (native) {
+      D.el.dialog.showMessageBox = async (owner, options) => {
+        window.kindRequests.push(options);
+        return { response: options.buttons.indexOf('Function/Operator') };
+      };
+    }
     D.commands.NWI();
-  });
+  }, windows);
   const dialog = await dialogWindow(c);
   await c.switchToWindow(dialog);
   const layout = await expectLaidOut(t, c, 'Name:');
@@ -128,14 +164,42 @@ test('New item asks for a name and a kind and opens the editor on the new item',
     input.value = 'newItemProbe';
     document.querySelector('#gd_btns button').click();
   });
-  await c.switchToWindow(main);
-  await c.waitUntil(
-    () => c.execute(() => window.kindRequests.length === 1),
-    { timeout: 10000, timeoutMsg: 'New item did not ask for the kind' },
-  );
-  const request = await c.execute(() => window.kindRequests[0]);
-  t.is(request.message, 'Kind of newItemProbe:');
-  t.is(request.buttons[request.cancelId], 'Cancel');
+  if (windows) {
+    await c.switchToWindow(main);
+    await c.waitUntil(
+      () => c.execute(() => window.kindRequests.length === 1),
+      { timeout: 10000, timeoutMsg: 'New item did not ask for the kind' },
+    );
+    const request = await c.execute(() => window.kindRequests[0]);
+    t.true(request.message.startsWith('Kind of newItemProbe:'));
+    t.deepEqual(request.buttons.filter((b) => b !== 'Cancel'), kinds);
+  } else {
+    // The kind is chosen in the same dialog window: a column of buttons, not
+    // one wide row.
+    let kind;
+    let previous;
+    let since;
+    await c.waitUntil(async () => {
+      kind = await kindLayout(c);
+      const s = JSON.stringify(kind);
+      if (s !== previous) { previous = s; since = Date.now(); }
+      return kind.visible && kind.text === 'Kind of newItemProbe:' && Date.now() - since >= 400;
+    }, { timeout: 10000, interval: 100, timeoutMsg: 'New item did not ask for the kind' });
+    t.deepEqual(kind.kinds.map((b) => b.label), kinds);
+    t.deepEqual(kind.footer.map((b) => b.label), ['Cancel']);
+    t.false(kind.checkbox, 'no remember-this-answer box');
+    t.false(kind.pageText.includes('undefined'), 'no undefined text');
+    t.true(kind.viewportWidth <= 500, `kind dialog stays narrow: ${kind.viewportWidth}px`);
+    for (const [i, b] of kind.kinds.entries()) {
+      t.true(b.width > kind.viewportWidth / 2, `${b.label} spans the dialog`);
+      t.true(b.x >= -1 && b.right <= kind.viewportWidth + 1 && b.bottom <= kind.viewportHeight + 1, `${b.label} is inside the dialog`);
+      if (i) t.true(b.y >= kind.kinds[i - 1].bottom, `${b.label} is below ${kind.kinds[i - 1].label}`);
+    }
+    const [cancel] = kind.footer;
+    t.true(cancel.bottom <= kind.viewportHeight + 1 && cancel.right <= kind.viewportWidth + 1, 'Cancel is inside the dialog');
+    await c.execute(() => document.querySelector('#gd_btns button.task').click());
+    await c.switchToWindow(main);
+  }
   await c.waitUntil(
     () => c.execute(() => Object.values(D.ide.wins).some((w) => w !== D.ide.wins[0] && w.name === 'newItemProbe')),
     { timeout: 10000, timeoutMsg: 'New item did not open an editor on newItemProbe' },
