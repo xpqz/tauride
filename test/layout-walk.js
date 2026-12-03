@@ -226,10 +226,15 @@ test('remembered position', async (t) => {
   const near = (r, want) => ['x', 'y', 'width', 'height'].every((k) => Math.abs(r[k] - want[k]) <= 5);
   const rectIs = async (want, message) => {
     let last;
-    await c.waitUntil(
-      async () => { last = await rect(); return near(last, want); },
-      { timeout: 10000, interval: 100, timeoutMsg: `${message}; got ${JSON.stringify(last)}` },
-    );
+    try {
+      await c.waitUntil(
+        async () => { last = await rect(); return near(last, want); },
+        { timeout: 10000, interval: 100, timeoutMsg: message },
+      );
+    } catch (error) {
+      error.message += `; wanted ${JSON.stringify(want)}, got ${JSON.stringify(last)}`;
+      throw error;
+    }
   };
   // The preference off first: with it on the saved position replaces the defaults for good.
   for (const on of [0, 1]) {
