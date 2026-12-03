@@ -15,7 +15,6 @@ const { makeCertificate } = require('./_certs');
 const fixtures = path.join(__dirname, 'fixtures', 'ride');
 const connectSession = loadTranscript(path.join(fixtures, 'connect-session.json'));
 const listenSession = loadTranscript(path.join(fixtures, 'listen-session.json'));
-const nativeTest = ['darwin', 'linux'].includes(process.platform) ? test : test.skip;
 
 const freePort = () => new Promise((resolve, reject) => {
   const server = net.createServer();
@@ -74,7 +73,7 @@ async function connectFavourite(app) {
 
 const HANDSHAKE = ['SupportedProtocols', 'UsingProtocol', 'Identify', 'Connect', 'GetWindowLayout'];
 
-nativeTest('connects over TCP, shows the session prompt and round-trips an execute', async (t) => {
+test('connects over TCP, shows the session prompt and round-trips an execute', async (t) => {
   const r = resources(t);
   const fake = await r.fake();
   const port = await fake.listen();
@@ -97,7 +96,7 @@ const framings = {
   'a cut inside the 4-byte length field': { chunking: chunking.at(2) },
 };
 for (const [name, options] of Object.entries(framings)) {
-  nativeTest(`handles frames delivered as ${name}`, async (t) => {
+  test(`handles frames delivered as ${name}`, async (t) => {
     const r = resources(t);
     const fake = await r.fake(options);
     const port = await fake.listen();
@@ -110,7 +109,7 @@ for (const [name, options] of Object.entries(framings)) {
   });
 }
 
-nativeTest('reports a disconnect from the interpreter', async (t) => {
+test('reports a disconnect from the interpreter', async (t) => {
   const r = resources(t);
   const fake = await r.fake();
   const port = await fake.listen();
@@ -127,7 +126,7 @@ nativeTest('reports a disconnect from the interpreter', async (t) => {
   t.pass();
 });
 
-nativeTest('refuses a peer that closes before the handshake and says so', async (t) => {
+test('refuses a peer that closes before the handshake and says so', async (t) => {
   const r = resources(t);
   const fake = await r.fake({ greet: false });
   const port = await fake.listen();
@@ -144,7 +143,7 @@ nativeTest('refuses a peer that closes before the handshake and says so', async 
   t.is(dialog.title, 'Connection rejected');
 });
 
-nativeTest('rejects an interpreter that speaks another protocol version', async (t) => {
+test('rejects an interpreter that speaks another protocol version', async (t) => {
   const r = resources(t);
   const transcript = { greeting: ['SupportedProtocols=1'], exchanges: [{ expect: 'UsingProtocol', replies: ['UsingProtocol=1'] }] };
   const fake = await r.fake({ transcript });
@@ -155,7 +154,7 @@ nativeTest('rejects an interpreter that speaks another protocol version', async 
   t.is(dialog.type, 'error');
 });
 
-nativeTest('reports a refused connection', async (t) => {
+test('reports a refused connection', async (t) => {
   const r = resources(t);
   const port = await freePort();
   const app = r.app({ noSession: true, expectStartupDialog: new RegExp(`127\\.0\\.0\\.1:${port}`), RIDE_CONNECT: `127.0.0.1:${port}` });
@@ -165,7 +164,7 @@ nativeTest('reports a refused connection', async (t) => {
 });
 
 // Listen mode: the interpreter connects to Tauride.
-nativeTest('Listen mode accepts the interpreter, which dials in', async (t) => {
+test('Listen mode accepts the interpreter, which dials in', async (t) => {
   const r = resources(t);
   const port = await freePort();
   const fake = await r.fake({ transcript: listenSession });
@@ -178,7 +177,7 @@ nativeTest('Listen mode accepts the interpreter, which dials in', async (t) => {
   await executeOnePlusOne(t, c, fake);
 });
 
-nativeTest('Listen mode with respawn keeps listening on the port for the next interpreter', async (t) => {
+test('Listen mode with respawn keeps listening on the port for the next interpreter', async (t) => {
   const r = resources(t);
   const port = await freePort();
   const first = await r.fake({ transcript: listenSession });
@@ -236,7 +235,7 @@ async function tlsApp(r, {
   return { app, fake, port };
 }
 
-nativeTest('TLS connects to a server certificate pinned in the trusted directory', async (t) => {
+test('TLS connects to a server certificate pinned in the trusted directory', async (t) => {
   const r = resources(t);
   const server = makeCertificate({ cn: '127.0.0.1', sans: ['127.0.0.1'] });
   const { app, fake } = await tlsApp(r, { server, trusted: [server] });
@@ -245,7 +244,7 @@ nativeTest('TLS connects to a server certificate pinned in the trusted directory
   await executeOnePlusOne(t, app.client, fake);
 });
 
-nativeTest('TLS connects to a certificate issued by a trusted authority', async (t) => {
+test('TLS connects to a certificate issued by a trusted authority', async (t) => {
   const r = resources(t);
   const authority = makeCertificate({ cn: 'Test Authority', ca: true });
   const server = makeCertificate({ cn: '127.0.0.1', issuer: authority, sans: ['127.0.0.1'] });
@@ -255,7 +254,7 @@ nativeTest('TLS connects to a certificate issued by a trusted authority', async 
   t.pass();
 });
 
-nativeTest('TLS refuses a certificate that is not trusted and shows the error', async (t) => {
+test('TLS refuses a certificate that is not trusted and shows the error', async (t) => {
   const r = resources(t);
   const trusted = makeCertificate({ cn: '127.0.0.1', sans: ['127.0.0.1'] });
   const server = makeCertificate({ cn: '127.0.0.1', sans: ['127.0.0.1'] });
@@ -267,7 +266,7 @@ nativeTest('TLS refuses a certificate that is not trusted and shows the error', 
   t.deepEqual(fake.received, [], 'no RIDE message reaches an untrusted server');
 });
 
-nativeTest('TLS refuses an expired certificate from a trusted authority', async (t) => {
+test('TLS refuses an expired certificate from a trusted authority', async (t) => {
   const r = resources(t);
   const authority = makeCertificate({ cn: 'Test Authority', ca: true });
   const server = makeCertificate({
@@ -280,7 +279,7 @@ nativeTest('TLS refuses an expired certificate from a trusted authority', async 
   t.deepEqual(fake.received, []);
 });
 
-nativeTest('TLS with subject validation refuses a certificate named for another host', async (t) => {
+test('TLS with subject validation refuses a certificate named for another host', async (t) => {
   const r = resources(t);
   const server = makeCertificate({ cn: 'ride.example.test', sans: ['127.0.0.1'] });
   const { app, fake } = await tlsApp(r, { server, trusted: [server], extra: { subj: '1' } });
@@ -290,7 +289,7 @@ nativeTest('TLS with subject validation refuses a certificate named for another 
   t.deepEqual(fake.received, []);
 });
 
-nativeTest('TLS with subject validation accepts a certificate named for the host', async (t) => {
+test('TLS with subject validation accepts a certificate named for the host', async (t) => {
   const r = resources(t);
   const server = makeCertificate({ cn: '127.0.0.1', sans: ['127.0.0.1'] });
   const { app } = await tlsApp(r, { server, trusted: [server], extra: { subj: '1' } });
@@ -299,7 +298,7 @@ nativeTest('TLS with subject validation accepts a certificate named for the host
   t.pass();
 });
 
-nativeTest('TLS presents the user certificate to a server that requires one', async (t) => {
+test('TLS presents the user certificate to a server that requires one', async (t) => {
   const r = resources(t);
   const authority = makeCertificate({ cn: 'Client Authority', ca: true });
   const client = makeCertificate({ cn: 'ride-user', issuer: authority });
@@ -318,8 +317,7 @@ nativeTest('TLS presents the user certificate to a server that requires one', as
 // nothing in the screen does. This test describes the intended behaviour and is
 // expected to fail until that is fixed; ava then reports it, and `failing` is
 // removed.
-const failingNative = ['darwin', 'linux'].includes(process.platform) ? test.failing : test.skip;
-failingNative('#210: the connection screen choice "via TLS/SSL" connects with TLS', async (t) => {
+test.failing('#210: the connection screen choice "via TLS/SSL" connects with TLS', async (t) => {
   const r = resources(t);
   const server = makeCertificate({ cn: '127.0.0.1', sans: ['127.0.0.1'] });
   const files = tlsFiles(r, { server, trusted: [server] });

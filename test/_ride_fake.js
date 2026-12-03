@@ -15,6 +15,10 @@ const tls = require('node:tls');
 const HEADER = 8;
 const MAGIC = 'RIDE';
 const delay = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+// Timers run at the OS timer resolution, about 15 ms on Windows, which would stretch
+// a batch cut into thousands of chunks past the test timeouts. A pause of 1 ms or
+// less yields to the event loop instead; each chunk is still a separate write.
+const pause = (ms) => (ms > 1 ? delay(ms) : new Promise((resolve) => { setImmediate(resolve); }));
 
 function frame(text) {
   const body = Buffer.from(text, 'utf8');
@@ -238,7 +242,7 @@ class FakeInterpreter {
     state.sent += frames.length;
     for (let i = 0; i < chunks.length; i += 1) {
       if (socket.destroyed) return;
-      if (i > 0 && this.options.chunkDelay) await delay(this.options.chunkDelay);
+      if (i > 0 && this.options.chunkDelay) await pause(this.options.chunkDelay);
       await new Promise((resolve) => { socket.write(chunks[i], resolve); });
     }
   }
