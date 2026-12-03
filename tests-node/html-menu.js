@@ -57,14 +57,14 @@ test('the default menu has the platform-appropriate top-level menus', () => {
     if (tweak) tweak(api.D);
     return plain(api.defaultMenu().map((x) => x['']));
   };
-  const common = ['&Edit', '&View', '&Window', '&Action', '&Threads', '&Agent', '&Help'];
+  const common = ['&Edit', '&View', '&Window', '&Action', '&Threads', '&Integration', '&Help'];
   assert.deepEqual(titles({ platform: 'win' }), ['&File', ...common]);
   assert.deepEqual(titles({ platform: 'linux' }), ['&File', ...common]);
   assert.deepEqual(titles({ platform: 'mac' }), ['Dyalog', '&File', ...common]);
   assert.deepEqual(
     titles({ platform: 'linux', electron: false, tauri: false }),
     ['&Edit', '&View', '&Window', '&Action', '&Threads', '&Help'],
-    'browser-only Ride has no File or Agent menu',
+    'browser-only Ride has no File or Integration menu',
   );
   assert.ok(
     !titles({ platform: 'win' }, (D) => { D.get_configuration_na = true; }).includes('&Threads'),
@@ -119,7 +119,7 @@ test('Windows and Linux build the HTML bar, with access keys, separators and sub
   ['win', 'linux'].forEach((platform) => {
     const api = setup({ platform });
     api.install();
-    assert.deepEqual(api.top(), ['File', 'Edit', 'View', 'Window', 'Action', 'Threads', 'Agent', 'Help']);
+    assert.deepEqual(api.top(), ['File', 'Edit', 'View', 'Window', 'Action', 'Threads', 'Integration', 'Help']);
     assert.equal(api.dom.doc('.menu > .m-sub > .m-opener').toArray()
       .every((el) => api.dom.doc(el).hasClass('m-top')), true);
     assert.equal(api.dom.doc(api.menu('File')).find('.m-opener u').first().text(), 'F', 'access key underlined');

@@ -90,6 +90,34 @@ test('native IDs route all new customizable commands independently of last insta
   }
 });
 
+test('Integration radio items reach the native menu as checked items that follow the focused session', () => {
+  const api = renderer();
+  api.D.installMenu([{
+    '': 'Integration',
+    items: [
+      { '': 'Off', cmd: 'AGN', group: 'integration' },
+      {
+        '': 'Read Only', cmd: 'AGR', group: 'integration', checked: true,
+      },
+      { '': 'Full Control', cmd: 'AGF', group: 'integration' },
+      {
+        '': 'Confirm Each Action', cmd: 'AGK', checkBoxPref: () => 1, isEnabled: () => false,
+      },
+    ],
+  }]);
+  const { items } = api.Menu.current.items[0].submenu;
+  assert.deepEqual(items.map((item) => [item.rideCommand, item.type, item.checked, item.enabled]), [
+    ['AGN', 'radio', false, true], ['AGR', 'radio', true, true], ['AGF', 'radio', false, true],
+    ['AGK', 'checkbox', true, false],
+  ]);
+  const context = shimMenu();
+  const native = context.menuItems(items, 'app:w1000001:9', new Map(), true);
+  assert.deepEqual(native.map((item) => [item.id, item.kind, item.checked, item.enabled]), [
+    ['app:w1000001:9:0:AGN', 'checkbox', false, true], ['app:w1000001:9:1:AGR', 'checkbox', true, true],
+    ['app:w1000001:9:2:AGF', 'checkbox', false, true], ['app:w1000001:9:3:AGK', 'checkbox', true, false],
+  ]);
+});
+
 test('native focused session listener uses actual editor focus guards rather than last focusedWin', () => {
   const text = read('tauri/shim.js');
   const begin = text.indexOf("      sessionWindow.listen('ride-session-menu'");

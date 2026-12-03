@@ -895,7 +895,7 @@
       const semanticCommand = app && [
         'SC', 'SA', 'CVH', 'AGC', 'AGO', 'TTB', 'FX', 'SI', 'RP', 'QCP', 'TGC', 'RD', 'IT',
         'ITL', 'ITF', 'ITR', 'ITA', 'ITRES', 'ITPL', 'ITPF', 'ITPR', 'ITPA',
-        'BXQ', 'BXH', 'RWQ', 'RWH', 'SILEX',
+        'BXQ', 'BXH', 'RWQ', 'RWH', 'SILEX', 'AGN', 'AGR', 'AGF', 'AGK',
       ].includes(it.rideCommand);
       const id = `${prefix}:${i}${semanticCommand ? `:${it.rideCommand}` : ''}`;
       const sub = it.submenu && (Array.isArray(it.submenu) ? it.submenu : it.submenu.items);

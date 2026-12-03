@@ -4,9 +4,10 @@ const { tfw } = require('./_utils');
 const nativeTest = process.platform === 'darwin' ? test : test.skip;
 tfw.init({ src: 'se', interpreter: true });
 
+// AGF is Integration > Full Control, a radio item checked while the level is
+// control; TTB is a checkbox.
 const preferences = {
-  AGC: 'agentControl',
-  AGO: 'agent',
+  AGF: 'integration level',
   TTB: 'showEditorToolbar',
 };
 
@@ -31,17 +32,15 @@ async function focusNativeWindow(c) {
 async function setPreferences(c, values) {
   await c.execute((state) => {
     for (const [command, value] of Object.entries(state)) {
-      D.prf[{
-        AGC: 'agentControl', AGO: 'agent', TTB: 'showEditorToolbar',
-      }[command]](+value);
+      if (command === 'AGF') D.setIntegrationLevel(value ? 'control' : null);
+      else D.prf.showEditorToolbar(+value);
     }
   }, values);
 }
 
 async function preferenceState(c) {
   return c.execute(() => ({
-    AGC: !!D.prf.agentControl(),
-    AGO: !!D.prf.agent(),
+    AGF: D.integrationLevel() === 'control',
     TTB: !!D.prf.showEditorToolbar(),
   }));
 }
@@ -88,10 +87,10 @@ async function dispatchFromHelper(c, helper, installer, marker) {
   await c.switchToWindow(installer);
   await focusNativeWindow(c);
   await c.execute(() => D.installMenu(D.parseMenuDSL(D.prf.menu())));
-  await installedItem(c, 'AGC', installer, true);
+  await installedItem(c, 'AGF', installer, true);
   await c.switchToWindow(helper);
   await focusNativeWindow(c);
-  await installedItem(c, 'AGC', 'main', false);
+  await installedItem(c, 'AGF', 'main', false);
   for (const command of Object.keys(preferences)) {
     await clickInstalledItem(c, command, 'main', false);
   }
@@ -105,12 +104,12 @@ async function reachedMenuBarrier(c, marker) {
   );
 }
 
-nativeTest('native checkbox commands follow the first session after focus refreshes its menu', async (t) => {
+nativeTest('native checkbox and radio commands follow the first session after focus refreshes its menu', async (t) => {
   const c = t.context.app.client;
   const first = await c.getWindowHandle();
-  await setPreferences(c, { AGC: false, AGO: false, TTB: false });
+  await setPreferences(c, { AGF: false, TTB: false });
   const second = await openSecondSession(c);
-  await setPreferences(c, { AGC: true, AGO: true, TTB: true });
+  await setPreferences(c, { AGF: true, TTB: true });
 
   for (const command of Object.keys(preferences)) {
     await focusNativeWindow(c);
@@ -130,33 +129,33 @@ nativeTest('native checkbox commands follow the first session after focus refres
   }
 });
 
-nativeTest('native checkbox command follows the second session after focus refreshes its menu', async (t) => {
+nativeTest('native radio command follows the second session after focus refreshes its menu', async (t) => {
   const c = t.context.app.client;
   const first = await c.getWindowHandle();
-  await setPreferences(c, { AGC: true });
+  await setPreferences(c, { AGF: true });
   const second = await openSecondSession(c);
-  await setPreferences(c, { AGC: false });
+  await setPreferences(c, { AGF: false });
   await c.switchToWindow(first);
   await focusNativeWindow(c);
   await c.execute(() => D.installMenu(D.parseMenuDSL(D.prf.menu())));
-  await installedItem(c, 'AGC', 'main', true);
+  await installedItem(c, 'AGF', 'main', true);
   await c.switchToWindow(second);
   await focusNativeWindow(c);
-  await installedItem(c, 'AGC', second, false);
-  await clickInstalledItem(c, 'AGC', second, false);
+  await installedItem(c, 'AGF', second, false);
+  await clickInstalledItem(c, 'AGF', second, false);
   await c.waitUntil(
-    async () => (await preferenceState(c)).AGC,
-    { timeout: 10000, timeoutMsg: 'Allow Control did not turn on in the focused second session' },
+    async () => (await preferenceState(c)).AGF,
+    { timeout: 10000, timeoutMsg: 'Full Control did not turn on in the focused second session' },
   );
-  await installedItem(c, 'AGC', second, true);
+  await installedItem(c, 'AGF', second, true);
   await c.switchToWindow(first);
-  t.true((await preferenceState(c)).AGC, 'first session remains enabled');
+  t.true((await preferenceState(c)).AGF, 'first session remains enabled');
 });
 
-nativeTest('native checkbox command from a floating tracer changes its owning session', async (t) => {
+nativeTest('native checkbox and radio commands from a floating tracer changes its owning session', async (t) => {
   const c = t.context.app.client;
   const first = await c.getWindowHandle();
-  await setPreferences(c, { AGC: false, AGO: false, TTB: false });
+  await setPreferences(c, { AGF: false, TTB: false });
   await c.execute(() => {
     D.prf.floating(1);
     D.prf.floatSingle(0);
@@ -193,7 +192,7 @@ nativeTest('native checkbox command from a floating tracer changes its owning se
   );
   await c.switchToWindow(first);
   const second = await openSecondSession(c);
-  await setPreferences(c, { AGC: true, AGO: true, TTB: true });
+  await setPreferences(c, { AGF: true, TTB: true });
   for (const command of Object.keys(preferences)) {
     await focusNativeWindow(c);
     await c.execute(() => D.installMenu(D.parseMenuDSL(D.prf.menu())));
@@ -235,13 +234,13 @@ nativeTest('native checkbox command from a floating tracer changes its owning se
   }), 'tracer retains native focus');
 });
 
-nativeTest('native checkbox commands do nothing while a helper window has focus', async (t) => {
+nativeTest('native checkbox and radio commands do nothing while a helper window has focus', async (t) => {
   const c = t.context.app.client;
   const first = await c.getWindowHandle();
-  await setPreferences(c, { AGC: false, AGO: false, TTB: false });
+  await setPreferences(c, { AGF: false, TTB: false });
   await listenForMenuBarrier(c);
   const second = await openSecondSession(c);
-  await setPreferences(c, { AGC: true, AGO: true, TTB: true });
+  await setPreferences(c, { AGF: true, TTB: true });
   await listenForMenuBarrier(c);
   await c.switchToWindow(first);
   await c.execute(() => D.commands.PRF());
@@ -258,10 +257,10 @@ nativeTest('native checkbox commands do nothing while a helper window has focus'
   await dispatchFromHelper(c, helper, second, 'preferences');
   await c.switchToWindow(first);
   await reachedMenuBarrier(c, 'preferences');
-  t.deepEqual(await preferenceState(c), { AGC: false, AGO: false, TTB: false });
+  t.deepEqual(await preferenceState(c), { AGF: false, TTB: false });
   await c.switchToWindow(second);
   await reachedMenuBarrier(c, 'preferences');
-  t.deepEqual(await preferenceState(c), { AGC: true, AGO: true, TTB: true });
+  t.deepEqual(await preferenceState(c), { AGF: true, TTB: true });
   for (const command of Object.keys(preferences)) await installedItem(c, command, 'main', false);
 
   await c.switchToWindow(first);
@@ -277,9 +276,9 @@ nativeTest('native checkbox commands do nothing while a helper window has focus'
   await dispatchFromHelper(c, about, second, 'about');
   await c.switchToWindow(first);
   await reachedMenuBarrier(c, 'about');
-  t.deepEqual(await preferenceState(c), { AGC: false, AGO: false, TTB: false });
+  t.deepEqual(await preferenceState(c), { AGF: false, TTB: false });
   await c.switchToWindow(second);
   await reachedMenuBarrier(c, 'about');
-  t.deepEqual(await preferenceState(c), { AGC: true, AGO: true, TTB: true });
+  t.deepEqual(await preferenceState(c), { AGF: true, TTB: true });
   for (const command of Object.keys(preferences)) await installedItem(c, command, 'main', false);
 });

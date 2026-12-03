@@ -157,6 +157,7 @@ test('control requests are refused at observe, and follow the level at once', as
   await sequence(control, async (m) => {
     await req(c, { id: 1, ...m });
     assert.equal(last(io).err.code, 'refused', m.req);
+    assert.match(last(io).err.message, /Integration ▸ Full Control/, 'the refusal names the menu item that allows control');
   });
   assert.deepEqual(io.calls, []);
   await req(c, { id: 2, req: 'windows' });

@@ -177,6 +177,8 @@ fn focused_edit_command(id: &str) -> Option<&str> {
     ["FX", "SI", "SC", "RP", "QCP", "TGC", "RD"].contains(&command).then_some(command)
 }
 
+/// The Integration menu's level radio items and Confirm Each Action.
+const INTEGRATION_COMMANDS: &[&str] = &["AGN", "AGR", "AGF", "AGK"];
 const INLINE_INSPECTIONS: &[&str] = &["ITL", "ITF", "ITR", "ITA", "ITRES", "ITPL", "ITPF", "ITPR", "ITPA"];
 const OUTPUT_COMMANDS: &[&str] = &["BXQ", "BXH", "RWQ", "RWH"];
 /// What greys with the output commands: those and the =SILEX items.
@@ -186,7 +188,8 @@ fn session_menu_command(id: &str) -> Option<&str> {
     if !id.starts_with("app:") { return None; }
     let command = id.rsplit(':').next()?;
     (["AGC", "AGO", "TTB", "IT"].contains(&command)
-        || INLINE_INSPECTIONS.contains(&command) || OUTPUT_COMMANDS.contains(&command)).then_some(command)
+        || INLINE_INSPECTIONS.contains(&command) || OUTPUT_COMMANDS.contains(&command)
+        || INTEGRATION_COMMANDS.contains(&command)).then_some(command)
 }
 
 /// A =SILEX menu item greys with the output commands, but its click stays
@@ -342,7 +345,8 @@ mod tests {
     #[test]
     fn helper_menus_release_inline_and_output_accelerators_in_nested_custom_menus() {
         let commands: Vec<_> = ["FX", "SI", "SC", "RP", "QCP", "TGC", "RD", "IT", "AGC", "AGO", "TTB"]
-            .into_iter().chain(INLINE_INSPECTIONS.iter().copied()).chain(OUTPUT_COMMANDS.iter().copied()).collect();
+            .into_iter().chain(INLINE_INSPECTIONS.iter().copied()).chain(OUTPUT_COMMANDS.iter().copied())
+            .chain(INTEGRATION_COMMANDS.iter().copied()).collect();
         for page in ["http://tauri.localhost/index.html?type=prf", "http://tauri.localhost/about.html",
             "http://tauri.localhost/log.html", "http://tauri.localhost/index.html?type=editor&winId=12"] {
             let url = tauri::Url::parse(page).unwrap();
@@ -389,6 +393,16 @@ mod tests {
         for command in ["AGC", "AGO", "TTB"] {
             assert_eq!(session_menu_command(&format!("app:main:1:0:{command}")), Some(command));
         }
+    }
+
+    #[test]
+    fn integration_commands_route_semantically_regardless_of_installing_session() {
+        for command in ["AGN", "AGR", "AGF", "AGK"] {
+            for owner in ["main", "w1000001", "w1000012"] {
+                assert_eq!(session_menu_command(&format!("app:{owner}:42:3:1:{command}")), Some(command));
+            }
+        }
+        assert_eq!(session_menu_command("ctx:2:0:AGR"), None);
     }
 
     #[test]

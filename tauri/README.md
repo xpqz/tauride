@@ -380,7 +380,7 @@ even when the Status Output window stays hidden. A helper that fails to create
 or connect can be retried on the next request. Closing a session closes its
 helpers. The frontend has no splash overlay.
 
-On macOS, Observe Session, Allow Control and Show Trace/Edit Toolbar act on
+On macOS, the Integration menu items and Show Trace/Edit Toolbar act on
 whichever session or floating editor/tracer has native focus. Floating windows
 propagate the preference to their owning session through the existing IPC path.
 These commands and the Inline Tracing commands carry their command code in the
@@ -553,30 +553,41 @@ unavailable while the interpreter is running, accepting input, or processing
 another command. The commands have no additional default shortcuts. Saved
 custom menus remain unchanged; the commands can be added through Preferences.
 
-## Pair programming with an agent
+## Integration port
 
-An agent such as Claude Code can work in the same session as you: it runs
-lines at your prompt, drives your tracer, and reads what you typed and what
-the interpreter answered. Tauride stays the only thing talking to the
-interpreter; the agent attaches to Tauride over a local socket. The design
-and the wire format are in `agent-pairing.md`.
+Any local tool, such as an agent like Claude Code, can work in the same
+session as you: it runs lines at your prompt, drives your tracer, and reads
+what you typed and what the interpreter answered. Tauride stays the only
+thing talking to the interpreter; the tool attaches to Tauride over a local
+socket. The design and the wire format are in `agent-pairing.md`.
 
-**Switching on.** Off by default. Per session, from the Agent menu: *Observe
-Session* opens the socket and the transcript; *Allow Control* also lets the
-agent execute, answer prompts, interrupt, edit, save and trace. The same two
-switches, plus *Confirm each action*, are checkboxes under Agent on the
-General tab of Preferences. `RIDE_AGENT=1` (observe) or `RIDE_AGENT=control`
-in the environment sets the level when Tauride starts; after that the menu
-drives it. Turning both switches off closes the socket and drops the agent.
+**Switching on.** Off by default. Per session, the Integration menu offers
+one of three levels as radio items. *Off* closes the socket. *Read Only*
+opens the socket and the transcript; a client can read the session (status,
+tail, windows, window text, stack, value, last error, wait) but not change
+it. *Full Control* also lets the client execute, answer prompts, interrupt,
+edit, save and trace. *Confirm Each Action*, a checkbox in the same menu, is
+enabled under Full Control only. The same choice and checkbox are under
+Integration on the General tab of Preferences. `RIDE_AGENT=1` (read only) or
+`RIDE_AGENT=control` in the environment sets the level when Tauride starts;
+after that the menu drives it. Choosing Off closes the socket and drops the
+client.
 
-With *Confirm each action* enabled, disconnecting the agent or revoking control
+The level is kept in the preferences `agent` and `agentControl`:
+`agentControl` set is Full Control, otherwise `agent` set is Read Only,
+otherwise Off. Menus saved before the radio items existed may still list
+the commands `AGO` and `AGC`, which toggle `agent` and `agentControl` as
+checkboxes. The radio items are `AGN` (Off), `AGR` (Read Only) and `AGF`
+(Full Control); Confirm Each Action is `AGK`.
+
+With *Confirm Each Action* enabled, disconnecting the client or leaving Full Control
 cancels actions still awaiting confirmation or IDE readiness and dismisses their
 toasts. Reconnecting or restoring control requires a fresh request. Actions
 already sent to the interpreter continue normally.
 
-**Status bar.** While the level is at least observe the status bar shows
-`agent: observing` or `agent: control`, with ` (connected)` appended while a
-client is attached.
+**Status bar.** While the level is Read Only or Full Control the status bar
+shows `integration: read only` or `integration: full control`, with
+` (connected)` appended while a client is attached.
 
 **Where things are.** Under the Ride config directory
 (`$XDG_CONFIG_HOME/Ride-4.8`, `~/.config/Ride-4.8` by default):
@@ -619,7 +630,7 @@ itself: type `⍝ Claude: have a look at foo`, and an agent waiting on
 `wait_for_input` with prefix `⍝ Claude:` wakes with that line, so you can
 tell Claude to wait for instructions in the session instead of polling.
 
-**Confirm mode.** With *Confirm each action* on, every control request
+**Confirm mode.** With *Confirm Each Action* on, every control request
 except an interrupt shows a toast with the request text and Run / Deny
 buttons. No answer within 60 seconds is a deny; a denied request fails with
 `denied`. Interrupts are never gated, so you can always have the agent stop

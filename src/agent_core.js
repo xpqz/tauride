@@ -530,7 +530,7 @@
       if (req === undefined && 'auth' in m) return;
       const spec = REQUESTS[req];
       if (typeof req !== 'string' || !spec) { fail('bad_request', `unknown request ${JSON.stringify(req)}`); return; }
-      if (spec.level === 'control' && level !== 'control') { fail('refused', `${req} needs control (Agent ▸ Allow control, or RIDE_AGENT=control)`); return; }
+      if (spec.level === 'control' && level !== 'control') { fail('refused', `${req} needs control (Integration ▸ Full Control, or RIDE_AGENT=control)`); return; }
       const why = invalid(m);
       if (why) { fail('bad_request', why); return; }
       let owner = null;

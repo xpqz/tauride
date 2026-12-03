@@ -8,8 +8,8 @@
 // [name, default]: the type is determined from the default value; the setter
 // enforces the type and handles encoding
 D.prfCore.definePrefs(D.prf = {}, [
-  ['agent', 0], // agent pairing (Tauri, tauri/agent-pairing.md): open the port for observation
-  ['agentControl', 0], // let the agent execute, edit, save and drive the tracer; implies observation
+  ['agent', 0], // integration port (Tauri, tauri/agent-pairing.md): open the port read only
+  ['agentControl', 0], // let a client execute, edit, save and drive the tracer; implies read only
   ['agentConfirm', 0], // ask Run / Deny before each control request except an interrupt
   ['autoStart', 0], // Auto-start default configuration when Ride starts
   ['autoCloseBrackets', 1], // whether to insert {}[]() in pairs
@@ -204,9 +204,12 @@ D.prfCore.definePrefs(D.prf = {}, [
     + '\n  Pause all Threads        =PAT'
     + '\n  Unpause all threads      =UAT'
     + '\n  Continue all threads     =MA'
-    + '\n&Agent                          {tauri}'
-    + '\n  Observe Session          =AGO'
-    + '\n  Allow Control            =AGC'
+    + '\n&Integration                    {tauri}'
+    + '\n  Off                      =AGN'
+    + '\n  Read Only                =AGR'
+    + '\n  Full Control             =AGF'
+    + '\n  -'
+    + '\n  Confirm Each Action      =AGK'
     + '\n&Help'
     + '\n  Getting &Started         =https://dyalog.com/getting-started.htm'
     + '\n  -'
@@ -226,7 +229,8 @@ D.prfCore.definePrefs(D.prf = {}, [
     + '\n# Syntax:'
     + '\n#   &x   access key, alt+x'
     + '\n#   =CMD command code; some are special:'
-    + '\n#          LBR TTB WRP WSE AGO AGC render as checkboxes'
+    + '\n#          LBR TTB WRP WSE AGK AGO AGC render as checkboxes'
+    + '\n#          AGN AGR AGF render as one radio group'
     + '\n#   =http://example.com/  open a URL'
     + '\n#   {}   conditional display, a boolean expression'
     + '\n#          operators: && || ! ( )'
@@ -251,6 +255,24 @@ D.db = !nodeRequire ? localStorage : (function DB() {
 if (D.db.getItem('colourSchemeFollowSystem') == null) {
   D.prf.colourSchemeFollowSystem(D.db.length ? 0 : 1);
 }
+// The integration level (tauri/agent-pairing.md): null (Off), 'observe'
+// (Read Only) or 'control' (Full Control). It is kept in two preferences:
+// agentControl set means control whatever agent holds; otherwise agent set
+// means observe. The port follows each write, so the writes are ordered to
+// pass only through the old level and the new one.
+D.integrationLevel = () => {
+  if (D.prf.agentControl()) return 'control';
+  return D.prf.agent() ? 'observe' : null;
+};
+D.setIntegrationLevel = (level) => {
+  if (level === 'control') {
+    D.prf.agentControl(1); D.prf.agent(1);
+  } else if (level === 'observe') {
+    D.prf.agent(1); D.prf.agentControl(0);
+  } else {
+    D.prf.agent(0); D.prf.agentControl(0);
+  }
+};
 if (D.el && D.win && D.prf.ime()) {
   const setImeExe = `${__dirname}\\windows-ime\\set-ime.exe`;
   const fs = nodeRequire('fs');

@@ -60,6 +60,15 @@
 
   D.keyMap.dyalogDefault = { };
 
+  // The Integration menu's radio items. A native radio item checks itself
+  // when clicked; choosing the level already set changes no preference, so
+  // the menu is rebuilt to show the level again.
+  const chooseIntegration = (level) => {
+    const before = D.integrationLevel();
+    D.setIntegrationLevel(level);
+    if (D.integrationLevel() === before && D.ide && D.ide.updMenu) D.ide.updMenu();
+  };
+
   $.extend(D.commands, {
     TB() { D.ide.switchWin(-1); },
     BT() { D.ide.switchWin(1); },
@@ -354,6 +363,10 @@
     POE() { D.prf.pauseOnError.toggle(); },
     AGO() { D.prf.agent.toggle(); },
     AGC() { D.prf.agentControl.toggle(); },
+    AGN() { chooseIntegration(null); },
+    AGR() { chooseIntegration('observe'); },
+    AGF() { chooseIntegration('control'); },
+    AGK() { D.integrationLevel() === 'control' && D.prf.agentConfirm.toggle(); },
     PAT() { D.send('PauseAllThreads', { pause: 1 }); },
     UAT() { D.send('PauseAllThreads', { pause: 0 }); },
     ZM(me) {
@@ -370,9 +383,9 @@
   const pfKey = (i) => () => D.ide.pfKey(i);
   for (let i = 1; i <= 48; i++) D.commands[`PF${i}`] = pfKey(i);
 
-  // The agent port follows the two preferences live, however they change
-  // (menu, Preferences dialog, a floating window's broadcast). Control
-  // implies observation, so the level is control while that box is ticked.
+  // The integration port follows the two preferences live, however they
+  // change (menu, Preferences dialog, a floating window's broadcast). Control
+  // implies observation, so the level is control while agentControl is set.
   // D.agent exists in the Tauri session window only.
   const agentLevel = () => D.agent && D.agent.setLevel(!!D.prf.agent(), !!D.prf.agentControl());
   D.prf.agent(agentLevel);
