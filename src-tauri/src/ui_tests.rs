@@ -133,8 +133,14 @@ pub async fn owned_sheet_focused(window: &WebviewWindow) -> Result<bool, String>
 }
 
 pub async fn focused(window: &WebviewWindow) -> Result<bool, String> {
-    #[cfg(not(target_os = "macos"))]
-    if !window.is_focused().map_err(input_error)? { return Ok(false); }
+    // Tao's is_focused requires keyboard focus on the top-level HWND, but WebView2's
+    // child window holds it, so the foreground window is the OS focus on Windows.
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+        let hwnd = window.hwnd().map_err(input_error)?;
+        Ok(unsafe { GetForegroundWindow() } as isize == hwnd.0 as isize)
+    }
     #[cfg(target_os = "macos")]
     {
         let (send, receive) = tokio::sync::oneshot::channel();
@@ -152,8 +158,8 @@ pub async fn focused(window: &WebviewWindow) -> Result<bool, String> {
         }).map_err(input_error)?;
         receive.await.map_err(input_error)
     }
-    #[cfg(not(target_os = "macos"))]
-    Ok(true)
+    #[cfg(all(not(target_os = "macos"), not(windows)))]
+    window.is_focused().map_err(input_error)
 }
 
 async fn focus(window: &WebviewWindow) -> Result<(), String> {
@@ -368,16 +374,17 @@ async fn geometry(window: &WebviewWindow) -> Result<Geometry, String> {
 
 /// Maps a point in logical units, measured from the webview's or the outer frame's
 /// top-left corner, to a screen position. A point outside that frame is an error, except
-/// for the end of a drag in the outer frame (`leaving`): dragging a window edge outwards
-/// ends beyond the frame, by at most `LEAVING_MARGIN` logical units.
-async fn to_screen(window: &WebviewWindow, x: f64, y: f64, frame: Option<&str>, leaving: bool) -> Result<(i32, i32), String> {
+/// that in the outer frame it may lie up to `margin` logical units beyond it: on Windows a
+/// drag on a window edge starts on the resize border outside the visible frame, and on
+/// every platform it ends beyond the frame when it enlarges the window.
+async fn to_screen(window: &WebviewWindow, x: f64, y: f64, frame: Option<&str>, margin: f64) -> Result<(i32, i32), String> {
     if !x.is_finite() || !y.is_finite() { return Err("Pointer coordinates must be finite".into()); }
     let name = frame.unwrap_or("webview");
     if name != "webview" && name != "outer" { return Err(format!("Unknown pointer frame {name:?}")); }
     let geometry = geometry(window).await?;
     let rect = if name == "outer" { geometry.outer } else { geometry.webview };
     let (dx, dy) = (x * geometry.unit, y * geometry.unit);
-    let margin = if leaving && name == "outer" { LEAVING_MARGIN * geometry.unit } else { 0.0 };
+    let margin = if name == "outer" { margin * geometry.unit } else { 0.0 };
     if dx < -margin || dy < -margin || dx >= rect.width + margin || dy >= rect.height + margin {
         return Err(format!("Pointer target is outside the {}", if name == "outer" { "window frame" } else { "webview" }));
     }
@@ -387,6 +394,10 @@ async fn to_screen(window: &WebviewWindow, x: f64, y: f64, frame: Option<&str>, 
 const STEP: Duration = Duration::from_millis(16);
 /// How far beyond the window a drag in the outer frame may end, in logical units.
 const LEAVING_MARGIN: f64 = 200.0;
+/// How far beyond the visible window a drag in the outer frame may start, in logical
+/// units: enough to reach the invisible resize border Windows puts around the frame.
+/// Elsewhere the resize border lies inside the outer frame.
+const BORDER_MARGIN: f64 = if cfg!(windows) { 16.0 } else { 0.0 };
 const SETTLE: Duration = Duration::from_millis(100);
 
 /// Native pointer that releases the left button when dropped, whichever way a gesture ends.
@@ -430,7 +441,7 @@ async fn gesture(lock: tokio::sync::MutexGuard<'static, ()>, action: impl FnOnce
 pub async fn ui_test_move_to(window: WebviewWindow, x: f64, y: f64) -> Result<(), String> {
     let lock = INPUT.lock().await;
     focus(&window).await?;
-    let target = to_screen(&window, x, y, None, false).await?;
+    let target = to_screen(&window, x, y, None, 0.0).await?;
     gesture(lock, move |mut pointer| pointer.move_to(target)).await
 }
 
@@ -438,7 +449,7 @@ pub async fn ui_test_move_to(window: WebviewWindow, x: f64, y: f64) -> Result<()
 pub async fn ui_test_click(window: WebviewWindow, x: f64, y: f64, frame: Option<String>) -> Result<(), String> {
     let lock = INPUT.lock().await;
     focus(&window).await?;
-    let target = to_screen(&window, x, y, frame.as_deref(), false).await?;
+    let target = to_screen(&window, x, y, frame.as_deref(), 0.0).await?;
     gesture(lock, move |mut pointer| {
         pointer.move_to(target)?;
         std::thread::sleep(SETTLE);
@@ -455,8 +466,8 @@ pub async fn ui_test_drag(window: WebviewWindow, from: [f64; 2], to: [f64; 2], s
     focus(&window).await?;
     // Both ends are resolved before the press, in screen space, so a drag that moves
     // the window still follows the pointer.
-    let start = to_screen(&window, from[0], from[1], frame.as_deref(), false).await?;
-    let end = to_screen(&window, to[0], to[1], frame.as_deref(), true).await?;
+    let start = to_screen(&window, from[0], from[1], frame.as_deref(), BORDER_MARGIN).await?;
+    let end = to_screen(&window, to[0], to[1], frame.as_deref(), LEAVING_MARGIN).await?;
     gesture(lock, move |mut pointer| {
         pointer.move_to(start)?;
         // A window edge is a narrow target: the pointer rests on it before the press.

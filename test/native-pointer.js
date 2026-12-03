@@ -39,6 +39,7 @@ async function addProbe(c) {
     // Only moves after the press belong to the drag; the approach to the start point precedes it.
     track.addEventListener('pointerdown', () => { window.probeMoves = []; });
     track.addEventListener('pointermove', (e) => window.probeMoves.push(e.buttons));
+    track.addEventListener('pointerup', () => window.probeMoves.push('up'));
     document.body.append(button, track);
   });
 }
@@ -54,7 +55,10 @@ test('drag delivers intermediate moves', async (t) => {
   const c = t.context.app.client;
   await addProbe(c);
   await drag(c, { x: 305, y: 320 }, { x: 695, y: 320 }, { steps: 20 });
-  const moves = await c.execute(() => window.probeMoves);
+  const events = await c.execute(() => window.probeMoves);
+  // WebView2 follows the release with a hover move; only moves before it belong to the drag.
+  t.true(events.includes('up'), `no pointerup: ${events}`);
+  const moves = events.slice(0, events.indexOf('up'));
   t.true(moves.length >= 10, `only ${moves.length} pointermove events`);
   t.true(moves.every((buttons) => buttons === 1), `buttons seen: ${moves}`);
 });
@@ -79,7 +83,18 @@ frameTest('frame matches webdriver window rect', async (t) => {
   await ready(c);
   const f = await frame(c);
   const rect = await c.getWindowRect();
-  t.true(Math.abs(f.outer.width - rect.width) <= 2, `outer ${f.outer.width} vs rect ${rect.width}`);
+  const near = (a, b, label) => t.true(Math.abs(a - b) <= 2, `${label}: frame ${JSON.stringify(f.outer)} vs rect ${JSON.stringify(rect)}`);
+  if (process.platform === 'win32') {
+    // The frame is the visible window; the WebDriver rect adds the invisible resize
+    // borders, which Windows puts on the left, right and bottom but not the top.
+    const border = f.outer.x - rect.x;
+    t.true(border > 0, `no left resize border: frame ${JSON.stringify(f.outer)} vs rect ${JSON.stringify(rect)}`);
+    near(f.outer.y, rect.y, 'top edge');
+    near(f.outer.width + 2 * border, rect.width, 'width');
+    near(f.outer.height + border, rect.height, 'height');
+  } else {
+    near(f.outer.width, rect.width, 'width');
+  }
   t.true(f.scale > 0);
   t.true(f.inset.left >= 0);
   t.true(f.inset.top > 0, `inset.top ${f.inset.top}`);

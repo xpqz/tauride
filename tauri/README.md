@@ -97,7 +97,9 @@ one move per 16 ms from a worker thread, never the main thread, and releases the
 left button on every exit path. The pointer rests 100 ms before every press and, in
 a drag, before the release. The start and the end of a drag must lie
 inside the frame, except that in the outer frame the end may lie up to 200 points
-beyond it, so that a drag on a window edge can enlarge the window.
+beyond it, so that a drag on a window edge can enlarge the window. On Windows the
+outer frame is the visible window and the resize borders lie outside it, so there
+the start may also lie up to 16 points beyond the frame.
 
 Keyboard, clipboard and hover cases use native input because the embedded
 WebDriver's synthetic events do not implement those interactions faithfully.

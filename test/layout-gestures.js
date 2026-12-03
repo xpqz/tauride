@@ -333,8 +333,13 @@ nativeTest('edge drag resizes main window', async (t) => {
   await verify(t, ctx, 'before the drag');
   const rect = await stableRect(ctx.c);
   const f = await frame(ctx.c);
-  // 2 px inside the bottom-right corner of the outer frame.
-  const from = { x: f.outer.width - 2, y: f.outer.height - 2 };
+  // 2 px inside the bottom-right corner of the outer frame. Windows puts the resize
+  // border outside the visible frame, so there the press goes in the middle of it.
+  let from = { x: f.outer.width - 2, y: f.outer.height - 2 };
+  if (process.platform === 'win32') {
+    const border = f.outer.x - rect.x;
+    from = { x: f.outer.width + border / 2, y: f.outer.height + border / 2 };
+  }
   await drag(ctx.c, from, { x: from.x + 120, y: from.y + 80 }, { steps: 30, frame: 'outer' });
   let grown;
   await ctx.c.waitUntil(async () => {
