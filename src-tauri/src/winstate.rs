@@ -1,7 +1,8 @@
 //! winstate.json: theme and window geometry, ported from Electron RIDE's
 //! main.js. A session window opens with the launch page's geometry,
 //! switches to the main page's on the renderer's `save-win`, and saves its
-//! content bounds (throttled to 2s) under whichever page it shows. With
+//! outer position and content size (throttled to 2s) under whichever page it
+//! shows. With
 //! several session windows, the last one moved or resized is saved.
 
 use serde_json::{json, Value};
@@ -82,20 +83,34 @@ impl WinState {
     }
 }
 
-/// Saved geometry for `page`: (position, width, height). A position that is
-/// now mostly off screen is dropped and the size clamped to the screen.
+/// A monitor's work area, as (x, y, width, height) in logical pixels.
+type Area = (f64, f64, f64, f64);
+
+/// Saved geometry for `page`: (position, width, height). The position is the
+/// window's outer (frame) position and the size its content size, the units
+/// of `WebviewWindowBuilder::position` and `inner_size`. A position that is
+/// now mostly off every monitor is dropped and the size clamped to the
+/// primary monitor.
 pub fn restore<R: Runtime>(app: &AppHandle<R>, page: &str) -> (Option<(f64, f64)>, f64, f64) {
     let db = app.state::<WinState>().get();
-    let screen = app.primary_monitor().ok().flatten().map(|m| {
+    let area = |m: &tauri::Monitor| {
         let s = m.scale_factor();
         let a = m.work_area();
         (a.position.x as f64 / s, a.position.y as f64 / s, a.size.width as f64 / s, a.size.height as f64 / s)
-    });
-    fit_geometry(&db, page, screen)
+    };
+    let primary = app.primary_monitor().ok().flatten().map(|m| area(&m));
+    let mut areas: Vec<Area> = primary.into_iter().collect();
+    for m in app.available_monitors().unwrap_or_default() {
+        let a = area(&m);
+        if Some(a) != primary {
+            areas.push(a);
+        }
+    }
+    fit_geometry(&db, page, &areas)
 }
 
-/// `restore` for a known work area, as (x, y, width, height) in logical pixels.
-fn fit_geometry(db: &Value, page: &str, screen: Option<(f64, f64, f64, f64)>) -> (Option<(f64, f64)>, f64, f64) {
+/// `restore` for known work areas, the primary monitor's first.
+fn fit_geometry(db: &Value, page: &str, areas: &[Area]) -> (Option<(f64, f64)>, f64, f64) {
     let p = &db[page];
     let num = |k: &str| p.get(k).and_then(Value::as_f64);
     let mut width = num("width").unwrap_or(800.0);
@@ -104,12 +119,19 @@ fn fit_geometry(db: &Value, page: &str, screen: Option<(f64, f64, f64, f64)>) ->
         width = num("expandedWidth").unwrap_or(width);
     }
     let pos = num("x").zip(num("y"));
-    match (pos, screen) {
-        (Some((x, y)), Some((bx, by, bw, bh))) => {
-            let vw = ((x + width).min(bx + bw) - x.max(bx)).max(0.0);
-            let vh = ((y + height).min(by + bh) - y.max(by)).max(0.0);
-            if width * height > 2.0 * vw * vh {
-                (None, width.min(bw), height.min(bh))
+    match (pos, areas.first()) {
+        (Some((x, y)), Some(&(_, _, pw, ph))) => {
+            // Monitors do not overlap, so the visible parts add up.
+            let visible: f64 = areas
+                .iter()
+                .map(|&(bx, by, bw, bh)| {
+                    let vw = ((x + width).min(bx + bw) - x.max(bx)).max(0.0);
+                    let vh = ((y + height).min(by + bh) - y.max(by)).max(0.0);
+                    vw * vh
+                })
+                .sum();
+            if width * height > 2.0 * visible {
+                (None, width.min(pw), height.min(ph))
             } else {
                 (Some((x, y)), width, height)
             }
@@ -131,7 +153,9 @@ pub fn save_now<R: Runtime>(app: &AppHandle<R>, label: &str) {
     let ws = app.state::<WinState>();
     let on_launch = *ws.on_launch_page.lock().unwrap().get(label).unwrap_or(&true);
     let page = if on_launch { "launchWin" } else { "mainWin" };
-    let (Ok(scale), Ok(pos), Ok(size)) = (w.scale_factor(), w.inner_position(), w.inner_size()) else { return };
+    // The outer position, as `apply` and the window builder set it; the
+    // content size, as they set that.
+    let (Ok(scale), Ok(pos), Ok(size)) = (w.scale_factor(), w.outer_position(), w.inner_size()) else { return };
     let pos = pos.to_logical::<f64>(scale);
     let size = size.to_logical::<f64>(scale);
     {
@@ -217,26 +241,26 @@ mod tests {
     use tauri::test::{mock_app, MockRuntime};
     use tauri::WebviewWindowBuilder;
 
-    const SCREEN: Option<(f64, f64, f64, f64)> = Some((0.0, 0.0, 1000.0, 800.0));
+    const SCREEN: &[Area] = &[(0.0, 0.0, 1000.0, 800.0)];
 
     #[test]
     fn geometry_defaults_without_saved_state() {
-        assert_eq!(fit_geometry(&json!({}), "mainWin", None), (None, 800.0, 600.0));
-        assert_eq!(fit_geometry(&normalise(json!({})), "launchWin", None), (None, 400.0, 400.0));
+        assert_eq!(fit_geometry(&json!({}), "mainWin", &[]), (None, 800.0, 600.0));
+        assert_eq!(fit_geometry(&normalise(json!({})), "launchWin", &[]), (None, 400.0, 400.0));
         assert_eq!(fit_geometry(&normalise(json!({})), "mainWin", SCREEN), (None, 800.0, 600.0));
     }
 
     #[test]
     fn the_launch_window_uses_its_expanded_width_only_while_expanded() {
         let db = |expanded| json!({ "launchWin": { "width": 400, "expandedWidth": 900, "height": 300, "expanded": expanded } });
-        assert_eq!(fit_geometry(&db(true), "launchWin", None), (None, 900.0, 300.0));
-        assert_eq!(fit_geometry(&db(false), "launchWin", None), (None, 400.0, 300.0));
+        assert_eq!(fit_geometry(&db(true), "launchWin", &[]), (None, 900.0, 300.0));
+        assert_eq!(fit_geometry(&db(false), "launchWin", &[]), (None, 400.0, 300.0));
         // Expansion is the launch page's; the main page ignores it.
         let main = json!({ "mainWin": { "width": 700, "height": 500, "expanded": true, "expandedWidth": 900 } });
-        assert_eq!(fit_geometry(&main, "mainWin", None), (None, 700.0, 500.0));
+        assert_eq!(fit_geometry(&main, "mainWin", &[]), (None, 700.0, 500.0));
         // Expanded without a stored expanded width keeps the plain one.
         let partial = json!({ "launchWin": { "width": 400, "height": 300, "expanded": true } });
-        assert_eq!(fit_geometry(&partial, "launchWin", None), (None, 400.0, 300.0));
+        assert_eq!(fit_geometry(&partial, "launchWin", &[]), (None, 400.0, 300.0));
     }
 
     #[test]
@@ -244,7 +268,7 @@ mod tests {
         let db = json!({ "mainWin": { "x": 100, "y": 50, "width": 400, "height": 300 } });
         assert_eq!(fit_geometry(&db, "mainWin", SCREEN), (Some((100.0, 50.0)), 400.0, 300.0));
         // Without a screen to check against the saved position stands.
-        assert_eq!(fit_geometry(&db, "mainWin", None), (Some((100.0, 50.0)), 400.0, 300.0));
+        assert_eq!(fit_geometry(&db, "mainWin", &[]), (Some((100.0, 50.0)), 400.0, 300.0));
     }
 
     #[test]
@@ -272,9 +296,38 @@ mod tests {
 
     #[test]
     fn a_secondary_screen_with_a_negative_origin_counts() {
-        let left = Some((-1000.0, 0.0, 1000.0, 800.0));
+        let left: &[Area] = &[(-1000.0, 0.0, 1000.0, 800.0)];
         let db = json!({ "mainWin": { "x": -900, "y": 10, "width": 400, "height": 300 } });
         assert_eq!(fit_geometry(&db, "mainWin", left), (Some((-900.0, 10.0)), 400.0, 300.0));
+    }
+
+    const TWO: &[Area] = &[(0.0, 0.0, 1000.0, 800.0), (1000.0, 0.0, 1000.0, 800.0)];
+
+    #[test]
+    fn a_window_on_a_secondary_monitor_keeps_its_position() {
+        let db = json!({ "mainWin": { "x": 1200, "y": 100, "width": 400, "height": 300 } });
+        assert_eq!(fit_geometry(&db, "mainWin", TWO), (Some((1200.0, 100.0)), 400.0, 300.0));
+        // A monitor left of the primary.
+        let left: &[Area] = &[(0.0, 0.0, 1000.0, 800.0), (-1000.0, -200.0, 1000.0, 800.0)];
+        let db = json!({ "mainWin": { "x": -800, "y": -150, "width": 400, "height": 300 } });
+        assert_eq!(fit_geometry(&db, "mainWin", left), (Some((-800.0, -150.0)), 400.0, 300.0));
+    }
+
+    #[test]
+    fn a_window_across_two_monitors_counts_both_parts() {
+        // A third visible in all, most of it below both monitors.
+        let db = json!({ "mainWin": { "x": 900, "y": 700, "width": 300, "height": 300 } });
+        assert_eq!(fit_geometry(&db, "mainWin", TWO), (None, 300.0, 300.0));
+        // A third on each monitor: neither alone holds half, both together do.
+        let db = json!({ "mainWin": { "x": 850, "y": 600, "width": 300, "height": 300 } });
+        assert_eq!(fit_geometry(&db, "mainWin", TWO), (Some((850.0, 600.0)), 300.0, 300.0));
+    }
+
+    #[test]
+    fn a_window_off_every_monitor_is_clamped_to_the_primary() {
+        let big: &[Area] = &[(0.0, 0.0, 1000.0, 800.0), (1000.0, 0.0, 3000.0, 2000.0)];
+        let db = json!({ "mainWin": { "x": 9000, "y": 0, "width": 2500, "height": 1500 } });
+        assert_eq!(fit_geometry(&db, "mainWin", big), (None, 1000.0, 800.0));
     }
 
     #[test]
