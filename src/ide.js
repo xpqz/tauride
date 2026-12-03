@@ -457,14 +457,37 @@ D.IDE = function IDE(opts = {}) {
   gl.registerComponent('win', Win);
   gl.registerComponent('wse', WSE);
   gl.registerComponent('dbg', DBG);
+  // A pane drop or a maximise/restore click re-parents DOM and drops the keyboard focus to
+  // body. Put it back on the element that held it, only if nothing else has taken it since.
+  const focusLost = () => {
+    const a = document.activeElement;
+    return document.hasFocus() && (!a || a === document.body);
+  };
+  let maximiseFocus = null; // element focused when a maximise or restore button was pressed
+  const watch = (type, f) => ide.dom.addEventListener(type, f, true);
+  watch('mousedown', (e) => {
+    const a = document.activeElement;
+    maximiseFocus = e.target.closest && e.target.closest('.lm_maximise') && a && ide.dom.contains(a) ? a : null;
+  });
+  watch('mouseup', (e) => { e.target.closest && !e.target.closest('.lm_maximise') && (maximiseFocus = null); });
+  watch('focusin', () => { maximiseFocus = null; });
   let sctid; // stateChanged timeout id
   gl.on('stateChanged', () => {
+    const el = maximiseFocus;
+    maximiseFocus = null;
+    el && el.isConnected && focusLost() && el.focus();
     clearTimeout(sctid);
     sctid = setTimeout(() => {
       eachWin((w) => { w.stateChanged(); });
     }, 50);
     ide.wsew = ide.WSEwidth;
     ide.dbgw = ide.DBGwidth;
+  });
+  gl.on('itemDropped', (x) => {
+    const w = ide.wins[x.config.componentState && x.config.componentState.id];
+    // Monaco's own focus() does nothing here: it still counts the re-parented editor as focused.
+    const input = w && w.me && w.me.getDomNode().querySelector('textarea');
+    input && focusLost() && input.focus();
   });
   gl.on('itemDestroyed', () => { ide.wins[0] && ide.wins[0].saveScrollPos(); });
   gl.on('tabCreated', (x) => {
