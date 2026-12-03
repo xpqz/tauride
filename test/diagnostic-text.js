@@ -107,9 +107,12 @@ async function selectText(c, value) {
   }, value);
 }
 
+// The Windows clipboard stores text with CRLF line endings.
+const osText = (text) => (process.platform === 'win32' ? text.replace(/\n/g, '\r\n') : text);
+
 async function expectClipboard(c, expected) {
   await c.waitUntil(
-    async () => (await readClipboard()) === expected,
+    async () => (await readClipboard()) === osText(expected),
     { timeout: 10000, timeoutMsg: `Clipboard did not contain ${JSON.stringify(expected)}` },
   );
 }
@@ -429,7 +432,7 @@ test('Log retains an active match and selection as protocol messages arrive', as
   const copiedAll = await readClipboard();
   t.is(
     copiedAll,
-    await c.execute(() => document.querySelector('textarea[readonly]').value),
+    osText(await c.execute(() => document.querySelector('textarea[readonly]').value)),
     'Copy All uses the current complete log after appends',
   );
   await c.execute(() => {

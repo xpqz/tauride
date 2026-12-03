@@ -10,7 +10,8 @@ async function session(c) {
     const se = D.ide.wins[0];
     const selection = se.me.getSelection();
     return {
-      text: se.me.getModel().getValue(),
+      // Monaco models use CRLF on Windows; these tests compare content, not line endings.
+      text: se.me.getModel().getValue(monaco.editor.EndOfLinePreference.LF),
       selection: [selection.startLineNumber, selection.startColumn,
         selection.endLineNumber, selection.endColumn],
       prompt: se.promptType,
