@@ -60,13 +60,16 @@
 
   D.keyMap.dyalogDefault = { };
 
-  // The Integration menu's radio items. A native radio item checks itself
-  // when clicked; choosing the level already set changes no preference, so
-  // the menu is rebuilt to show the level again.
+  // The Integration menu's radio items. RIDE_AGENT can start the port at a
+  // level the preferences do not hold, so the choice goes to the port as well
+  // as to the preferences. When no preference changes, nothing else rebuilds
+  // the menu, whose checks must then follow the port's level.
   const chooseIntegration = (level) => {
-    const before = D.integrationLevel();
+    const prefs = () => `${D.prf.agent()} ${D.prf.agentControl()}`;
+    const before = prefs();
     D.setIntegrationLevel(level);
-    if (D.integrationLevel() === before && D.ide && D.ide.updMenu) D.ide.updMenu();
+    D.agent && D.agent.setLevel(level !== null, level === 'control');
+    if (prefs() === before && D.ide && D.ide.updMenu) D.ide.updMenu();
   };
 
   $.extend(D.commands, {

@@ -142,6 +142,24 @@ fn restore_checkbox<R: Runtime>(items: Vec<MenuItemKind<R>>, id: &str) -> tauri:
     Ok(false)
 }
 
+/// The Integration level items are a radio group drawn as check items, which
+/// toggle themselves when clicked. A clicked radio item is checked whatever it
+/// was before; the session rebuilds the menu to uncheck the others.
+const INTEGRATION_RADIO: &[&str] = &["AGN", "AGR", "AGF"];
+
+fn check_radio<R: Runtime>(items: Vec<MenuItemKind<R>>, id: &str) -> tauri::Result<bool> {
+    for item in items {
+        if item.id().as_ref() == id {
+            if let Some(checkbox) = item.as_check_menuitem() { checkbox.set_checked(true)?; }
+            return Ok(true);
+        }
+        if let Some(submenu) = item.as_submenu() {
+            if check_radio(submenu.items()?, id)? { return Ok(true); }
+        }
+    }
+    Ok(false)
+}
+
 fn is_session_page(url: &tauri::Url) -> bool {
     matches!(url.path(), "" | "/" | "/index.html")
         && url.query_pairs().find(|(key, _)| key == "type")
@@ -245,6 +263,11 @@ pub fn on_event<R: Runtime>(app: &tauri::AppHandle<R>, id: &str) {
             if eligible {
                 if let Some(window) = focused {
                     let _ = window.emit_to(window.label(), "ride-session-menu", command);
+                }
+                if INTEGRATION_RADIO.contains(&command) {
+                    if let Some(menu) = app.menu() {
+                        if let Ok(items) = menu.items() { let _ = check_radio(items, id); }
+                    }
                 }
             } else if let Some(menu) = app.menu() {
                 if let Ok(items) = menu.items() { let _ = restore_checkbox(items, id); }
@@ -403,6 +426,9 @@ mod tests {
             }
         }
         assert_eq!(session_menu_command("ctx:2:0:AGR"), None);
+        for command in INTEGRATION_RADIO {
+            assert!(INTEGRATION_COMMANDS.contains(command), "{command} is routed to the focused session");
+        }
     }
 
     #[test]

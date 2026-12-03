@@ -259,8 +259,10 @@ if (D.db.getItem('colourSchemeFollowSystem') == null) {
 // (Read Only) or 'control' (Full Control). It is kept in two preferences:
 // agentControl set means control whatever agent holds; otherwise agent set
 // means observe. The port follows each write, so the writes are ordered to
-// pass only through the old level and the new one.
+// pass only through the old level and the new one. In the session window
+// D.agent holds the port's level, which RIDE_AGENT sets at startup.
 D.integrationLevel = () => {
+  if (D.agent) return D.agent.level();
   if (D.prf.agentControl()) return 'control';
   return D.prf.agent() ? 'observe' : null;
 };

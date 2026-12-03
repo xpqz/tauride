@@ -186,3 +186,28 @@ test('the commands are listed for the Shortcuts preference with Integration word
   });
   Object.keys(described).forEach((c) => assert.equal(typeof D.commands[c], 'function', c));
 });
+
+test('a level set by RIDE_AGENT shows in the menu, and choosing another level reaches the port', () => {
+  const api = setup();
+  let want = 'control'; // RIDE_AGENT=control with nothing saved
+  const calls = [];
+  api.D.agent = {
+    level: () => want,
+    setLevel(observe, control) {
+      calls.push([observe, control]);
+      if (control) want = 'control';
+      else want = observe ? 'observe' : null;
+    },
+  };
+  api.install();
+  assert.deepEqual(api.checked(), ['Full Control']);
+  assert.equal(api.dom.doc(api.item('Confirm Each Action')).attr('aria-disabled'), 'false');
+  api.choose('Off');
+  assert.equal(want, null, 'Off closes the port although no preference changed');
+  assert.deepEqual(calls, [[false, false]]);
+  assert.deepEqual(api.checked(), ['Off']);
+  assert.equal(api.dom.doc(api.item('Confirm Each Action')).attr('aria-disabled'), 'true');
+  api.choose('Read Only');
+  assert.equal(want, 'observe');
+  assert.deepEqual(api.checked(), ['Read Only']);
+});
