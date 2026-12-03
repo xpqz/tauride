@@ -318,12 +318,13 @@
     if (wp.id > 0) wp = Object.assign(new D.IPC_WindowProxy(), wp, { pendingClearStops: null });
     const w = D.wm.get(wp.bwId);
     // Size and place the window before showing it, so the editor is laid out once.
-    if (D.prf.editWinsRememberPos()) w.show();
+    // Shown windows take the OS focus; D.ipcShown lets a later focus request wait for that.
+    if (D.prf.editWinsRememberPos()) D.ipcShown = w.show();
     else {
-      WindowRect(1 + (wp.bwId - D.pwins[0].bwId), D.prf.editWins()).then((o) => {
+      D.ipcShown = WindowRect(1 + (wp.bwId - D.pwins[0].bwId), D.prf.editWins()).then((o) => {
         if (o.x == null) w.setContentSize(o.width, o.height);
         else w.setContentBounds(o);
-        w.show();
+        return w.show();
       });
     }
     const ped = D.pendingEditors.shift();

@@ -118,10 +118,10 @@ test.failing('#222 a docked editor opening beside the docked tracer squeezes the
   });
 });
 
-test.failing('#207 a floating tracer window keeps the OS focus after a stop', async (t) => {
+const floatingTracerFocus = (withEditor) => async (t) => {
   await reproduce(t, async () => {
     const ctx = await start(t, { floating: 1, floatSingle: 1 });
-    await act(ctx, { type: 'openEditor', name: 'Fl1' });
+    withEditor && await act(ctx, { type: 'openEditor', name: 'Fl1' });
     await act(ctx, { type: 'openTracer' });
     must(ctx.model.panes.some((p) => p.kind === 'tracer' && p.floating), 'a floating tracer is open');
     return ctx;
@@ -149,7 +149,10 @@ test.failing('#207 a floating tracer window keeps the OS focus after a stop', as
     t.true(state.main, 'the main window is the OS-focused window');
     t.false(state.tracer, 'the floating tracer window does not keep the OS focus');
   });
-});
+};
+
+test('#207 a tracer joining the floating window with an editor leaves the OS focus on the main window', floatingTracerFocus(true));
+test('#207 a tracer alone in a new floating window leaves the OS focus on the main window', floatingTracerFocus(false));
 
 const inEditor = (c) => c.execute(() => {
   const w = Object.values(D.ide.wins).find((x) => x.name === 'Focus1');

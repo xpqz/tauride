@@ -88,9 +88,11 @@
 
       do(what, f) { return this.ready.then(f).catch(report(what)); }
 
+      // Resolves once f has run, after the earlier queued operations on this window.
       queued(what, f) {
         const sz = sizingOf(this.label);
         sz.queue = sz.queue.then(() => this.do(what, () => f(sz)));
+        return sz.queue;
       }
 
       async spread() {
@@ -133,7 +135,7 @@
       }
 
       show() {
-        this.queued('show', async (sz) => {
+        return this.queued('show', async (sz) => {
           await this.ww.show();
           if (sz.pendingPosition) {
             await this.ww.setPosition(await this.outerFor(sz.pendingPosition));
