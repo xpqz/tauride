@@ -5,8 +5,6 @@ const { once } = require('node:events');
 const processes = require('../test/_processes');
 const { TauriApplication } = require('../test/_tauri');
 
-const posix = ['darwin', 'linux'].includes(process.platform);
-
 async function childProcess(t) {
   const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)']);
   await once(child, 'spawn');
@@ -20,7 +18,7 @@ async function childProcess(t) {
   return child;
 }
 
-test('tracked process reports a leak before cleanup and disappears after cleanup', { skip: !posix }, async (t) => {
+test('tracked process reports a leak before cleanup and disappears after cleanup', async (t) => {
   const child = await childProcess(t);
   const owned = await processes.track(child.pid);
   assert.equal(owned.pid, child.pid);
@@ -32,7 +30,7 @@ test('tracked process reports a leak before cleanup and disappears after cleanup
   await processes.cleanup(owned);
 });
 
-test('cleanup leaves a live PID alone when its recorded process identity differs', { skip: !posix }, async (t) => {
+test('cleanup leaves a live PID alone when its recorded process identity differs', async (t) => {
   const child = await childProcess(t);
   const owned = await processes.track(child.pid);
   const stale = { ...owned, started: `${owned.started} stale identity` };
@@ -42,7 +40,7 @@ test('cleanup leaves a live PID alone when its recorded process identity differs
   assert.equal(await processes.alive(owned), true);
 });
 
-test('naturally exited process needs no cleanup and cannot be newly tracked', { skip: !posix }, async (t) => {
+test('naturally exited process needs no cleanup and cannot be newly tracked', async (t) => {
   const child = await childProcess(t);
   const owned = await processes.track(child.pid);
   const exited = once(child, 'exit');
