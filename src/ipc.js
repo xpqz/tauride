@@ -307,8 +307,15 @@
     });
     return D.ipc.server.start();
   };
+  // Each pending floating editor's resolver for the promise of its window being shown.
+  const shownOf = new WeakMap();
   D.IPC_LinkEditor = function IPCLinkEditor(pe) {
-    pe && D.pendingEditors.push(pe);
+    if (pe) {
+      // D.ipcShown settles once this editor's window has been shown, including when the window
+      // must be created first; a later focus request waits for it.
+      D.ipcShown = new Promise((resolve) => { shownOf.set(pe, resolve); });
+      D.pendingEditors.push(pe);
+    }
     if (!D.pendingEditors.length) return;
     let wp = D.prf.floatSingle() ? D.pwins[0] : D.pwins.find((w) => w.id < 0);
     if (!wp) {
@@ -318,16 +325,18 @@
     if (wp.id > 0) wp = Object.assign(new D.IPC_WindowProxy(), wp, { pendingClearStops: null });
     const w = D.wm.get(wp.bwId);
     // Size and place the window before showing it, so the editor is laid out once.
-    // Shown windows take the OS focus; D.ipcShown lets a later focus request wait for that.
-    if (D.prf.editWinsRememberPos()) D.ipcShown = w.show();
+    let shown;
+    if (D.prf.editWinsRememberPos()) shown = w.show();
     else {
-      D.ipcShown = WindowRect(1 + (wp.bwId - D.pwins[0].bwId), D.prf.editWins()).then((o) => {
+      shown = WindowRect(1 + (wp.bwId - D.pwins[0].bwId), D.prf.editWins()).then((o) => {
         if (o.x == null) w.setContentSize(o.width, o.height);
         else w.setContentBounds(o);
         return w.show();
       });
     }
     const ped = D.pendingEditors.shift();
+    const resolveShown = shownOf.get(ped);
+    if (resolveShown) { shownOf.delete(ped); resolveShown(shown); }
     wp.id = ped.editorOpts.id;
     wp.tc = ped.editorOpts.tc;
     wp.entityType = ped.editorOpts.entityType;
