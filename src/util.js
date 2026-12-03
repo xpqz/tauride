@@ -277,7 +277,7 @@
         const { bwId } = D.ide.focusedWin;
         const bw = (bwId ? D.wm.get(bwId) : D.wm.main()).native;
         D.el.dialog.showMessageBox(bw, {
-          message: `${x.text}\n${x.subtext}`,
+          message: [x.text, x.subtext].filter(Boolean).join('\n'),
           title: x.title || '',
           buttons: x.options.concat(x.buttonText) || [''],
           checkboxLabel: x.questionlabel,

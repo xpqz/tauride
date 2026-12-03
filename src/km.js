@@ -168,9 +168,11 @@
         ['Character matrix', '-'], ['Array notation', '⋄'], ['Namespace', '⍟'], ['Class', '○']];
       D.util.stringDialog({ title: 'New item', text: 'Name:', token: `nwi-name-${Date.now()}` }, (name) => {
         if (!name || !/^[\w∆⍙#.⎕]+$/.test(name)) return;
-        // A task dialog lists the kinds one under another; a message box puts
+        // The dialog window lists the kinds one under another on every
+        // platform; a native message box, Windows' task dialog included, puts
         // all eight buttons in one row.
-        D.util.taskDialog({
+        const ask = D.ensureHelper ? (x, f) => D.util.queueDialog(x, f, -1) : D.util.taskDialog;
+        ask({
           title: 'New item',
           text: `Kind of ${name}:`,
           token: `nwi-kind-${Date.now()}`,
