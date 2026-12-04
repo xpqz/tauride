@@ -21,8 +21,12 @@
         q.phs.disabled = !q.ph.checked;
         q.ph.checked && q.phs.select();
       };
-      // The agent pairing port (tauri/agent-pairing.md) exists in Tauride only.
+      // The integration port (tauri/agent-pairing.md) exists in Tauride only.
       q.agent.hidden = !window.__RIDE__;
+      // Confirm each action applies to control requests only.
+      [q.agl_off, q.agl_observe, q.agl_control].forEach((x) => {
+        x.onchange = () => { q.agk.disabled = !q.agl_control.checked; };
+      });
     },
     load() {
       const p = D.prf;
@@ -49,9 +53,12 @@
       q.ssm.checked = !!p.showSessionMargin();
       q.sqp.checked = !!p.sqp();
       q.ss.checked = !!p.snippetSuggestions();
-      q.ago.checked = !!p.agent();
-      q.agc.checked = !!p.agentControl();
+      const level = D.integrationLevel();
+      q.agl_off.checked = level === null;
+      q.agl_observe.checked = level === 'observe';
+      q.agl_control.checked = level === 'control';
       q.agk.checked = !!p.agentConfirm();
+      q.agk.disabled = level !== 'control';
       q.ac.onchange();
       q.mme.onchange();
     },
@@ -81,8 +88,8 @@
       p.squiggleTips(q.sqt.checked);
       p.sqp(q.sqp.checked);
       p.snippetSuggestions(q.ss.checked);
-      p.agent(q.ago.checked);
-      p.agentControl(q.agc.checked);
+      if (q.agl_control.checked) D.setIntegrationLevel('control');
+      else D.setIntegrationLevel(q.agl_observe.checked ? 'observe' : null);
       p.agentConfirm(q.agk.checked);
     },
     validate() {

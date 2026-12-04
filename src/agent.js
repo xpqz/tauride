@@ -47,7 +47,7 @@ if (window.__RIDE__) {
 
     const status = () => {
       I.sb_agent.hidden = !want;
-      I.sb_agent.innerText = `agent: ${want === 'control' ? 'control' : 'observing'}${D.agent.connected() ? ' (connected)' : ''}`;
+      I.sb_agent.innerText = `integration: ${want === 'control' ? 'full control' : 'read only'}${D.agent.connected() ? ' (connected)' : ''}`;
     };
 
     // The wire shape of an editor or tracer. The session (id 0) and floating
@@ -297,7 +297,7 @@ if (window.__RIDE__) {
         .append($('<pre>').text(fields.length > 400 ? `${fields.slice(0, 400)}…` : fields))
         .append($('<button>').text('Run').on('click', () => answer(true)))
         .append($('<button>').text('Deny').on('click', () => answer(false)));
-      $toast = toastr.info($msg, `Agent: ${m.req}`, {
+      $toast = toastr.info($msg, `Integration: ${m.req}`, {
         timeOut: 0,
         extendedTimeOut: 0,
         tapToDismiss: false,

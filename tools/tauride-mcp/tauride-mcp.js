@@ -43,7 +43,7 @@ Exit status: 0 ok, 1 the line ended in an APL error, 2 anything else (message on
 
 // Error frames need not carry a message (the busy frame sent to a second connection has none).
 const ERR_MSG = {
-  refused: 'the session does not allow control (needs RIDE_AGENT=control)',
+  refused: 'the session does not allow control (needs Integration ▸ Full Control or RIDE_AGENT=control)',
   prompt: 'wrong prompt type for this request',
   busy: 'a request is in flight or another client is connected',
   timeout: 'no result within the timeout',

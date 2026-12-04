@@ -142,6 +142,24 @@ fn restore_checkbox<R: Runtime>(items: Vec<MenuItemKind<R>>, id: &str) -> tauri:
     Ok(false)
 }
 
+/// The Integration level items are a radio group drawn as check items, which
+/// toggle themselves when clicked. A clicked radio item is checked whatever it
+/// was before; the session rebuilds the menu to uncheck the others.
+const INTEGRATION_RADIO: &[&str] = &["AGN", "AGR", "AGF"];
+
+fn check_radio<R: Runtime>(items: Vec<MenuItemKind<R>>, id: &str) -> tauri::Result<bool> {
+    for item in items {
+        if item.id().as_ref() == id {
+            if let Some(checkbox) = item.as_check_menuitem() { checkbox.set_checked(true)?; }
+            return Ok(true);
+        }
+        if let Some(submenu) = item.as_submenu() {
+            if check_radio(submenu.items()?, id)? { return Ok(true); }
+        }
+    }
+    Ok(false)
+}
+
 fn is_session_page(url: &tauri::Url) -> bool {
     matches!(url.path(), "" | "/" | "/index.html")
         && url.query_pairs().find(|(key, _)| key == "type")
@@ -177,6 +195,8 @@ fn focused_edit_command(id: &str) -> Option<&str> {
     ["FX", "SI", "SC", "RP", "QCP", "TGC", "RD"].contains(&command).then_some(command)
 }
 
+/// The Integration menu's level radio items and Confirm Each Action.
+const INTEGRATION_COMMANDS: &[&str] = &["AGN", "AGR", "AGF", "AGK"];
 const INLINE_INSPECTIONS: &[&str] = &["ITL", "ITF", "ITR", "ITA", "ITRES", "ITPL", "ITPF", "ITPR", "ITPA"];
 const OUTPUT_COMMANDS: &[&str] = &["BXQ", "BXH", "RWQ", "RWH"];
 /// What greys with the output commands: those and the =SILEX items.
@@ -186,7 +206,8 @@ fn session_menu_command(id: &str) -> Option<&str> {
     if !id.starts_with("app:") { return None; }
     let command = id.rsplit(':').next()?;
     (["AGC", "AGO", "TTB", "IT"].contains(&command)
-        || INLINE_INSPECTIONS.contains(&command) || OUTPUT_COMMANDS.contains(&command)).then_some(command)
+        || INLINE_INSPECTIONS.contains(&command) || OUTPUT_COMMANDS.contains(&command)
+        || INTEGRATION_COMMANDS.contains(&command)).then_some(command)
 }
 
 /// A =SILEX menu item greys with the output commands, but its click stays
@@ -242,6 +263,11 @@ pub fn on_event<R: Runtime>(app: &tauri::AppHandle<R>, id: &str) {
             if eligible {
                 if let Some(window) = focused {
                     let _ = window.emit_to(window.label(), "ride-session-menu", command);
+                }
+                if INTEGRATION_RADIO.contains(&command) {
+                    if let Some(menu) = app.menu() {
+                        if let Ok(items) = menu.items() { let _ = check_radio(items, id); }
+                    }
                 }
             } else if let Some(menu) = app.menu() {
                 if let Ok(items) = menu.items() { let _ = restore_checkbox(items, id); }
@@ -342,7 +368,8 @@ mod tests {
     #[test]
     fn helper_menus_release_inline_and_output_accelerators_in_nested_custom_menus() {
         let commands: Vec<_> = ["FX", "SI", "SC", "RP", "QCP", "TGC", "RD", "IT", "AGC", "AGO", "TTB"]
-            .into_iter().chain(INLINE_INSPECTIONS.iter().copied()).chain(OUTPUT_COMMANDS.iter().copied()).collect();
+            .into_iter().chain(INLINE_INSPECTIONS.iter().copied()).chain(OUTPUT_COMMANDS.iter().copied())
+            .chain(INTEGRATION_COMMANDS.iter().copied()).collect();
         for page in ["http://tauri.localhost/index.html?type=prf", "http://tauri.localhost/about.html",
             "http://tauri.localhost/log.html", "http://tauri.localhost/index.html?type=editor&winId=12"] {
             let url = tauri::Url::parse(page).unwrap();
@@ -388,6 +415,19 @@ mod tests {
         assert_eq!(session_menu_command("app:main:1:0:PRF"), None);
         for command in ["AGC", "AGO", "TTB"] {
             assert_eq!(session_menu_command(&format!("app:main:1:0:{command}")), Some(command));
+        }
+    }
+
+    #[test]
+    fn integration_commands_route_semantically_regardless_of_installing_session() {
+        for command in ["AGN", "AGR", "AGF", "AGK"] {
+            for owner in ["main", "w1000001", "w1000012"] {
+                assert_eq!(session_menu_command(&format!("app:{owner}:42:3:1:{command}")), Some(command));
+            }
+        }
+        assert_eq!(session_menu_command("ctx:2:0:AGR"), None);
+        for command in INTEGRATION_RADIO {
+            assert!(INTEGRATION_COMMANDS.contains(command), "{command} is routed to the focused session");
         }
     }
 

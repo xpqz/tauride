@@ -44,7 +44,7 @@ pub struct Agent {
 }
 
 #[cfg(unix)]
-const BUSY: &[u8] = b"{\"err\":{\"code\":\"busy\",\"message\":\"another agent is connected to this session\"}}\n";
+const BUSY: &[u8] = b"{\"err\":{\"code\":\"busy\",\"message\":\"another client is connected to this session\"}}\n";
 
 #[cfg(unix)]
 fn emit<R: Runtime>(app: &AppHandle<R>, label: &str, payload: Value) {
@@ -228,7 +228,7 @@ static TCP_PORTS: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap
     std::sync::LazyLock::new(Default::default);
 
 #[cfg(windows)]
-const TCP_BUSY: &[u8] = b"{\"err\":{\"code\":\"busy\",\"message\":\"another agent is connected to this session\"}}\n";
+const TCP_BUSY: &[u8] = b"{\"err\":{\"code\":\"busy\",\"message\":\"another client is connected to this session\"}}\n";
 #[cfg(windows)]
 const TCP_UNAUTHORIZED: &[u8] = b"{\"err\":{\"code\":\"unauthorized\",\"message\":\"the first frame must be {\\\"auth\\\": <token from the .port file>}\"}}\n";
 

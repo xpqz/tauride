@@ -621,6 +621,7 @@ D.IDE = function IDE(opts = {}) {
   if (window.__RIDE__) {
     D.prf.agent(updMenu);
     D.prf.agentControl(updMenu);
+    D.prf.agentConfirm(updMenu);
   }
   !ide.floating && setTimeout(updMenu, 100);
   D.prf.autoPW((x) => { x && ide.updPW(1); });

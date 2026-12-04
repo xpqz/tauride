@@ -16,6 +16,9 @@
     },
   };
   D.parseMenuDSL = (md) => { // md:menu description
+    // A preference change rebuilds the menu (src/ide.js), so the radio group
+    // shows the level at the time of parsing.
+    const level = D.integrationLevel();
     const extraOpts = {
       ASW: { checkBoxPref: D.prf.autoStatus },
       LN: { checkBoxPref: D.prf.lineNums },
@@ -31,6 +34,10 @@
       POE: { checkBoxPref: D.prf.pauseOnError },
       AGO: { checkBoxPref: D.prf.agent },
       AGC: { checkBoxPref: D.prf.agentControl },
+      AGN: { group: 'integration', checked: level === null },
+      AGR: { group: 'integration', checked: level === 'observe' },
+      AGF: { group: 'integration', checked: level === 'control' },
+      AGK: { checkBoxPref: D.prf.agentConfirm, isEnabled: () => D.integrationLevel() === 'control' },
     };
     D.inlineTracingViews.forEach(([code]) => {
       extraOpts[code] = {

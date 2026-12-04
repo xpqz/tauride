@@ -58,7 +58,7 @@ fn menu_item_labels<R: Runtime>(items: Vec<MenuItemKind<R>>) -> Result<Vec<Strin
 fn installed_menu_command_item<R: Runtime>(app: &AppHandle<R>, command: &str, silex_label: Option<&str>) -> Result<MenuItemKind<R>, String> {
     if !["SC", "SA", "LBR", "SBR", "WRP", "PRF", "CVH", "TTB", "AGO", "AGC", "FX", "SI", "RP", "QCP", "TGC", "RD",
         "IT", "ITL", "ITF", "ITR", "ITA", "ITRES", "ITPL", "ITPF", "ITPR", "ITPA",
-        "BXQ", "BXH", "RWQ", "RWH", "SILEX"].contains(&command) { return Err("Unsupported test menu command".into()); }
+        "BXQ", "BXH", "RWQ", "RWH", "SILEX", "AGN", "AGR", "AGF", "AGK"].contains(&command) { return Err("Unsupported test menu command".into()); }
     let menu = app.menu().ok_or("No application menu")?;
     let items = menu.items().map_err(|e| e.to_string())?;
     if let Some(item) = menu_command_item(items.clone(), command, silex_label)? { return Ok(item); }

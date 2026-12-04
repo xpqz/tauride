@@ -119,13 +119,13 @@ Rust for no gain while one adapter does the job.
 
 The person is about to let an agent run arbitrary APL in their workspace.
 
-- Off by default. A menu item (Agent ▸ Allow control) or `RIDE_AGENT=1`
-  turns the port on per session; the status bar shows "agent connected" and
-  who ran the current line.
+- Off by default. The Integration menu (Off, Read Only, Full Control) or
+  `RIDE_AGENT=1` turns the port on per session; the status bar shows the
+  level and whether a client is connected.
 - Read-only first: observation works as soon as the port is on; `execute`,
-  `save` and the tracer actions need the "allow control" toggle, which the
+  `save` and the tracer actions need Full Control, which the
   person can revoke at any moment (the request then fails with a clear
-  error). An optional "confirm each action" mode shows a toast with Run and
+  error). An optional Confirm Each Action mode shows a toast with Run and
   Deny for people who want to watch the agent's hands.
 - Agent-originated input is visibly marked in the session (a gutter glyph
   and a muted background on the input line), so a transcript read later
@@ -181,8 +181,9 @@ against one description.
 **Switching on.** `RIDE_AGENT=1` opens the port for observation only;
 `RIDE_AGENT=control` also allows `execute`, `answer` and `interrupt`. The
 same two levels exist as preferences `agent` (`0`, `1`, `control`) read at
-session start; the environment wins. The status bar shows `agent: observing`
-/ `agent: control` and ` (connected)` while a client is attached.
+session start; the environment wins. The status bar shows
+`integration: read only` / `integration: full control` and ` (connected)`
+while a client is attached.
 
 **Socket.** One Unix domain socket per session window:
 `<userData>/agent/<label>.sock` (`main.sock` for the first session,
@@ -260,12 +261,17 @@ confirm mode below, so the person can always ask the agent to stop a loop.
 
 **Switching on, revised.** Two boolean preferences replace the three-valued
 `agent`: `agent` (observe) and `agentControl` (control, implies observe),
-both default off, changeable while running from the menu (Agent ▸ Observe
-session, Agent ▸ Allow control; command codes `AGO`, `AGC`) and from the
-Preferences dialog. The tap follows them live: turning both switches off closes
-the port and drops the client. `RIDE_AGENT=1` / `RIDE_AGENT=control` set
+both default off. The Integration menu shows them as one choice of three
+radio items, Off, Read Only and Full Control (command codes `AGN`, `AGR`,
+`AGF`), and the Preferences dialog as the same three-way choice; choosing a
+level writes both preferences. `agentControl` set is Full Control whatever
+`agent` holds. The commands `AGO` and `AGC` toggle `agent` and
+`agentControl` directly, for menus saved before the radio items. The tap
+follows the preferences live: choosing Off closes the port and drops the
+client. `RIDE_AGENT=1` / `RIDE_AGENT=control` set
 them for the process at startup. A third preference `agentConfirm` (default
-off) makes every control request except `interrupt` show a non-modal toast
+off; Confirm Each Action, `AGK`, enabled under Full Control) makes every
+control request except `interrupt` show a non-modal toast
 with the request text and Run / Deny; no answer within 60 s is a deny,
 reported to the agent as `denied`.
 
