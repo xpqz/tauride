@@ -313,34 +313,62 @@ pub fn file<R: Runtime>(app: &AppHandle<R>, a: &Value) -> sync::Result {
     Ok(if r == gtk::ResponseType::Accept && !paths.is_empty() { json!(paths) } else { Value::Null })
 }
 
+/// The task dialogs open now, as (owner window, dialog window) handles.
+#[cfg(windows)]
+static TASK_DIALOGS: std::sync::Mutex<Vec<(isize, isize)>> = std::sync::Mutex::new(Vec::new());
+
+/// The open task dialog that `owner` owns, if any.
+#[cfg(all(windows, feature = "ui-tests"))]
+pub(crate) fn task_dialog_of(owner: isize) -> Option<isize> {
+    TASK_DIALOGS.lock().unwrap().iter().find(|(o, _)| *o == owner).map(|(_, d)| *d)
+}
+
+/// The task dialog button id for showMessageBox button `i`, clear of IDOK,
+/// IDCANCEL and the other common ids.
+#[cfg(windows)]
+pub(crate) const TASK_BUTTON_FIRST: i32 = 100;
+
+#[cfg(windows)]
+fn owner_hwnd<R: Runtime>(app: &AppHandle<R>, a: &Value) -> isize {
+    parent_window(app, a).and_then(|w| w.hwnd().ok()).map_or(0, |h| h.0 as isize)
+}
+
 /// showMessageBox as a task dialog, as Electron does on Windows: title in
 /// the caption, message as the main instruction, detail as the content,
 /// checkboxLabel as the verification checkbox. Closing the dialog (Escape,
-/// the close box) answers cancelId.
+/// the close box) answers cancelId. Returns when the dialog is answered; the
+/// dialog runs its own message loop on the calling thread.
 #[cfg(windows)]
-pub fn message<R: Runtime>(app: &AppHandle<R>, a: &Value) -> sync::Result {
+fn task_dialog(owner: isize, a: &Value) -> sync::Result {
+    use windows_sys::Win32::Foundation::{HWND, LPARAM, S_OK, WPARAM};
     use windows_sys::Win32::UI::Controls::*;
     use windows_sys::Win32::UI::WindowsAndMessaging::IDCANCEL;
     fn wide(s: &str) -> Vec<u16> {
         s.encode_utf16().chain(std::iter::once(0)).collect()
     }
-    // Button ids clear of IDOK, IDCANCEL and the other common ones.
-    const FIRST: i32 = 100;
+    unsafe extern "system" fn track(hwnd: HWND, msg: u32, _: WPARAM, _: LPARAM, owner: isize) -> i32 {
+        let mut open = TASK_DIALOGS.lock().unwrap();
+        match msg as TASKDIALOG_NOTIFICATIONS {
+            TDN_CREATED => open.push((owner, hwnd as isize)),
+            TDN_DESTROYED => open.retain(|(_, d)| *d != hwnd as isize),
+            _ => {}
+        }
+        S_OK
+    }
     let labels: Vec<Vec<u16>> = buttons(a).iter().map(|b| wide(b)).collect();
     let tbuttons: Vec<TASKDIALOG_BUTTON> = labels
         .iter()
         .enumerate()
-        .map(|(i, l)| TASKDIALOG_BUTTON { nButtonID: FIRST + i as i32, pszButtonText: l.as_ptr() })
+        .map(|(i, l)| TASKDIALOG_BUTTON { nButtonID: TASK_BUTTON_FIRST + i as i32, pszButtonText: l.as_ptr() })
         .collect();
     let title = wide(s(a, "title").unwrap_or("Tauride"));
     let main = s(a, "message").map(wide);
     let detail = s(a, "detail").map(wide);
     let check = s(a, "checkboxLabel").map(wide);
-    let hwnd = parent_window(app, a).and_then(|w| w.hwnd().ok()).map_or(std::ptr::null_mut(), |h| h.0 as _);
 
     let mut c: TASKDIALOGCONFIG = unsafe { std::mem::zeroed() };
     c.cbSize = std::mem::size_of::<TASKDIALOGCONFIG>() as u32;
-    c.hwndParent = hwnd;
+    c.hwndParent = owner as HWND;
     c.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_POSITION_RELATIVE_TO_WINDOW;
     if a.get("checkboxChecked").and_then(Value::as_bool).unwrap_or(false) {
         c.dwFlags |= TDF_VERIFICATION_FLAG_CHECKED;
@@ -356,8 +384,10 @@ pub fn message<R: Runtime>(app: &AppHandle<R>, a: &Value) -> sync::Result {
     c.pszContent = detail.as_ref().map_or(std::ptr::null(), |d| d.as_ptr());
     c.cButtons = tbuttons.len() as u32;
     c.pButtons = tbuttons.as_ptr();
-    c.nDefaultButton = FIRST + a.get("defaultId").and_then(Value::as_u64).unwrap_or(0) as i32;
+    c.nDefaultButton = TASK_BUTTON_FIRST + a.get("defaultId").and_then(Value::as_u64).unwrap_or(0) as i32;
     c.pszVerificationText = check.as_ref().map_or(std::ptr::null(), |v| v.as_ptr());
+    c.pfCallback = Some(track);
+    c.lpCallbackData = owner;
 
     let (mut pressed, mut checked) = (0i32, 0i32);
     #[cfg(feature = "ui-tests")]
@@ -369,10 +399,28 @@ pub fn message<R: Runtime>(app: &AppHandle<R>, a: &Value) -> sync::Result {
     let cancel = cancellation_index(a);
     let response = match pressed {
         IDCANCEL => cancel,
-        n if n >= FIRST => (n - FIRST) as i64,
+        n if n >= TASK_BUTTON_FIRST => (n - TASK_BUTTON_FIRST) as i64,
         _ => cancel,
     };
     Ok(json!({ "response": response, "checkboxChecked": checked != 0 }))
+}
+
+/// showMessageBoxSync: blocks until the box is answered.
+#[cfg(windows)]
+pub fn message<R: Runtime>(app: &AppHandle<R>, a: &Value) -> sync::Result {
+    task_dialog(owner_hwnd(app, a), a)
+}
+
+/// showMessageBox: shows the box on its own thread and returns at once;
+/// `reply` gets the answer on that thread. The dialog's message loop runs
+/// there, so the event loop keeps delivering events and scripts to the
+/// webviews while the box is open. The owner window is still disabled
+/// while the box is open, as for a box on the main thread.
+#[cfg(windows)]
+pub fn message_async<R: Runtime>(app: &AppHandle<R>, a: &Value, reply: impl FnOnce(sync::Result) + Send + 'static) {
+    let owner = owner_hwnd(app, a);
+    let options = a.clone();
+    std::thread::spawn(move || reply(task_dialog(owner, &options)));
 }
 
 /// showOpenDialog/showSaveDialog through the common item dialogs (Windows)
