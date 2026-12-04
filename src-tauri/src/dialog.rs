@@ -276,6 +276,13 @@ fn gtk_file<R: Runtime>(app: &AppHandle<R>, a: &Value) -> gtk::FileChooserDialog
     d.add_button(ok, gtk::ResponseType::Accept);
     d.set_default_response(gtk::ResponseType::Accept);
     d.set_modal(true);
+    d.set_destroy_with_parent(true);
+    // Escape and the close box answer as Cancel does, through `response`,
+    // rather than destroying the chooser unanswered.
+    d.connect_delete_event(|d, _| {
+        d.response(gtk::ResponseType::DeleteEvent);
+        gtk::glib::Propagation::Stop
+    });
     d.set_select_multiple(req.multi);
     d.set_show_hidden(req.hidden);
     d.set_do_overwrite_confirmation(true);
