@@ -697,6 +697,7 @@ mod tests {
 #[cfg(all(test, windows))]
 mod windows_tests {
     use super::*;
+    use std::path::Path;
     use crate::testutil::TempDir;
     use serde_json::Value;
     use std::time::Duration;
@@ -706,6 +707,10 @@ mod windows_tests {
     use tokio::net::TcpStream;
 
     const WAIT: Duration = Duration::from_secs(20);
+
+    /// The ports are process-global (`TCP_PORTS`), and `cleanup_all` drains
+    /// them, so the tests that open ports run one at a time.
+    static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
     #[test]
     fn auth_accepts_only_the_exact_token_in_an_auth_frame() {
@@ -731,17 +736,26 @@ mod windows_tests {
         app: tauri::App<MockRuntime>,
         events: tokio::sync::mpsc::UnboundedReceiver<Value>,
         dir: TempDir,
+        _serial: tokio::sync::MutexGuard<'static, ()>,
+    }
+
+    /// Closes every port when the test ends, also when it panics.
+    impl Drop for Harness {
+        fn drop(&mut self) {
+            cleanup_all(self.app.handle());
+        }
     }
 
     impl Harness {
-        fn new(label: &str) -> Harness {
+        async fn new(label: &str) -> Harness {
+            let serial = SERIAL.lock().await;
             let app = mock_app();
             let (tx, events) = tokio::sync::mpsc::unbounded_channel();
             let w = tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::default()).build().unwrap();
             w.listen("ride-agent", move |e| {
                 let _ = tx.send(serde_json::from_str::<Value>(e.payload()).unwrap());
             });
-            Harness { app, events, dir: TempDir::short("agent") }
+            Harness { app, events, dir: TempDir::short("agent"), _serial: serial }
         }
 
         async fn listen(&self, label: &str) -> String {
@@ -774,7 +788,7 @@ mod windows_tests {
 
     #[tokio::test]
     async fn the_port_file_names_a_loopback_address_and_a_token_and_listen_is_idempotent() {
-        let h = Harness::new("wmain");
+        let h = Harness::new("wmain").await;
         let path = h.listen("wmain").await;
         let (addr, token) = port_file(&path);
         assert!(addr.starts_with("127.0.0.1:"), "{addr}");
@@ -786,7 +800,7 @@ mod windows_tests {
 
     #[tokio::test]
     async fn a_client_without_the_token_is_refused_and_never_reaches_the_tap() {
-        let mut h = Harness::new("wauth");
+        let mut h = Harness::new("wauth").await;
         let path = h.listen("wauth").await;
         let (addr, token) = port_file(&path);
         let mut bad = BufReader::new(TcpStream::connect(&addr).await.unwrap());
@@ -806,7 +820,7 @@ mod windows_tests {
 
     #[tokio::test]
     async fn a_second_authenticated_client_is_told_busy_and_close_removes_the_file() {
-        let mut h = Harness::new("wbusy");
+        let mut h = Harness::new("wbusy").await;
         let path = h.listen("wbusy").await;
         let (addr, token) = port_file(&path);
         let mut first = connect_authed(&addr, &token).await;
@@ -823,7 +837,7 @@ mod windows_tests {
 
     #[tokio::test]
     async fn cleanup_all_removes_every_port_file() {
-        let h = Harness::new("wclean");
+        let h = Harness::new("wclean").await;
         let (a, b) = (h.listen("wclean").await, h.listen("wclean2").await);
         cleanup_all(h.app.handle());
         assert!(!Path::new(&a).exists() && !Path::new(&b).exists());
