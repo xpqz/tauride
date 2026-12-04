@@ -226,7 +226,10 @@ The extra seeds exist only when `RIDE_LAYOUT_WALK` is set, so replaying one need
 `layout-gestures.js` drives real pointer gestures: tab drags, splitter drags,
 maximise and restore, and the close button. The title-bar drag and the window-edge
 resize use native window decorations and run only on macOS and Windows; they are
-skipped on Linux. The other gesture tests run on every platform.
+skipped on Linux. The other gesture tests run on every platform. On macOS each
+gesture test first moves the main window to the `editWins` position, so the main
+window and its floating editors share a display: macOS does not deliver pointer
+events to a child window on another display than its parent.
 
 Failures caused by open issues are listed in `KNOWN_BUGS` in `test/_layout.js`.
 Each entry is keyed by issue number and filters only the messages that bug
