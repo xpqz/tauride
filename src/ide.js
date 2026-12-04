@@ -453,8 +453,11 @@ D.IDE = function IDE(opts = {}) {
     if (ide.ipc) {
       w.me_ready.then(() => ide.ipc.emit('mounted', h.id));
     } else {
-      ide.hadErr > 0 && (ide.hadErr -= 1);
-      setTimeout(() => ide.focusWin(w), 10);
+      // The count and focusWin go together, so the last of an error's events focuses the session.
+      setTimeout(() => {
+        ide.hadErr > 0 && (ide.hadErr -= 1);
+        ide.focusWin(w);
+      }, 10);
     }
     return w;
   }
@@ -816,6 +819,11 @@ D.IDE = function IDE(opts = {}) {
       if (t) ide.inputOperation = null;
       ide.promptType = t;
       ide.promptReceived = true;
+      if (t && ide.wins[0].errorPending) {
+        // The error opened no window.
+        delete ide.wins[0].errorPending;
+        ide.hadErr = -1;
+      }
       ide.updateInputState();
       if (t && ide.pending.length) {
         D.send('Execute', { trace: 0, text: `${ide.pending.shift()}\n` });
@@ -864,8 +872,8 @@ D.IDE = function IDE(opts = {}) {
       ide.pasteStarts.clear();
       const se = ide.wins['0'];
       se.focus();
-      // set timer in case no new window is opened
-      se.hadErrTmr = setTimeout(() => { ide.hadErr = -1; delete se.hadErrTmr; }, 100);
+      // A window the error opens arrives before the next prompt; the prompt ends the wait.
+      se.errorPending = true;
       ide.hadErr = 0; // initialise counter to delay setting focus on session
     },
     GotoWindow(x) {
@@ -990,8 +998,8 @@ D.IDE = function IDE(opts = {}) {
         });
         return;
       }
-      if (ide.wins[0].hadErrTmr) {
-        clearTimeout(ide.wins[0].hadErrTmr);
+      if (ide.wins[0].errorPending) {
+        delete ide.wins[0].errorPending;
         // gl mounted + SetHighlightLine + [ReplyFormatCode]
         ide.hadErr += 2 + (D.prf.ilf() && D.prf.indentOnOpen());
       }
@@ -1376,7 +1384,7 @@ D.IDE.prototype = {
       // session asks for it afterwards.
       const focus = () => { D.wm && D.wm.main().focus(); this.wins[0].focus(); };
       D.ipcShown ? D.ipcShown.then(focus, focus) : focus();
-      delete this.wins[0].hadErrTmr;
+      delete this.wins[0].errorPending;
       this.hadErr = -1;
     } else if (this.hadErr < 0) { w && w.focus(); } // w may have closed
   },

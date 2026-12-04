@@ -283,6 +283,35 @@ test(
   },
 );
 
+test(
+  'a stop leaves the focus in the session when its tracer arrives late',
+  async (t) => {
+    const c = t.context.app.client;
+    await c.execute(() => {
+      D.prf.indentOnOpen(0);
+      const h = D.ide.handlers;
+      const open = h.OpenWindow;
+      // Holds the queue while OpenWindow waits, as when the message itself arrives late.
+      h.OpenWindow = function late(x) {
+        h.OpenWindow = open;
+        D.ide.block();
+        setTimeout(() => { open.call(this, x); D.ide.unblock(); }, 300);
+      };
+    });
+    await executeExpression(c, "⎕FX 'r←LateStop' 'r←1' 'r←2'");
+    await executeExpression(c, "1 ⎕STOP 'LateStop'");
+    await keys(c, 'LateStop', Key.Enter);
+    await c.waitUntil(() => c.execute(() => D.ide.hadErr < 0
+      && Object.values(D.ide.wins).some((w) => w.tc && w.name === 'LateStop' && w.container)), {
+      timeout: 10000, timeoutMsg: 'the tracer did not finish opening',
+    });
+    t.is(await c.execute(() => {
+      const w = Object.values(D.ide.wins).find((x) => x.dom.contains(document.activeElement));
+      return w && (w.tc ? 'tracer' : (w.id ? 'editor' : 'session'));
+    }), 'session');
+  },
+);
+
 // Presses PF3, set to <AO>, and selects all in the same turn, as a quick
 // Ctrl-A would. Returns the editor's text once the comment is in.
 async function pfKeyThenSelectAll(c) {

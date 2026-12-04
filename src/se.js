@@ -617,7 +617,7 @@ D.Se.prototype = {
     me.layout({ width: se.dom.clientWidth, height: se.dom.clientHeight });
     const newHeight = me.getContentHeight();
     this.updPW();
-    if (se.hadErrTmr) {
+    if (se.errorPending) {
       me.revealLine(ll);
       this.btm = null;
     } else if (onbottom) {
