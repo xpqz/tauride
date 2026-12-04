@@ -86,7 +86,10 @@ if (window.__RIDE__) {
           version: (D.remoteIdentification || {}).version || null,
         } : null;
       },
-      exec: (text) => D.ide.exec([text], 0),
+      // A line entered at the prompt keeps its six-space indent, as one typed in
+      // the session does (and ed.js's run-line does); an answer to ⎕ or ⍞ input
+      // is entered without one.
+      exec: (text) => D.ide.exec([D.ide.promptType === 1 ? `      ${text}` : text], 0),
       interrupt: (strength) => D.commands[strength === 'strong' ? 'SI' : 'WI'](),
       windows: () => Object.keys(D.ide.wins).map((k) => describe(D.ide.wins[k])).filter(Boolean),
       window: (token) => describe(D.ide.wins[token]),
