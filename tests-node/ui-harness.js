@@ -450,6 +450,7 @@ async function withStartupFixture(scenario, action) {
     const vm = require('node:vm');
       const scenario = ${JSON.stringify(scenario)};
     let reads = 0;
+    let urlReads = 0;
     const record = value => fs.appendFileSync(${JSON.stringify(events)}, JSON.stringify(value) + '\\n');
     const send = (res, status, body) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
     const server = http.createServer(async (req, res) => {
@@ -460,6 +461,9 @@ async function withStartupFixture(scenario, action) {
       if (req.url === '/status') return send(res, 200, { value: { ready: true } });
       if (req.url === '/session') return send(res, 200, { value: { sessionId: 'fixture', capabilities: { browserName: 'wry' } } });
       if (req.method === 'GET' && req.url === '/session/fixture/window') return send(res, 200, { value: 'main' });
+      if (req.method === 'GET' && req.url === '/session/fixture/url') {
+        return send(res, 200, { value: (scenario.urls || [])[urlReads++] ?? 'tauri://localhost/index.html' });
+      }
       if (req.url.endsWith('/execute/sync') && String(body.script).includes('ui_test_spawned_pids')) return send(res, 200, { value: [] });
       if (req.url === '/wdio/eval' || req.url.endsWith('/execute/sync') && !String(body.script).includes('quit_all')) {
         const direct = req.url === '/wdio/eval';
@@ -561,6 +565,17 @@ test('startup polls only false readiness and preserves frontend, tab and prompt 
     assert.equal(events().some((e) => e.ordinaryReadHeld), false);
     assert.equal(app.lastFrontend.session.promptType, 1);
     assert.equal(app.lastFrontend.session.model, true);
+  });
+});
+
+test('startup reads the frontend only once the webview has left about:blank', async () => {
+  await withStartupFixture({ urls: ['about:blank', '', 'about:blank'] }, async (app, events) => {
+    await app.start();
+    const log = events();
+    const urls = log.flatMap((e, i) => (e.path === '/session/fixture/url' ? [i] : []));
+    const firstRead = log.findIndex((e) => e.snapshot);
+    assert.equal(urls.length, 4);
+    assert.ok(firstRead > urls[3], 'the first frontend read follows the first page URL');
   });
 });
 

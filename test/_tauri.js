@@ -157,9 +157,10 @@ function frontendSnapshot() {
 // The WebDriver plugin's execute stores a script's result on the page's
 // window and polls for it there. A new webview starts on about:blank and then
 // navigates to its page, so a script run before that navigation never
-// returns. Scripts run only once the webview has left about:blank.
+// returns. Scripts run only once the webview has a URL other than
+// about:blank.
 async function waitForDocument(client, timeout = 10000) {
-  await client.waitUntil(async () => (await client.getUrl()) !== 'about:blank', {
+  await client.waitUntil(async () => !['', 'about:blank'].includes(await client.getUrl()), {
     timeout, interval: 25, timeoutMsg: 'Webview did not leave about:blank',
   });
 }
