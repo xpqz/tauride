@@ -230,7 +230,9 @@
       if (activeHelperDialog || !helperDialogs.length) return;
       const request = helperDialogs.shift();
       activeHelperDialog = request;
-      D.ensureHelper('dialog').then((helper) => {
+      // A reply hides the window through its queue (src/wm.js); the page
+      // sizes and shows itself, so it waits for that hide to finish first.
+      D.ensureHelper('dialog').then((helper) => helper.win.settled().then(() => helper)).then((helper) => {
         if (activeHelperDialog !== request) return;
         if (request.owner && (request.owner.dead || D.ide !== request.owner)) {
           activeHelperDialog = null;
@@ -275,7 +277,7 @@
         const { bwId } = D.ide.focusedWin;
         const bw = (bwId ? D.wm.get(bwId) : D.wm.main()).native;
         D.el.dialog.showMessageBox(bw, {
-          message: `${x.text}\n${x.subtext}`,
+          message: [x.text, x.subtext].filter(Boolean).join('\n'),
           title: x.title || '',
           buttons: x.options.concat(x.buttonText) || [''],
           checkboxLabel: x.questionlabel,
