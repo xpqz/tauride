@@ -953,17 +953,12 @@
     //   q.ssh_key_dots.hidden = !k;
     //   sel.ssh_auth_type = q.ssh_auth_type.value;
     // };
-    const toggleConfig = (show) => {
-      const expanded = (show === undefined) ? !$(q.rhs).is(':visible') : !!show;
-      const newWidth = expanded ? winstate.launchWin.expandedWidth : winstate.launchWin.width;
-      winstate.launchWin.expanded = expanded;
-      const minwidth = expanded ? 885 : 400;
-      const w = D.wm.main();
-      w.setMinSize(minwidth, 400);
-      w.contentBounds().then(({ height }) => w.setContentSize(newWidth, height));
-      setTimeout(() => { I.cn.toggleMaximize(expanded ? winstate.launchWin.width : 0); }, 10);
-      D.wm.saveLaunchState(true);
-    };
+    const toggleConfig = core.createToggleConfig({
+      winstate,
+      rhsVisible: () => $(q.rhs).is(':visible'),
+      wm: { main: () => D.wm.main(), saveLaunchState: (x) => D.wm.saveLaunchState(x) },
+      toggleMaximize: (x) => I.cn.toggleMaximize(x),
+    });
     toggleConfig(winstate.launchWin.expanded);
     $(q.favs).list().sortable({
       cursor: 'move',
