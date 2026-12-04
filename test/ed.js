@@ -6,6 +6,14 @@ const {
 
 tfw.init({ src: 'ed', interpreter: true });
 
+// A pf key's command runs after a delay, and for a floating editor it goes
+// through the main window, so a key pressed before it lands can act first (#234).
+async function waitForComment(c, text) {
+  await c.waitUntil(async () => c.execute((t) => Object.values(D.ide.wins).some(
+    (w) => w !== D.ide.wins[0] && w.me && w.me.getModel() && w.me.getValue().includes(t),
+  ), text), { timeout: 10000, timeoutMsg: `The pf key did not insert ${JSON.stringify(text)}` });
+}
+
 async function waitForEditor(c) {
   await c.waitUntil(async () => c.execute(
     () => Object.values(D.ide.wins).some(
@@ -152,6 +160,7 @@ test(
     await waitForEditor(c);
     await keys(c, Key.Enter, 'ab');
     await keys(c, Key.F2);
+    await waitForComment(c, '⍝  ab');
     await keys(c, cc, 'a');
     await keys(c, cc, 'c');
     await keys(c, Key.Escape);
@@ -177,6 +186,7 @@ test(
     }, { timeout: 10000, timeoutMsg: 'Floating g editor did not initialize' });
     await waitForEditor(c);
     await keys(c, Key.Enter, 'cd', Key.F2);
+    await waitForComment(c, '⍝  cd');
     await keys(c, cc, 'a');
     await keys(c, cc, 'c');
     await keys(c, Key.Escape);
