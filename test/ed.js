@@ -6,14 +6,6 @@ const {
 
 tfw.init({ src: 'ed', interpreter: true });
 
-// A pf key's command runs after a delay, and for a floating editor it goes
-// through the main window, so a key pressed before it lands can act first (#234).
-async function waitForComment(c, text) {
-  await c.waitUntil(async () => c.execute((t) => Object.values(D.ide.wins).some(
-    (w) => w !== D.ide.wins[0] && w.me && w.me.getModel() && w.me.getValue().includes(t),
-  ), text), { timeout: 10000, timeoutMsg: `The pf key did not insert ${JSON.stringify(text)}` });
-}
-
 async function waitForEditor(c) {
   await c.waitUntil(async () => c.execute(
     () => Object.values(D.ide.wins).some(
@@ -160,7 +152,6 @@ test(
     await waitForEditor(c);
     await keys(c, Key.Enter, 'ab');
     await keys(c, Key.F2);
-    await waitForComment(c, '⍝  ab');
     await keys(c, cc, 'a');
     await keys(c, cc, 'c');
     await keys(c, Key.Escape);
@@ -186,7 +177,6 @@ test(
     }, { timeout: 10000, timeoutMsg: 'Floating g editor did not initialize' });
     await waitForEditor(c);
     await keys(c, Key.Enter, 'cd', Key.F2);
-    await waitForComment(c, '⍝  cd');
     await keys(c, cc, 'a');
     await keys(c, cc, 'c');
     await keys(c, Key.Escape);
@@ -290,5 +280,65 @@ test(
     t.true(await c.execute(() => Object.values(D.ide.wins).some(
       (w) => w !== D.ide.wins[0] && w.me.hasTextFocus() && D.ide.focusedWin === w,
     )), 'the session took the focus from the editor');
+  },
+);
+
+// Presses PF3, set to <AO>, and selects all in the same turn, as a quick
+// Ctrl-A would. Returns the editor's text once the comment is in.
+async function pfKeyThenSelectAll(c) {
+  await c.execute(() => {
+    const ed = Object.values(D.ide.wins).find((w) => w !== D.ide.wins[0] && w.me && w.hasFocus());
+    D.commands.PF3();
+    ed.me.setSelection(ed.me.getModel().getFullModelRange());
+  });
+  let text;
+  await c.waitUntil(async () => {
+    text = await c.execute(() => Object.values(D.ide.wins)
+      .find((w) => w !== D.ide.wins[0] && w.me && w.hasFocus()).me.getValue());
+    return text.includes('⍝');
+  }, { timeout: 10000, timeoutMsg: 'PF3 did not add a comment' });
+  return text.split(/\r?\n/).map((line) => line.trimStart().replace(/^⍝ +/, '⍝ '));
+}
+
+test(
+  'a pf key acts before a key pressed after it, docked and floating',
+  async (t) => {
+    const c = t.context.app.client;
+    await c.execute(() => {
+      const pf = D.prf.pfkeys();
+      pf[3] = '<AO>';
+      D.prf.pfkeys(pf);
+      D.prf.indentOnOpen(0);
+    });
+
+    await keys(c, ')ED h', Key.Enter);
+    await waitForEditor(c);
+    await keys(c, Key.Enter, 'xy');
+    await c.waitUntil(async () => c.execute(() => Object.values(D.ide.wins)
+      .some((w) => w !== D.ide.wins[0] && w.me && w.me.getValue().includes('xy'))));
+    t.deepEqual(await pfKeyThenSelectAll(c), ['h', '⍝ xy'], 'docked: only the line the key was pressed on');
+    await keys(c, Key.Escape);
+    await waitForPrompt(c);
+
+    await c.execute(() => { D.prf.floating(1); });
+    const main = await c.getWindowHandle();
+    await keys(c, ')ED k', Key.Enter);
+    await c.waitUntil(async () => {
+      for (const handle of (await c.getWindowHandles()).filter((h) => h !== main)) {
+        await c.switchToWindow(handle);
+        const ready = await c.execute(() => typeof D !== 'undefined' && D.ide
+          && Object.values(D.ide.wins).some((w) => w !== D.ide.wins[0] && w.name === 'k'
+            && w.me && w.me.getModel() && w.me.getModel().getLineContent(1).trim() === 'k'));
+        if (ready) return true;
+      }
+      return false;
+    }, { timeout: 10000, timeoutMsg: 'Floating k editor did not initialize' });
+    await waitForEditor(c);
+    await keys(c, Key.Enter, 'zw');
+    await c.waitUntil(async () => c.execute(() => Object.values(D.ide.wins)
+      .some((w) => w !== D.ide.wins[0] && w.me && w.me.getValue().includes('zw'))));
+    t.deepEqual(await pfKeyThenSelectAll(c), ['k', '⍝ zw'], 'floating: only the line the key was pressed on');
+    await keys(c, Key.Escape);
+    await c.switchToWindow(main);
   },
 );

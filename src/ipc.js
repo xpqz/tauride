@@ -268,7 +268,7 @@
         const w = D.ide.wins[id];
         w && D.ide.stepInline(w.me);
       });
-      srv.on('pfKey', (x) => D.ide.pfKey(x));
+      srv.on('pfKeySteps', ({ steps, win }) => D.ide.pfKeySteps(steps, win));
       srv.on('getStats', () => D.ide.getStats());
       srv.on('getSyntax', (data, socket) => {
         srv.emit(socket, 'syntax', D.syntax);
