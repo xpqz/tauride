@@ -366,6 +366,11 @@ test(
       await c.switchToWindow(main);
       await promptType(0);
       await c.switchToWindow(editorWindow);
+      // A floating editor hears the prompt type over IPC.
+      await c.waitUntil(async () => c.execute(() => Object.values(D.ide.wins)
+        .some((w) => w !== D.ide.wins[0] && w.promptType === 0)), {
+        timeout: 10000, timeoutMsg: `${name}: the editor did not hear the busy prompt`,
+      });
       await c.execute(() => D.commands.PF3());
       await new Promise((resolve) => { setTimeout(resolve, 500); });
       t.deepEqual(await focusedEditorLines(c), [name, text], `${name}: nothing happens while busy`);
