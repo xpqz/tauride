@@ -496,12 +496,6 @@ const sessionSizeSymptom = (message) => /^window \S+: pane session too small/.te
 const KNOWN_BUGS = [
   // Reproducer: '#222 a docked editor opening beside the docked tracer squeezes the session'.
   { issue: 222, matches: (message, model) => !!model.bugLatch[222] && sessionSizeSymptom(message) },
-  // Reproducer: '#207 a floating tracer window keeps the OS focus after a stop'.
-  {
-    issue: 207,
-    matches: (message, model) => /^focus: window .* is not focused for session$/.test(message)
-      && model.panes.some((p) => p.kind === 'tracer' && p.floating),
-  },
 ];
 const withoutKnownBugs = (messages, model) => messages.filter(
   (x) => !KNOWN_BUGS.some((b) => b.matches(x, model)),

@@ -439,15 +439,6 @@ test('check fails one pane missing its toolbar while another pane has one', () =
   assert.deepEqual(messages(s, m).filter((x) => x.includes('toolbar')), [`window main: toolbar missing in ${tr}`]);
 });
 
-test('known bug filter drops only the symptom of a floating tracer', () => {
-  const none = L.initialModel({});
-  const floating = L.apply(L.initialModel({ floating: true }), { type: 'openTracer' });
-  const focus = 'focus: window main is not focused for session';
-  assert.deepEqual(L.withoutKnownBugs([focus], floating), []);
-  assert.deepEqual(L.withoutKnownBugs([focus], L.apply(none, { type: 'openTracer' })), [focus]);
-  assert.deepEqual(L.withoutKnownBugs(['focus: window main is not focused for ed0'], floating), ['focus: window main is not focused for ed0']);
-});
-
 test('the model latches the trigger of bug 222 and the filter drops only session size symptoms', () => {
   const prefs = { wse: true, dbg: true };
   const tracer = L.apply(L.initialModel(prefs), { type: 'openTracer' });

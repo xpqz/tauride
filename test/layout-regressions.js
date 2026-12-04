@@ -118,38 +118,41 @@ test.failing('#222 a docked editor opening beside the docked tracer squeezes the
   });
 });
 
-test.failing('#207 a floating tracer window keeps the OS focus after a stop', async (t) => {
-  await reproduce(t, async () => {
-    const ctx = await start(t, { floating: 1, floatSingle: 1 });
-    await act(ctx, { type: 'openEditor', name: 'Fl1' });
+const floatingTracerFocus = (withEditor) => async (t) => {
+  const { app, c, model } = await start(t, { floating: 1, floatSingle: 1 }).then(async (ctx) => {
+    withEditor && await act(ctx, { type: 'openEditor', name: 'Fl1' });
     await act(ctx, { type: 'openTracer' });
     must(ctx.model.panes.some((p) => p.kind === 'tracer' && p.floating), 'a floating tracer is open');
     return ctx;
-  }, async ({ app, c, model }) => {
-    // The floating window that holds the tracer, found through the main window's proxy for it.
-    const tracer = await c.execute(() => {
-      const w = Object.values(D.ide.wins).find((x) => x.tc);
-      return D.wm.get(w.bwId).label;
-    });
-    const sample = async () => {
-      const states = await app.getWindowState();
-      const of = (label) => !!(states.find((w) => w.label === label) || {}).focused;
-      return { main: of('main'), tracer: of(tracer) };
-    };
-    // The same sample three times, 200 ms apart.
-    let last = [];
-    await c.waitUntil(async () => {
-      last = [...last.slice(-2), JSON.stringify(await sample())];
-      return last.length === 3 && last.every((x) => x === last[0]);
-    }, { timeout: 10000, interval: 200, timeoutMsg: 'window focus did not settle' });
-    const state = JSON.parse(last[0]);
-    if (!state.main && !state.tracer) throw new Error('no Tauride window has the focus: another application took it');
-    t.true(model.panes.some((p) => p.floating), 'a floating tracer is open');
-    // Expected: a stop gives the session, in the main window, the focus.
-    t.true(state.main, 'the main window is the OS-focused window');
-    t.false(state.tracer, 'the floating tracer window does not keep the OS focus');
   });
-});
+  // The floating window that holds the tracer, found through the main window's proxy for it.
+  const tracer = await c.execute(() => {
+    const w = Object.values(D.ide.wins).find((x) => x.tc);
+    return D.wm.get(w.bwId).label;
+  });
+  const sample = async () => {
+    const states = await app.getWindowState();
+    const of = (label) => !!(states.find((w) => w.label === label) || {}).focused;
+    return { main: of('main'), tracer: of(tracer) };
+  };
+  // The same sample three times, 200 ms apart.
+  let last = [];
+  await c.waitUntil(async () => {
+    last = [...last.slice(-2), JSON.stringify(await sample())];
+    return last.length === 3 && last.every((x) => x === last[0]);
+  }, { timeout: 10000, interval: 200, timeoutMsg: 'window focus did not settle' });
+  const state = JSON.parse(last[0]);
+  if (!state.main && !state.tracer) throw new Error('no Tauride window has the focus: another application took it');
+  t.true(model.panes.some((p) => p.floating), 'a floating tracer is open');
+  // A stop gives the session, in the main window, the focus.
+  t.true(state.main, 'the main window is the OS-focused window');
+  t.false(state.tracer, 'the floating tracer window does not keep the OS focus');
+};
+
+// Without a window manager (Xvfb) the OS focus cannot be observed; the #208 fix refocuses only a document that has the OS focus.
+const focusTest = focusObservable() ? test : test.skip;
+focusTest('#207 a tracer joining the floating window with an editor leaves the OS focus on the main window', floatingTracerFocus(true));
+focusTest('#207 a tracer alone in a new floating window leaves the OS focus on the main window', floatingTracerFocus(false));
 
 const inEditor = (c) => c.execute(() => {
   const w = Object.values(D.ide.wins).find((x) => x.name === 'Focus1');
@@ -172,8 +175,6 @@ const focusAfterGesture = (gesture) => async (t) => {
   await settle(ctx.app);
   t.true(await inEditor(ctx.c), 'document.activeElement lies inside the editor after the gesture');
 };
-// The fix refocuses only a document that has the OS focus.
-const focusTest = focusObservable() ? test : test.skip;
 const visibleCentre = (c, selector, text) => c.execute((sel, name) => {
   const el = [...document.querySelectorAll(sel)].filter((e) => e.getBoundingClientRect().width > 0
     && (name == null || e.textContent.trim() === name))[0];
