@@ -159,7 +159,7 @@ test('legacy title-only mode does not poll threads', () => {
 
 test('status subscriptions pass the protocol send guard while the interpreter is busy', () => {
   const cn = fs.readFileSync(path.join(__dirname, '../src/cn.js'), 'utf8');
-  const start = cn.indexOf('    D.send = (x, y) => {');
+  const start = cn.indexOf('    D.sendableWhileBusy =');
   const end = cn.indexOf('\n    };', start) + '\n    };'.length;
   const sent = [];
   const D = { ide: { promptType: 0 } };
