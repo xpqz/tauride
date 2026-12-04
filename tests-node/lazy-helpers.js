@@ -59,7 +59,7 @@ function dialogs() {
     prf: { confirmations: () => ({}) },
     ensureHelper: (kind) => {
       assert.equal(kind, 'dialog');
-      D.dlg_bw = { socket: 'dialog', win: { show: () => shown.push('dialog') } };
+      D.dlg_bw = { socket: 'dialog', win: { show: () => shown.push('dialog'), settled: () => Promise.resolve() } };
       return ready.promise;
     },
   };

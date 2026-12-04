@@ -34,27 +34,40 @@
     // This window's content size; Tauride sets it through Tauri's window API.
     const T = window.__RIDE__ && window.__TAURI__;
     const bw = T ? null : require('@electron/remote').getCurrentWindow();
-    const width = T ? window.innerWidth : bw.getContentSize()[0];
-    // Tauri: the hidden page is already laid out, so the window takes its
-    // content's size and then shows itself; the main window does not show
-    // it, which would draw it at its old size first. The size limits pin it,
-    // as the compositor keeps a window within them (see src/wm.js on sizing).
+    // Tauri: the hidden page is laid out at the window's width, the window
+    // takes the content's height and then shows itself; the main window does
+    // not show it, which would draw it at its old size first. The size limits
+    // pin it, as the compositor keeps a window within them (see src/wm.js on
+    // sizing). A hidden WebKitGTK view has no size (innerWidth is 1), so the
+    // width comes from the window, not from the page.
     // The dialog's own height: the body may be sized to the window.
-    const contentHeight = () => Math.ceil(document.getElementById('gd').getBoundingClientRect().height);
-    const setContentSize = async (w, h) => {
-      if (!T) return bw.setContentSize(w, h);
+    const gd = document.getElementById('gd');
+    const contentHeight = () => Math.ceil(gd.getBoundingClientRect().height);
+    // The content height the window was last sized to.
+    let sized = 0;
+    const setContentSize = async () => {
+      if (!T) return bw.setContentSize(bw.getContentSize()[0], contentHeight());
       const cw = T.window.getCurrentWindow();
+      const inner = (await cw.innerSize()).toLogical(await cw.scaleFactor());
+      gd.style.width = `${inner.width}px`;
       // macOS counts the title bar in the inner size, so the page is shorter
       // than the window by that much.
-      const inner = (await cw.innerSize()).toLogical(await cw.scaleFactor());
-      const bar = Math.max(0, Math.round(inner.height - window.innerHeight));
-      const size = new T.dpi.LogicalSize(window.innerWidth || w, (contentHeight() || h) + bar);
+      const bar = process.platform === 'darwin' ? Math.max(0, Math.round(inner.height - window.innerHeight)) : 0;
+      sized = contentHeight();
+      const size = new T.dpi.LogicalSize(inner.width, sized + bar);
       await cw.setMinSize(size);
       await cw.setMaxSize(size);
       await cw.setSize(size);
       await cw.show();
       return cw.setFocus();
     };
+    // The content can grow after the window is sized, as when Font Awesome
+    // swaps in the task buttons' icons, so the window follows it.
+    if (T) {
+      new ResizeObserver(() => {
+        if (sized && contentHeight() !== sized) setContentSize();
+      }).observe(gd);
+    }
     const qp = require('querystring').parse(window.location.search.slice(1));
     const iswin = /^win/i.test(process.platform);
 
@@ -107,7 +120,10 @@
           }).join('');
           gd_btns.innerHTML = btns;
           gd_footer_btns.innerHTML = x.options.map((y) => `<button>${y}</button>`).join('');
-          gd_footer_qn_lbl.innerHTML = x.questionlabel;
+          // The remember-this-answer box only for a request that has a key to remember.
+          gd_footer_qn.hidden = !x.questionkey;
+          gd_footer_qn_lbl.hidden = !x.questionkey;
+          gd_footer_qn_lbl.innerHTML = x.questionlabel || '';
           gd_footer_qn.checked = false;
           const ret = (index, questionkey) => {
             [...gd_btns.getElementsByTagName('button')].forEach(x => x.onclick = null);
@@ -150,7 +166,7 @@
         };
         setTimeout(() => { inp.focus(); }, 1);
       }
-      setContentSize(width, contentHeight());
+      setContentSize();
     }
   </script>
 </body>

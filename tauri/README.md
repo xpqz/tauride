@@ -494,6 +494,13 @@ Ride's frontend changes:
 - `dialog.html`, `status.html`: a top-level `ipc` renamed `nodeIpc`; on
   Linux wry defines `window.ipc`, and the duplicate declaration rejected the
   whole script.
+- `dialog.html` sizes its hidden window to its content before showing it. A
+  hidden WebKitGTK view reports `innerWidth` 1, so the page is laid out at the
+  window's inner width rather than its own, and the window follows later
+  changes in the content's height, such as Font Awesome's icons arriving.
+  `src/util.js` sends the next request only once the previous reply's hide
+  has finished, so that the hide cannot land after the next show
+  (`test/dialog-layout.js`).
 - `src/menu.js`: the HTML menu under Tauri.
 - `src/init.js`: `RIDE_JS` files run through `D.wm.current().eval`, as Tauri
   pages cannot load `file://` scripts.
