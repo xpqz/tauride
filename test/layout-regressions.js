@@ -149,7 +149,7 @@ const floatingTracerFocus = (withEditor) => async (t) => {
   t.false(state.tracer, 'the floating tracer window does not keep the OS focus');
 };
 
-// Without a window manager (Xvfb) the OS focus cannot be observed.
+// Without a window manager (Xvfb) the OS focus cannot be observed; the #208 fix refocuses only a document that has the OS focus.
 const focusTest = focusObservable() ? test : test.skip;
 focusTest('#207 a tracer joining the floating window with an editor leaves the OS focus on the main window', floatingTracerFocus(true));
 focusTest('#207 a tracer alone in a new floating window leaves the OS focus on the main window', floatingTracerFocus(false));
@@ -175,8 +175,6 @@ const focusAfterGesture = (gesture) => async (t) => {
   await settle(ctx.app);
   t.true(await inEditor(ctx.c), 'document.activeElement lies inside the editor after the gesture');
 };
-// The fix refocuses only a document that has the OS focus.
-const focusTest = focusObservable() ? test : test.skip;
 const visibleCentre = (c, selector, text) => c.execute((sel, name) => {
   const el = [...document.querySelectorAll(sel)].filter((e) => e.getBoundingClientRect().width > 0
     && (name == null || e.textContent.trim() === name))[0];
