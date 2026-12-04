@@ -71,6 +71,12 @@
     D.agent && D.agent.setLevel(level !== null, level === 'control');
     if (prefs() === before && D.ide && D.ide.updMenu) D.ide.updMenu();
   };
+  // The port (D.agent) lives in the session window, so a floating editor or
+  // tracer hands these commands to its session.
+  const inSession = (cmd, f) => () => {
+    if (D.ide && D.ide.floating) D.ide.ipc.emit(cmd);
+    else f();
+  };
 
   $.extend(D.commands, {
     TB() { D.ide.switchWin(-1); },
@@ -366,10 +372,10 @@
     POE() { D.prf.pauseOnError.toggle(); },
     AGO() { D.prf.agent.toggle(); },
     AGC() { D.prf.agentControl.toggle(); },
-    AGN() { chooseIntegration(null); },
-    AGR() { chooseIntegration('observe'); },
-    AGF() { chooseIntegration('control'); },
-    AGK() { D.integrationLevel() === 'control' && D.prf.agentConfirm.toggle(); },
+    AGN: inSession('AGN', () => chooseIntegration(null)),
+    AGR: inSession('AGR', () => chooseIntegration('observe')),
+    AGF: inSession('AGF', () => chooseIntegration('control')),
+    AGK: inSession('AGK', () => D.integrationLevel() === 'control' && D.prf.agentConfirm.toggle()),
     PAT() { D.send('PauseAllThreads', { pause: 1 }); },
     UAT() { D.send('PauseAllThreads', { pause: 0 }); },
     ZM(me) {

@@ -282,3 +282,65 @@ nativeTest('native checkbox and radio commands do nothing while a helper window 
   t.deepEqual(await preferenceState(c), { AGF: true, TTB: true });
   for (const command of Object.keys(preferences)) await installedItem(c, command, 'main', false);
 });
+
+async function openFloatingTracer(c, first, token) {
+  await c.execute((tk) => {
+    D.prf.floating(1);
+    D.prf.floatSingle(0);
+    D.prf.indentOnOpen(0);
+    D.ide.handlers.OpenWindow({
+      token: tk,
+      debugger: true,
+      name: 'integrationTracer',
+      text: ['r←integrationTracer', 'r←1'],
+      entityType: 1,
+      currentRow: 0,
+      stop: [],
+      trace: [],
+      monitor: [],
+    });
+  }, token);
+  let tracer;
+  await c.waitUntil(async () => {
+    for (const handle of (await c.getWindowHandles()).filter((h) => h !== first)) {
+      await c.switchToWindow(handle);
+      if (await c.execute((tk) => !!(D.ide && D.ide.wins[tk] && D.ide.wins[tk].me
+        && D.ide.wins[tk].me.getModel() && D.ide.wins[tk].container
+        && !D.ide.wins[tk].firstOpen), token)) {
+        tracer = handle;
+        return true;
+      }
+    }
+    return false;
+  }, { timeout: 10000, timeoutMsg: 'Floating tracer did not open' });
+  return tracer;
+}
+
+nativeTest('Integration commands from a floating tracer act on the session port', async (t) => {
+  const c = t.context.app.client;
+  const first = await c.getWindowHandle();
+  await readySession(c);
+  // The port at Full Control with nothing saved, as RIDE_AGENT=control starts it.
+  await c.execute(() => {
+    D.setIntegrationLevel(null); D.agent.setLevel(true, true); D.ide.updMenu();
+  });
+  const tracer = await openFloatingTracer(c, first, 87002);
+  const live = async () => {
+    await c.switchToWindow(first);
+    return c.execute(() => ({ level: D.agent.level(), confirm: D.prf.agentConfirm() }));
+  };
+  const fromTracer = async (command) => {
+    await c.switchToWindow(tracer);
+    await focusNativeWindow(c);
+    await c.execute(() => D.ide.wins[87002].focus());
+    await installedItem(c, command, 'main');
+    await c.execute((name) => window.__TAURI_INTERNALS__.invoke('ui_test_menu_command', { command: name }), command);
+  };
+  await fromTracer('AGK');
+  await c.waitUntil(async () => (await live()).confirm === 1, { timeout: 10000, timeoutMsg: 'Confirm Each Action did not reach the session' });
+  await fromTracer('AGN');
+  await c.waitUntil(async () => (await live()).level === null, { timeout: 10000, timeoutMsg: 'Off did not close the session port' });
+  t.deepEqual(await c.execute(() => [D.prf.agent(), D.prf.agentControl()]), [0, 0]);
+  await fromTracer('AGR');
+  await c.waitUntil(async () => (await live()).level === 'observe', { timeout: 10000, timeoutMsg: 'Read Only did not reach the session' });
+});

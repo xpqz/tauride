@@ -298,6 +298,7 @@
         D.ide.focusWin(D.ide.wins[id]);
       });
       srv.on('zoom', (z) => D.ide.zoom(z));
+      ['AGN', 'AGR', 'AGF', 'AGK'].forEach((cmd) => srv.on(cmd, () => D.commands[cmd]()));
       srv.on('ABT', () => D.commands.ABT());
       srv.on('CVH', () => D.ide.CVH());
       srv.on('LOG', () => D.commands.LOG());

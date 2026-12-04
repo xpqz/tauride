@@ -50,7 +50,10 @@ nativeTest('Off closes the port after Full Control whose socket could not listen
     .then(() => 'listening', (e) => String(e))), /main\.sock/);
   await click(c, 'AGF');
   await c.waitUntil(
-    async () => (await state(c)).level === 'control' && c.execute(() => !I.sb_agent.hidden),
+    async () => {
+      if ((await state(c)).level !== 'control') return false;
+      return c.execute(() => !I.sb_agent.hidden);
+    },
     { timeout: 10000, timeoutMsg: 'Full Control was not set' },
   );
   await click(c, 'AGN');

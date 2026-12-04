@@ -211,3 +211,27 @@ test('a level set by RIDE_AGENT shows in the menu, and choosing another level re
   assert.equal(want, 'observe');
   assert.deepEqual(api.checked(), ['Read Only']);
 });
+
+test('a floating window hands the Integration commands to its session', () => {
+  const api = setup();
+  const sent = [];
+  api.D.ide = { floating: 1, focusedWin: {}, ipc: { emit: (x) => sent.push(x) } };
+  ['AGN', 'AGR', 'AGF', 'AGK'].forEach((cmd) => api.D.commands[cmd]());
+  assert.deepEqual(sent, ['AGN', 'AGR', 'AGF', 'AGK']);
+  assert.deepEqual(api.prefs(), [0, 0], 'the floating window writes no preference itself');
+  assert.equal(api.D.prf.agentConfirm(), 0);
+});
+
+test('the session server runs the Integration commands a floating window sends', () => {
+  const source = fs.readFileSync(path.join(root, 'src/ipc.js'), 'utf8');
+  const handlers = {};
+  const srv = { on: (name, f) => { handlers[name] = f; } };
+  // Only the registration line is run: the rest of the server needs a socket.
+  const line = source.split('\n').find((l) => l.includes("['AGN', 'AGR', 'AGF', 'AGK']"));
+  assert.ok(line, 'src/ipc.js registers the Integration commands');
+  const ran = [];
+  const D = { commands: Object.fromEntries(['AGN', 'AGR', 'AGF', 'AGK'].map((c) => [c, () => ran.push(c)])) };
+  vm.runInNewContext(line, { srv, D });
+  ['AGN', 'AGR', 'AGF', 'AGK'].forEach((c) => handlers[c]());
+  assert.deepEqual(ran, ['AGN', 'AGR', 'AGF', 'AGK']);
+});
