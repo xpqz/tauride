@@ -3,7 +3,7 @@
 // `app` is a TauriApplication whose `client` is the WebDriver session, or a fake
 // with the same methods.
 
-const { apply } = require('./_layout');
+const { apply, check, withoutKnownBugs } = require('./_layout');
 
 // Per app: `main` is the handle of the session window under test, `ids` maps
 // the app's numeric pane tokens to the model's pane ids.
@@ -515,6 +515,55 @@ const sessionCheck = async (app, model) => {
   return out;
 };
 
+// Sets Ride preferences and waits for the layout to settle.
+const setPrefs = async (app, prefs) => {
+  await app.client.execute((p) => { for (const k of Object.keys(p)) D.prf[k](p[k]); }, prefs);
+  await settle(app);
+};
+
+// Clears the stack with → until ⎕SI is empty.
+const clearStack = async (app) => {
+  const c = app.client;
+  for (let i = 0; i < 10; i++) {
+    await wait(c, sessionReady, 'Session was not ready');
+    const before = await c.execute(() => D.ide.wins[0].me.getModel().getLineCount());
+    await c.execute(() => D.ide.exec(['⎕←\'SI:\',⍕≢⎕SI'], 0));
+    let n = null;
+    await c.waitUntil(async () => {
+      n = await c.execute((b) => {
+        const l = D.ide.wins[0].me.getModel().getLinesContent().slice(b).find((x) => /^SI:\d+$/.test(x.trim()));
+        return l ? +l.trim().slice(3) : null;
+      }, before);
+      return n !== null;
+    }, { timeout: TIMEOUT, interval: 100, timeoutMsg: 'SI count did not print' });
+    if (!n) return;
+    await c.execute(() => D.ide.exec(['→'], 0));
+  }
+  throw new Error('⎕SI did not clear');
+};
+
+// Checks `snap` against `m`. When another application holds the OS focus, gives the expected
+// window the focus again and checks once more.
+const checkSnapshot = async (app, m, prev, first) => {
+  let snap = first;
+  let messages = withoutKnownBugs(check(snap, m, prev), m);
+  if (messages.some((x) => x.startsWith('os focus lost')) && m.focus) {
+    await perform(app, m, { type: 'focus', id: m.focus });
+    snap = await settle(app);
+    messages = withoutKnownBugs(check(snap, m, prev), m);
+  }
+  return { messages, snap };
+};
+
 module.exports = {
-  collect, perform, assertNoModal, installDialogRecorders, settle, sessionCheck, focusObservable,
+  collect,
+  perform,
+  assertNoModal,
+  installDialogRecorders,
+  settle,
+  sessionCheck,
+  focusObservable,
+  setPrefs,
+  clearStack,
+  checkSnapshot,
 };
