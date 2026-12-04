@@ -237,6 +237,104 @@ jobs:
           path: ci-diagnostics
           if-no-files-found: warn
 
+  ui-windows:
+    runs-on: windows-latest
+    timeout-minutes: 75
+    env:
+      DYALOG_VERSION: 21.0.55109
+      DYALOG_SHA256: cf183ccfdce98eb9665fc28a5325b03160bcd37bdef61493b7037ed3a81869a8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Cache the Dyalog installer
+        id: dyalog-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/dyalog.zip
+          key: dyalog-windows-${{ env.DYALOG_VERSION }}
+
+      - name: Download Dyalog
+        if: steps.dyalog-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/dyalog.zip" \
+            "https://www.dyalog.com/uploads/php/download.dyalog.com/download.php?file=21.0/windows_64_${DYALOG_VERSION}_unicode.zip"
+
+      # The zip holds setup.exe and its MSIs; the interpreter's MSI installs
+      # without a user interface. RIDE_TEST_DYALOG names the interpreter, which
+      # the installer does not put on PATH.
+      - name: Install Dyalog
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'dyalog.zip'
+          if ((Get-FileHash -Algorithm SHA256 $zip).Hash -ne $env:DYALOG_SHA256) { throw 'dyalog.zip: SHA-256 mismatch' }
+          $dir = Join-Path $env:RUNNER_TEMP 'dyalog'
+          Expand-Archive -Force $zip $dir
+          New-Item -ItemType Directory -Force ci-diagnostics | Out-Null
+          $log = Join-Path (Resolve-Path ci-diagnostics) 'dyalog-msi.log'
+          $p = Start-Process msiexec.exe -Wait -PassThru -ArgumentList @('/i', "`"$dir\setup_64_unicode.msi`"", '/qn', '/norestart', '/l*v', "`"$log`"")
+          if ($p.ExitCode -ne 0) { throw "msiexec exited with $($p.ExitCode)" }
+          $exe = Get-ChildItem 'C:\Program Files\Dyalog' -Recurse -Filter dyalog.exe | Select-Object -First 1
+          if (-not $exe) { throw 'dyalog.exe was not installed' }
+          "RIDE_TEST_DYALOG=$($exe.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          $exe.FullName
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: ui-windows
+
+      - run: npm ci
+
+      - name: Build Tauri test app
+        id: build-test-app
+        run: npm run test:build
+
+      # An explicit `shell: bash` runs with pipefail, so tee does not hide a
+      # failing suite. The runner's interactive desktop takes native input.
+      - name: Interpreter UI suite
+        shell: bash
+        env:
+          RIDE_TEST_BINARY: src-tauri/target/ui-tests/debug/tauride.exe
+        run: |
+          mkdir -p ci-diagnostics
+          npm test 2>&1 | tee ci-diagnostics/ava-all.log
+
+      - name: Layout suites
+        if: ${{ !cancelled() && steps.build-test-app.outcome == 'success' }}
+        shell: bash
+        env:
+          RIDE_TEST_BINARY: src-tauri/target/ui-tests/debug/tauride.exe
+        run: |
+          mkdir -p ci-diagnostics
+          npm run test:layout 2>&1 | tee ci-diagnostics/ava-layout.log
+
+      - name: Collect diagnostics
+        if: failure()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force ci-diagnostics | Out-Null
+          Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine | Format-Table -AutoSize | Out-String -Width 400 | Set-Content ci-diagnostics/processes.txt
+          Get-ChildItem $env:TEMP -Directory -Filter 'tauride-startup-diagnostics-*' -ErrorAction SilentlyContinue | Copy-Item -Recurse -Destination ci-diagnostics
+          Add-Type -AssemblyName System.Windows.Forms
+          [System.Windows.Forms.Screen]::AllScreens | Format-List | Out-String | Set-Content ci-diagnostics/screens.txt
+
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: ui-windows-diagnostics
+          path: ci-diagnostics
+          if-no-files-found: warn
+
   # Zero-footprint Ride: the tree an interpreter serves from [DYALOG]/RIDEapp.
   zf:
     runs-on: ubuntu-24.04
