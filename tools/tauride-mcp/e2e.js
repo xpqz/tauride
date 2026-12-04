@@ -7,9 +7,11 @@
 //   TAURIDE_BIN=src-tauri/target/debug/tauride node tools/tauride-mcp/e2e.js
 //
 // TAURIDE_BIN   the binary to launch
-// RIDE_SPAWN    the interpreter it spawns (default /usr/local/bin/dyalog)
+// RIDE_SPAWN    the interpreter it spawns (default /usr/local/bin/dyalog; on Windows it
+//               must be given)
 // E2E_DIR       its config directory (default a fresh short directory under /tmp:
-//               macOS caps a socket path at 104 bytes, so not the usual temp dir)
+//               macOS caps a socket path at 104 bytes, so not the usual temp dir; on
+//               Windows under the temp dir, as the agent serves a TCP port there)
 // E2E_SOCKET    with no TAURIDE_BIN: run only the socket checks against an app that
 //               already serves this socket (test.js does this with its fake); nothing
 //               is launched or killed
@@ -19,8 +21,10 @@
 // app's single-instance plugin takes the launch as a new window and the launch check
 // fails at once, saying so.
 //
-// Unix only: it finds and ends the interpreter with ps and signals.
+// On Unix it finds the interpreter with ps and ends it with signals; on Windows it lists
+// processes with PowerShell's Get-CimInstance and ends them with TerminateProcess.
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 const {
@@ -28,7 +32,10 @@ const {
 } = require('./tauride-mcp');
 
 const BIN = process.env.TAURIDE_BIN;
-const SPAWN = process.env.RIDE_SPAWN || '/usr/local/bin/dyalog';
+const WIN = process.platform === 'win32';
+const SPAWN = process.env.RIDE_SPAWN || (WIN ? '' : '/usr/local/bin/dyalog');
+// The variable Tauride and the CLI find the config directory from.
+const CONFIG_VAR = WIN ? 'APPDATA' : 'XDG_CONFIG_HOME';
 const SOCKET_ONLY = !BIN && process.env.E2E_SOCKET;
 const CLI = path.join(__dirname, 'tauride-mcp.js');
 const ATTACH_MS = 90000; // the interpreter has to start and connect before the socket exists
@@ -75,9 +82,12 @@ const until = async (what, ms, poll) => {
 
 // --- processes -----------------------------------------------------------------------
 
-// Every process, from one ps call: pid, parent and command.
-const processes = () => execFileSync('ps', ['-axo', 'pid=,ppid=,comm='], { encoding: 'utf8' })
-  .split('\n')
+// Every process, from one ps (on Windows, PowerShell) call: pid, parent and command.
+const processes = () => (WIN
+  ? execFileSync('powershell.exe', ['-NoProfile', '-Command',
+    'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $($_.Name)" }'], { encoding: 'utf8' })
+  : execFileSync('ps', ['-axo', 'pid=,ppid=,comm='], { encoding: 'utf8' }))
+  .split(/\r?\n/)
   .map((l) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(l))
   .filter(Boolean)
   .map((m) => ({ pid: +m[1], ppid: +m[2], comm: m[3].trim() }));
@@ -92,12 +102,12 @@ const descendants = (pid) => {
 // the same identifier as a new session window, and the launched process exits at once;
 // a binary built with its own identifier (TAURI_CONFIG) runs alongside. Which case a
 // launch is cannot be told from ps, so the launch goes ahead and an exit is diagnosed.
-const otherTauride = () => processes().filter((p) => /(^|\/)tauride$/i.test(p.comm));
+const otherTauride = () => processes().filter((p) => /(^|[/\\])tauride(\.exe)?$/i.test(p.comm));
 
 const launch = (dir, level) => {
   const log = fs.openSync(path.join(dir, 'app.log'), 'a');
   const env = {
-    ...process.env, XDG_CONFIG_HOME: dir, RIDE_AGENT: level, RIDE_SPAWN: SPAWN,
+    ...process.env, [CONFIG_VAR]: dir, RIDE_AGENT: level, RIDE_SPAWN: SPAWN,
   };
   // Nothing from the caller's environment may redirect the launch.
   ['RIDE_CONNECT', 'RIDE_LISTEN', 'RIDE_JS', 'DYALOG_SPAWN', 'TAURIDE_SOCKET'].forEach((k) => { delete env[k]; });
@@ -135,7 +145,8 @@ const attach = async (sock, app) => {
 // Ends the app, then whatever it spawned that outlived it. The tree is collected first:
 // once the app has gone its children are reparented and cannot be found by parent. Dyalog
 // serving RIDE ignores SIGTERM, so what is left after a moment gets SIGKILL. Nothing
-// outside that tree is ever signalled.
+// outside that tree is ever signalled. On Windows every signal is TerminateProcess, and
+// the app's kill-on-close job object also ends the interpreter with the app.
 const shutdown = async (app) => {
   if (!app) return;
   const kids = descendants(app.pid);
@@ -423,9 +434,10 @@ const main = async () => {
   if (!fs.existsSync(BIN)) return cannot(`no such binary: ${BIN}`);
   // Without an interpreter the app shows a dialog and never serves the socket; say so now
   // rather than after the attach timeout. A bare command name is left to PATH.
-  if (SPAWN.includes('/') && !fs.existsSync(SPAWN)) return cannot(`no such interpreter: ${SPAWN} (set RIDE_SPAWN)`);
+  if (!SPAWN) return cannot('RIDE_SPAWN is not set: on Windows it names the interpreter, such as dyalog.exe');
+  if (/[/\\]/.test(SPAWN) && !fs.existsSync(SPAWN)) return cannot(`no such interpreter: ${SPAWN} (set RIDE_SPAWN)`);
   const given = process.env.E2E_DIR;
-  const dir = given || fs.mkdtempSync('/tmp/tauride-e2e-');
+  const dir = given || fs.mkdtempSync(path.join(WIN ? os.tmpdir() : '/tmp', 'tauride-e2e-'));
   fs.mkdirSync(dir, { recursive: true });
   const sock = path.join(dir, 'Ride-4.8', 'agent', 'main.sock');
   console.log(`e2e: ${BIN} with RIDE_SPAWN=${SPAWN} in ${dir}`);
@@ -453,9 +465,9 @@ const main = async () => {
       await socketChecks(client, sock, status);
       client.close();
       client = null;
-      // The CLI finds the socket from XDG_CONFIG_HOME, as a person's shell would.
-      await check('cli: status via XDG_CONFIG_HOME', () => new Promise((res) => {
-        const env = { ...process.env, XDG_CONFIG_HOME: dir };
+      // The CLI finds the socket from the config directory, as a person's shell would.
+      await check(`cli: status via ${CONFIG_VAR}`, () => new Promise((res) => {
+        const env = { ...process.env, [CONFIG_VAR]: dir };
         delete env.TAURIDE_SOCKET;
         const p = spawn(process.execPath, [CLI, 'status'], { env });
         let out = '';
