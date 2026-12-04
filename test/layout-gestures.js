@@ -6,7 +6,9 @@ const {
 const {
   perform, settle, assertNoModal, installDialogRecorders, focusObservable,
 } = require('./_layout_driver');
-const { click, drag, frame } = require('./_utils');
+const {
+  click, drag, frame, parkPointer,
+} = require('./_utils');
 
 // Gestures change the layout outside the model's actions. After each one the expected model is
 // built here, and the snapshot has to pass the same check() as the walks.
@@ -36,6 +38,7 @@ const start = async (t, prefs = {}) => {
       return (await window.__TAURI_INTERNALS__.invoke('ui_test_window_state', { label })).focused;
     }), { timeout: TIMEOUT, timeoutMsg: 'The main window did not take the OS focus' });
   }
+  await parkPointer(c);
   await settle(app);
   return {
     app, c, model: initialModel(all), prev: null,
