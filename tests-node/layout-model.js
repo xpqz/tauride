@@ -49,6 +49,46 @@ test('rng is deterministic', () => {
   for (const v of run(7)) assert.ok(v >= 0 && v < 1);
 });
 
+test('the preference matrix covers every pair of its factors', () => {
+  const rows = L.matrixRows();
+  assert.ok(rows.length <= 14, `${rows.length} rows`);
+  const names = Object.keys(L.MATRIX_FACTORS);
+  for (let i = 0; i < names.length; i++) {
+    for (let j = i + 1; j < names.length; j++) {
+      for (const a of L.MATRIX_FACTORS[names[i]]) {
+        for (const b of L.MATRIX_FACTORS[names[j]]) {
+          assert.ok(
+            rows.some((r) => r[names[i]] === a && r[names[j]] === b),
+            `${names[i]}=${a} ${names[j]}=${b} missing`,
+          );
+        }
+      }
+    }
+  }
+});
+
+test('each matrix row closes the first editor by its route and opens one more', () => {
+  for (const row of L.matrixRows()) {
+    const actions = L.matrixScript(row);
+    let m = L.initialModel(L.matrixPrefs(row));
+    for (const action of actions) m = L.apply(m, action);
+    const close = actions[actions.length - 2];
+    assert.equal(close.type, 'close');
+    assert.equal(close.via, row.via);
+    assert.equal(close.id, 'ed0');
+    const kinds = actions.filter((x) => x.type.startsWith('open')).map((x) => x.type);
+    assert.deepEqual(kinds, ['openEditor', 'openTracer', 'openEditor', 'openEditor']);
+    assert.equal(m.maximised, null);
+    // CAW closes every pane; the other routes close only the first editor.
+    assert.deepEqual(m.panes.map((p) => p.id), row.via === 'CAW' ? ['ed8'] : ['tr1', 'ed2', 'ed8']);
+    assert.equal(m.prefs.floating, row.mode !== 'docked');
+    assert.equal(m.prefs.editWinsRememberPos, !!row.editWinsRememberPos);
+    const resize = actions.find((x) => x.type === 'resize');
+    const min = L.minSize(m);
+    assert.ok(resize.width >= min.width && resize.height >= min.height, JSON.stringify(row));
+  }
+});
+
 test('coveringArray covers every pair', () => {
   const factors = {
     mode: L.MODES, wse: [0, 1], dbg: [0, 1], lbar: [0, 1], sbar: [0, 1], showEditorToolbar: [0, 1],
@@ -508,4 +548,43 @@ test('a gesture sets the expected focus', () => {
   const { id } = m.panes[0];
   assert.equal(L.apply(m, { type: 'gesture', focus: id }).focus, id);
   assert.equal(L.apply(m, { type: 'gesture' }).focus, null);
+});
+
+test('the model latches the trigger of bug 248 and the filter drops only floating fill symptoms', () => {
+  const floating = L.initialModel({ floating: true });
+  const opened = L.apply(floating, { type: 'openEditor', name: 'e' });
+  const maxed = L.apply(opened, { type: 'maximise', id: 'ed0' });
+  for (const via of ['EP', 'CAW']) {
+    assert.deepEqual(L.apply(maxed, { type: 'close', id: 'ed0', via }).bugLatch, { 248: true }, via);
+  }
+  const single = L.apply(L.apply(L.initialModel({ floating: true, floatSingle: true }), { type: 'openEditor', name: 'e' }), { type: 'maximise', id: 'ed0' });
+  assert.deepEqual(L.apply(single, { type: 'close', id: 'ed0', via: 'EP' }).bugLatch, { 248: true }, 'floatSingle');
+  const restored = L.apply(maxed, { type: 'restore' });
+  assert.deepEqual(L.apply(restored, { type: 'close', id: 'ed0', via: 'EP' }).bugLatch, {}, 'restored first');
+  const docked = L.apply(L.apply(L.initialModel(), { type: 'openEditor', name: 'd' }), { type: 'maximise', id: 'ed0' });
+  assert.deepEqual(L.apply(docked, { type: 'close', id: 'ed0', via: 'EP' }).bugLatch, {}, 'docked');
+  const latched = L.apply(maxed, { type: 'close', id: 'ed0', via: 'EP' });
+  const fill = 'window w1000002: IDE does not fill the viewport 800x568 (panes span 0,591 to 800,1053)';
+  const mainFill = 'window main: IDE does not fill the viewport 811x584 (panes span 0,67 to 292,310)';
+  assert.deepEqual(L.withoutKnownBugs([fill, mainFill], latched), [mainFill]);
+  assert.deepEqual(L.withoutKnownBugs([fill], opened), [fill]);
+  assert.deepEqual(L.apply(latched, { type: 'reconnect' }).bugLatch, {});
+});
+
+test('the model latches the trigger of bug 249 and the filter drops only the floating BXQ check', () => {
+  const single = L.initialModel({ floating: true, floatSingle: true });
+  const both = L.apply(L.apply(single, { type: 'openEditor', name: 'e' }), { type: 'openTracer' });
+  for (const via of ['EP', 'QT', 'button']) {
+    assert.deepEqual(L.apply(both, { type: 'close', id: 'ed0', via }).bugLatch, { 249: true }, via);
+  }
+  assert.deepEqual(L.apply(both, { type: 'close', via: 'CAW' }).bugLatch, {}, 'CAW');
+  const many = L.apply(L.apply(L.initialModel({ floating: true }), { type: 'openEditor', name: 'e' }), { type: 'openTracer' });
+  assert.deepEqual(L.apply(many, { type: 'close', id: 'ed0', via: 'EP' }).bugLatch, {}, 'one window per pane');
+  const alone = L.apply(single, { type: 'openEditor', name: 'e' });
+  assert.deepEqual(L.apply(alone, { type: 'close', id: 'ed0', via: 'EP' }).bugLatch, {}, 'no tracer');
+  const latched = L.apply(both, { type: 'close', id: 'ed0', via: 'EP' });
+  const bxq = 'session check: BXQ from a floating window did not print in the session';
+  const sum = 'session check: 1+1 did not print 2 in the session';
+  assert.deepEqual(L.withoutKnownBugs([bxq, sum], latched), [sum]);
+  assert.deepEqual(L.withoutKnownBugs([bxq], both), [bxq]);
 });

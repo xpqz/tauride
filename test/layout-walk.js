@@ -1,9 +1,11 @@
 const test = require('ava');
 const { TauriApplication } = require('./_tauri');
 const {
-  initialModel, apply, check, withoutKnownBugs, walk, heavyStep, coveringArray, MODES, modePrefs,
+  initialModel, apply, check, withoutKnownBugs, walk, heavyStep, modePrefs,
 } = require('./_layout');
-const { perform, settle, sessionCheck } = require('./_layout_driver');
+const {
+  perform, settle, sessionCheck, setPrefs, checkSnapshot,
+} = require('./_layout_driver');
 
 // One budget per action, for the smoke steps and for every walk seed.
 const STEP_BUDGET = 10000;
@@ -71,17 +73,13 @@ test('a modified editor closed by its button reports the Save? dialog', async (t
 const DEFAULT_PREFS = {
   wse: 0, dbg: 0, lbar: 1, sbar: 1, showEditorToolbar: 1, floating: 0, floatSingle: 0,
 };
-const ROWS = coveringArray({
-  mode: MODES, wse: [0, 1], dbg: [0, 1], lbar: [0, 1], sbar: [0, 1], showEditorToolbar: [0, 1],
-});
 const SEEDS = [1, 2, 3, 5, 8, 13];
 const STEPS = 25;
 
-// Ride's own default for floatSingle is on; the model's docked mode needs it off.
-const setPrefs = async (app, prefs) => {
-  await app.client.execute((p) => { for (const k of Object.keys(p)) D.prf[k](p[k]); }, prefs);
-  await settle(app);
-};
+const until = (app, fn, message, ...args) => app.client.waitUntil(
+  () => app.client.execute(fn, ...args),
+  { timeout: 10000, interval: 100, timeoutMsg: message },
+);
 
 const startApp = async (t) => {
   const app = new TauriApplication({ src: 'se', interpreter: true });
@@ -92,80 +90,7 @@ const startApp = async (t) => {
   return app;
 };
 
-const sessionReady = () => !!(window.D && D.ide && D.ide.connected && D.ide.promptReceived
-  && D.ide.promptType === 1 && !D.ide.inputOperation && D.ide.quiescent());
-const until = (app, fn, message, ...args) => app.client.waitUntil(
-  () => app.client.execute(fn, ...args),
-  { timeout: 10000, interval: 100, timeoutMsg: message },
-);
-
-// Clears the stack with → until ⎕SI is empty.
-const clearStack = async (app) => {
-  const c = app.client;
-  for (let i = 0; i < 10; i++) {
-    await until(app, sessionReady, 'Session was not ready');
-    const before = await c.execute(() => D.ide.wins[0].me.getModel().getLineCount());
-    await c.execute(() => D.ide.exec(['⎕←\'SI:\',⍕≢⎕SI'], 0));
-    let n = null;
-    await c.waitUntil(async () => {
-      n = await c.execute((b) => {
-        const l = D.ide.wins[0].me.getModel().getLinesContent().slice(b).find((x) => /^SI:\d+$/.test(x.trim()));
-        return l ? +l.trim().slice(3) : null;
-      }, before);
-      return n !== null;
-    }, { timeout: 10000, interval: 100, timeoutMsg: 'SI count did not print' });
-    if (!n) return;
-    await c.execute(() => D.ide.exec(['→'], 0));
-  }
-  throw new Error('⎕SI did not clear');
-};
-
-// Checks `snap`. When another application holds the OS focus, gives the expected window the
-// focus again and checks once more.
-const checkSnapshot = async (app, m, prev, first) => {
-  let snap = first;
-  let messages = withoutKnownBugs(check(snap, m, prev), m);
-  if (messages.some((x) => x.startsWith('os focus lost')) && m.focus) {
-    await perform(app, m, { type: 'focus', id: m.focus });
-    snap = await settle(app);
-    messages = withoutKnownBugs(check(snap, m, prev), m);
-  }
-  return { messages, snap };
-};
-
 const describe = (seed, i, actions, messages) => `seed=${seed} step=${i} actions=${JSON.stringify(actions.slice(0, i + 1))}\n${messages.join('\n')}`;
-
-test('covering array rows', async (t) => {
-  t.timeout(15000 * ROWS.length);
-  const app = await startApp(t);
-  const c = app.client;
-  for (const row of ROWS) {
-    const prefs = {
-      ...DEFAULT_PREFS,
-      ...modePrefs(row.mode),
-      wse: row.wse,
-      dbg: row.dbg,
-      lbar: row.lbar,
-      sbar: row.sbar,
-      showEditorToolbar: row.showEditorToolbar,
-    };
-    await setPrefs(app, prefs);
-    let m = initialModel(prefs);
-    let prev = null;
-    for (const action of [{ type: 'openEditor', name: 'Row1' }, { type: 'openTracer' }]) {
-      await perform(app, m, action);
-      m = apply(m, action);
-      const checked = await checkSnapshot(app, m, prev, await settle(app));
-      t.deepEqual(checked.messages, [], `row ${JSON.stringify(row)} after ${action.type}`);
-      prev = checked.snap;
-    }
-    t.deepEqual(await sessionCheck(app, m), [], `session in row ${JSON.stringify(row)}`);
-    await perform(app, m, { type: 'close', via: 'CAW' });
-    await clearStack(app);
-    await setPrefs(app, DEFAULT_PREFS);
-    await c.setWindowRect(null, null, 1000, 700);
-  }
-});
 
 async function runWalk(t, seed) {
   const app = await startApp(t);
@@ -180,7 +105,7 @@ async function runWalk(t, seed) {
       m = apply(m, action);
       const checked = await checkSnapshot(app, m, prev, await settle(app));
       ({ messages } = checked);
-      if (heavyStep(action, i)) messages.push(...await sessionCheck(app, m));
+      if (heavyStep(action, i)) messages.push(...withoutKnownBugs(await sessionCheck(app, m), m));
       prev = checked.snap;
     } catch (e) {
       messages = [`error: ${e.message}`];

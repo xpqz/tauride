@@ -237,6 +237,14 @@ const apply = (model, action) => {
     case 'close': {
       const closing = action.via === 'CAW' ? m.panes : m.panes.filter((p) => p.id === action.id);
       const wasFloating = closing.some((p) => p.floating);
+      // Ride bug #248: a floating window closed while its pane is maximised keeps the maximised
+      // layout, and the next pane opened in it does not fill it.
+      if (closing.some((p) => p.floating && p.id === m.maximised)) m.bugLatch[248] = true;
+      // Ride bug #249: in the single floating window, closing an editor beside the tracer stops
+      // commands run from the tracer reaching the session.
+      if (action.via !== 'CAW' && m.prefs.floatSingle
+        && closing.some((p) => p.floating && p.kind === 'editor')
+        && m.panes.some((p) => p.floating && p.kind === 'tracer')) m.bugLatch[249] = true;
       const ids = new Set(closing.map((p) => p.id));
       m.panes = m.panes.filter((p) => !ids.has(p.id));
       if (ids.has(m.maximised)) m.maximised = null;
@@ -329,6 +337,51 @@ const walk = (seed, steps) => {
     actions.push(action);
     model = apply(model, action);
   }
+  return actions;
+};
+
+// The preference matrix: a pairwise covering array over the window mode, every other layout
+// preference and how the first editor closes. Each row runs matrixScript(row) in one app.
+const MATRIX_FACTORS = {
+  mode: MODES,
+  editWinsRememberPos: [0, 1],
+  wse: [0, 1],
+  dbg: [0, 1],
+  lbar: [0, 1],
+  sbar: [0, 1],
+  showEditorToolbar: [0, 1],
+  via: VIA,
+};
+const matrixRows = () => coveringArray(MATRIX_FACTORS);
+const matrixPrefs = (row) => ({
+  ...modePrefs(row.mode),
+  editWinsRememberPos: row.editWinsRememberPos,
+  wse: row.wse,
+  dbg: row.dbg,
+  lbar: row.lbar,
+  sbar: row.sbar,
+  showEditorToolbar: row.showEditorToolbar,
+});
+// Two editors and a tracer, a maximise and restore of the first editor, a resize of the main
+// window to just above its minimum, the focus back on the session, the first editor closed by the
+// row's route, and a third editor, which opens where editWinsRememberPos says.
+const matrixScript = (row) => {
+  let m = initialModel(matrixPrefs(row));
+  const actions = [];
+  const add = (action) => { actions.push(action); m = apply(m, action); };
+  add({ type: 'openEditor', name: 'Row1' });
+  add({ type: 'openTracer' });
+  add({ type: 'openEditor', name: 'Row2' });
+  const first = m.panes[0].id;
+  add({ type: 'maximise', id: first });
+  add({ type: 'restore' });
+  const min = minSize(m);
+  add({
+    type: 'resize', target: 'main', width: min.width + 150, height: min.height + 80,
+  });
+  add({ type: 'focus', id: 'session' });
+  add({ type: 'close', id: first, via: row.via });
+  add({ type: 'openEditor', name: 'Row3' });
   return actions;
 };
 
@@ -496,6 +549,19 @@ const sessionSizeSymptom = (message) => /^window \S+: pane session too small/.te
 const KNOWN_BUGS = [
   // Reproducer: '#222 a docked editor opening beside the docked tracer squeezes the session'.
   { issue: 222, matches: (message, model) => !!model.bugLatch[222] && sessionSizeSymptom(message) },
+  // Reproducer: '#248 a floating editor opened after a maximised one closed does not fill its
+  // window'.
+  {
+    issue: 248,
+    matches: (message, model) => !!model.bugLatch[248]
+      && /^window w\d+: IDE does not fill the viewport/.test(message),
+  },
+  // Reproducer: '#249 BXQ from the floating tracer fails after the editor beside it closes'.
+  {
+    issue: 249,
+    matches: (message, model) => !!model.bugLatch[249]
+      && message === 'session check: BXQ from a floating window did not print in the session',
+  },
 ];
 const withoutKnownBugs = (messages, model) => messages.filter(
   (x) => !KNOWN_BUGS.some((b) => b.matches(x, model)),
@@ -508,6 +574,10 @@ module.exports = {
   coveringArray,
   MODES,
   modePrefs,
+  MATRIX_FACTORS,
+  matrixRows,
+  matrixPrefs,
+  matrixScript,
   initialModel,
   minSize,
   nextAction,
