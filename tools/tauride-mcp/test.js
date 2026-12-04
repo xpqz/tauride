@@ -11,11 +11,15 @@ const net = require('net');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const crypto = require('crypto');
 const { spawn } = require('child_process');
 
 const BIN = path.join(__dirname, 'tauride-mcp.js');
 const E2E = path.join(__dirname, 'e2e.js');
 // Unix socket paths are limited to about 100 bytes, so the fake lives in the system tmp dir.
+// On Windows, as the app does there, the fake serves a loopback TCP port named by a .port
+// file beside each .sock path, and the clients fall back to it.
+const WIN = process.platform === 'win32';
 const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'tmcp-'));
 const SOCK = path.join(DIR, 'app.sock');
 const OBSERVE_SOCK = path.join(DIR, 'observe.sock');
@@ -327,10 +331,12 @@ const handle = (f, send, level) => {
   }
 };
 
-// One connection at a time per socket, like the real one.
+// One connection at a time per socket, like the real one. On TCP a connection takes the
+// slot only once its first frame is {"auth": token}.
 const serve = (sockPath, level) => {
   let current = null;
-  const server = net.createServer((sock) => {
+  const token = crypto.randomBytes(16).toString('hex');
+  const attach = (sock, first) => {
     if (current) {
       // end(), as the app does: the write half closes but the client's request is still
       // read, so the client's write cannot fail before it has seen the frame.
@@ -339,7 +345,6 @@ const serve = (sockPath, level) => {
     }
     current = sock;
     clients.add(sock);
-    sock.on('error', () => {});
     sock.on('close', () => {
       current = null;
       clients.delete(sock);
@@ -348,15 +353,42 @@ const serve = (sockPath, level) => {
     // The transcript shows the attach, and the client has an unsolicited event to handle at once.
     ev({ kind: 'agent', event: 'connected', level });
     const send = (frame) => { if (!sock.destroyed) sock.write(`${JSON.stringify(frame)}\n`); };
-    let buf = '';
-    sock.on('data', (d) => {
+    let buf = first;
+    const take = (d) => {
       buf += d;
       const lines = buf.split('\n');
       buf = lines.pop();
       lines.filter(Boolean).forEach((l) => handle(JSON.parse(l), send, level));
+    };
+    sock.on('data', take);
+    take('');
+  };
+  const server = net.createServer((sock) => {
+    sock.on('error', () => {});
+    if (!WIN) { attach(sock, ''); return; }
+    let buf = '';
+    const auth = (d) => {
+      buf += d;
+      const nl = buf.indexOf('\n');
+      if (nl < 0) return;
+      sock.off('data', auth);
+      let given = null;
+      try { given = JSON.parse(buf.slice(0, nl)).auth; } catch (e) { /* refused below */ }
+      if (given !== token) {
+        sock.end('{"err":{"code":"unauthorized"}}\n');
+        return;
+      }
+      attach(sock, buf.slice(nl + 1));
+    };
+    sock.on('data', auth);
+  });
+  if (!WIN) return new Promise((res) => { server.listen(sockPath, () => res(server)); });
+  return new Promise((res) => {
+    server.listen(0, '127.0.0.1', () => {
+      fs.writeFileSync(sockPath.replace(/\.sock$/, '.port'), `127.0.0.1:${server.address().port} ${token}`);
+      res(server);
     });
   });
-  return new Promise((res) => { server.listen(sockPath, () => res(server)); });
 };
 
 let servers = [];
@@ -484,6 +516,13 @@ test('a missing socket is reported with its path', async () => {
   const r = await run(['status'], { env: { TAURIDE_SOCKET: '/nonexistent/x.sock' } });
   assert.equal(r.code, 2);
   assert.match(r.err, /cannot connect to \/nonexistent\/x\.sock: no such socket/);
+});
+
+test('a TCP port refuses a wrong token', { skip: !WIN && 'the TCP port is the Windows transport' }, async () => {
+  const [, port] = /^127\.0\.0\.1:(\d+) /.exec(fs.readFileSync(SOCK.replace(/\.sock$/, '.port'), 'utf8'));
+  const r = await run(['status'], { env: { TAURIDE_SOCKET: `tcp://127.0.0.1:${port}?token=wrong` } });
+  assert.equal(r.code, 2);
+  assert.match(r.err, /not authenticated/);
 });
 
 test('watch prints events as they arrive; a second connection is busy', async () => {
