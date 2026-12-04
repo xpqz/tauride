@@ -1,14 +1,11 @@
 // npm run test:unit
-// The shim's winstate global (tauri/shim.js) against a stand-in for the sync
+// The shim's winstate global (tauri/shim_core.js, createWinstate) against a stand-in for the sync
 // bridge that holds the main process's copy.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
+const core = require('../tauri/shim_core');
 
 function winstateShim(initial) {
-  const text = fs.readFileSync(path.join(__dirname, '..', 'tauri', 'shim.js'), 'utf8');
   const stored = JSON.parse(JSON.stringify(initial));
   const writes = [];
   const sync = (route, body) => {
@@ -20,10 +17,7 @@ function winstateShim(initial) {
     }
     throw new Error(`unexpected route ${route}`);
   };
-  const context = vm.createContext({ sync });
-  const start = text.indexOf('  const winstateEntry =');
-  const end = text.indexOf('  const messageText =');
-  const winstate = vm.runInContext(`${text.slice(start, end)}; winstate`, context);
+  const winstate = core.createWinstate(sync);
   return { winstate, stored, writes };
 }
 

@@ -1,21 +1,15 @@
 // npm run test:unit
-// The shim's copy and cut guard (tauri/shim.js): a copy of an empty selection
-// is cancelled so that it leaves the clipboard alone.
+// The shim's copy and cut guard (installCopyGuard in tauri/shim_core.js): a
+// copy of an empty selection is cancelled so that it leaves the clipboard alone.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
+const core = require('../tauri/shim_core');
 
 function guard({ activeElement = null, selection = { isCollapsed: true } } = {}) {
-  const text = fs.readFileSync(path.join(__dirname, '..', 'tauri', 'shim.js'), 'utf8');
   const listeners = {};
   const window = { addEventListener: (type, f) => { listeners[type] = f; } };
   const document = { activeElement, getSelection: () => selection };
-  const start = text.indexOf('  const nothingSelected =');
-  const end = text.indexOf("  ['error', 'warn'].forEach");
-  assert.ok(start > 0 && end > start, 'the guard is where the test expects it');
-  vm.runInContext(text.slice(start, end), vm.createContext({ window, document }));
+  core.installCopyGuard(window, document);
   return (type, defaultPrevented = false) => {
     const event = {
       defaultPrevented, prevented: false, preventDefault() { this.prevented = true; },
