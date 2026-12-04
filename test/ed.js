@@ -307,7 +307,9 @@ test(
     });
     t.is(await c.execute(() => {
       const w = Object.values(D.ide.wins).find((x) => x.dom.contains(document.activeElement));
-      return w && (w.tc ? 'tracer' : (w.id ? 'editor' : 'session'));
+      if (!w) return null;
+      if (w.tc) return 'tracer';
+      return w.id ? 'editor' : 'session';
     }), 'session');
   },
 );
