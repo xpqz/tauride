@@ -88,6 +88,30 @@ for (const [kind, options, closed] of [
   });
 }
 
+linuxTest('interpreter output keeps arriving while a native file picker is open', async (t) => {
+  const { app } = t.context; const c = app.client; const offset = app.output.length;
+  await c.execute(() => {
+    window.nativeServiceAnswer = null;
+    D.el.dialog.showOpenDialog(D.wm.main().native, { title: 'Native picker QA', properties: ['openFile'] })
+      .then((answer) => { window.nativeServiceAnswer = answer; });
+  });
+  await c.waitUntil(() => app.output.slice(offset).includes('[ui-test-file]'), { timeout: 10000 });
+  await c.execute(() => D.send('Execute', { text: "      'native','252'\n", trace: 0 }));
+  await c.waitUntil(
+    () => c.execute(() => D.ide.wins[0].me.getModel().getLinesContent().includes('native252')),
+    { timeout: 10000, timeoutMsg: 'Interpreter output did not arrive while the picker was open' },
+  );
+  t.is(await c.execute(() => window.nativeServiceAnswer), null, 'the picker is still open');
+  // The hook finds the picker through its transient parent, the window that asked.
+  await c.waitUntil(
+    () => c.execute(() => window.__TAURI_INTERNALS__.invoke('ui_test_cancel_file_dialog')
+      .then(() => true, () => false)),
+    { timeout: 10000, timeoutMsg: 'The main window has no native file picker' },
+  );
+  await c.waitUntil(() => c.execute(() => window.nativeServiceAnswer !== null), { timeout: 10000 });
+  t.deepEqual(await c.execute(() => window.nativeServiceAnswer), { canceled: true, filePaths: [] });
+});
+
 nativeTest('plain native OK alert leaves JavaScript responsive until Enter', async (t) => {
   const { app } = t.context; const c = app.client; const offset = app.output.length;
   await c.execute(() => {
