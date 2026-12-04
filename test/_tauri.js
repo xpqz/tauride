@@ -154,6 +154,16 @@ function frontendSnapshot() {
   };
 }
 
+// The WebDriver plugin's execute stores a script's result on the page's
+// window and polls for it there. A new webview starts on about:blank and then
+// navigates to its page, so a script run before that navigation never
+// returns. Scripts run only once the webview has left about:blank.
+async function waitForDocument(client, timeout = 10000) {
+  await client.waitUntil(async () => (await client.getUrl()) !== 'about:blank', {
+    timeout, interval: 25, timeoutMsg: 'Webview did not leave about:blank',
+  });
+}
+
 async function directEval(port, script, scriptTimeoutMs, requestTimeoutMs) {
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('No owned driver port');
   const response = await fetch(`http://127.0.0.1:${port}/wdio/eval`, {
@@ -388,6 +398,13 @@ class TauriApplication {
         waitforTimeout: 10000,
         logLevel: 'silent',
       }));
+      this.client.overwriteCommand('switchToWindow', async (switchToWindow, handle) => {
+        const result = await switchToWindow(handle);
+        await waitForDocument(this.client);
+        return result;
+      });
+      this.markStartupPhase('document load');
+      await this.startupRead(() => waitForDocument(this.client));
       this.markStartupPhase('frontend readiness');
       await this.waitForFrontend(
         (state) => state.ride && state.windowManager && state.documentReady === 'complete',
