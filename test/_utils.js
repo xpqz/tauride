@@ -33,8 +33,19 @@ const center = (client, element) => client.execute((target) => {
 const pointOf = async (client, target) => ((target && typeof target.x === 'number' && typeof target.y === 'number')
   ? { x: target.x, y: target.y } : center(client, target));
 
-exports.moveTo = async (client, element) => {
-  await nativeInput(client, 'ui_test_move_to', await center(client, element));
+exports.moveTo = async (client, target) => {
+  await nativeInput(client, 'ui_test_move_to', await pointOf(client, target));
+};
+
+// Moves the pointer off the language bar, where the last test may have left it. Its tooltip
+// covers the pane headers and stays open while the pointer is on it; a long one reaches to 30px
+// above the window's bottom, so the pointer goes below that.
+exports.parkPointer = async (client) => {
+  const height = await client.execute(() => window.innerHeight);
+  await exports.moveTo(client, { x: 10, y: height - 10 });
+  await client.waitUntil(() => client.execute(() => I.lb_tip.hidden), {
+    timeout: 5000, timeoutMsg: 'the language bar tooltip did not close',
+  });
 };
 
 exports.clickAt = (client, x, y, frame = 'webview') => nativeInput(client, 'ui_test_click', { x, y, frame });

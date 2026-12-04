@@ -2,7 +2,7 @@ const test = require('ava');
 const { TauriApplication } = require('./_tauri');
 const { initialModel, apply } = require('./_layout');
 const { perform, settle, focusObservable } = require('./_layout_driver');
-const { click, drag } = require('./_utils');
+const { click, drag, parkPointer } = require('./_utils');
 
 // Each test is test.failing and reproduces one open Ride bug. Setup failures must not count as the
 // expected failure: they are reported with t.pass, so AVA flags the test as unexpectedly passing.
@@ -34,6 +34,7 @@ const start = async (t, prefs) => {
     D.prf.indentOnOpen(0);
     for (const k of Object.keys(p)) D.prf[k](p[k]);
   }, { floatSingle: 0, ...prefs });
+  await parkPointer(app.client);
   return { app, c: app.client, model: initialModel(prefs) };
 };
 
