@@ -88,7 +88,6 @@
 
       do(what, f) { return this.ready.then(f).catch(report(what)); }
 
-      // Resolves once f has run, after the earlier queued operations on this window.
       queued(what, f) {
         const sz = sizingOf(this.label);
         sz.queue = sz.queue.then(() => this.do(what, () => f(sz)));
@@ -134,20 +133,26 @@
         await this.limit(sz, true);
       }
 
+      // Resolves once the window is shown and has taken the OS focus, which is before a pending
+      // resize has finished. A focus request made after this wins over the window's.
       show() {
-        return this.queued('show', async (sz) => {
+        let focused;
+        const taken = new Promise((resolve) => { focused = resolve; });
+        const done = this.queued('show', async (sz) => {
           await this.ww.show();
           if (sz.pendingPosition) {
             await this.ww.setPosition(await this.outerFor(sz.pendingPosition));
             sz.pendingPosition = null;
           }
           await this.ww.setFocus();
+          focused();
           if (!sz.pending) return;
           const size = sz.pending;
           sz.pending = null;
           await settle();
           await this.resizeShown(sz, size);
         });
+        return Promise.race([taken, done]);
       }
 
       hide() {
