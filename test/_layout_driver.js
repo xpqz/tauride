@@ -468,7 +468,10 @@ const perform = async (app, model, action, client) => {
   } catch (error) {
     // A prompt that blocks the action is the cause, not the timeout it leads to.
     try { await io.assertNoModal(); } catch (dialog) {
-      if (/^Unexpected dialog/.test(dialog.message)) throw dialog;
+      if (/^Unexpected dialog/.test(dialog.message)) {
+        dialog.message += `\nThe action failed with: ${error.message}`;
+        throw dialog;
+      }
     }
     throw error;
   }

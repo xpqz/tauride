@@ -389,7 +389,7 @@ test('a failing action reports the dialog that blocks it', async () => {
   const action = { type: 'reconnect' };
   await assert.rejects(
     D.perform(app, m, action, fake(async () => { throw new Error('Unexpected dialog: Save?'); })),
-    /Unexpected dialog: Save\?/,
+    /Unexpected dialog: Save\?\nThe action failed with: panes did not close/,
   );
   await assert.rejects(D.perform(app, m, action, fake(async () => {})), /panes did not close/);
 });
