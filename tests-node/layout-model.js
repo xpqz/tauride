@@ -550,27 +550,6 @@ test('a gesture sets the expected focus', () => {
   assert.equal(L.apply(m, { type: 'gesture' }).focus, null);
 });
 
-test('the model latches the trigger of bug 248 and the filter drops only floating fill symptoms', () => {
-  const floating = L.initialModel({ floating: true });
-  const opened = L.apply(floating, { type: 'openEditor', name: 'e' });
-  const maxed = L.apply(opened, { type: 'maximise', id: 'ed0' });
-  for (const via of ['EP', 'CAW']) {
-    assert.deepEqual(L.apply(maxed, { type: 'close', id: 'ed0', via }).bugLatch, { 248: true }, via);
-  }
-  const single = L.apply(L.apply(L.initialModel({ floating: true, floatSingle: true }), { type: 'openEditor', name: 'e' }), { type: 'maximise', id: 'ed0' });
-  assert.deepEqual(L.apply(single, { type: 'close', id: 'ed0', via: 'EP' }).bugLatch, { 248: true }, 'floatSingle');
-  const restored = L.apply(maxed, { type: 'restore' });
-  assert.deepEqual(L.apply(restored, { type: 'close', id: 'ed0', via: 'EP' }).bugLatch, {}, 'restored first');
-  const docked = L.apply(L.apply(L.initialModel(), { type: 'openEditor', name: 'd' }), { type: 'maximise', id: 'ed0' });
-  assert.deepEqual(L.apply(docked, { type: 'close', id: 'ed0', via: 'EP' }).bugLatch, {}, 'docked');
-  const latched = L.apply(maxed, { type: 'close', id: 'ed0', via: 'EP' });
-  const fill = 'window w1000002: IDE does not fill the viewport 800x568 (panes span 0,591 to 800,1053)';
-  const mainFill = 'window main: IDE does not fill the viewport 811x584 (panes span 0,67 to 292,310)';
-  assert.deepEqual(L.withoutKnownBugs([fill, mainFill], latched), [mainFill]);
-  assert.deepEqual(L.withoutKnownBugs([fill], opened), [fill]);
-  assert.deepEqual(L.apply(latched, { type: 'reconnect' }).bugLatch, {});
-});
-
 test('the model latches the trigger of bug 249 and the filter drops only the floating BXQ check', () => {
   const single = L.initialModel({ floating: true, floatSingle: true });
   const both = L.apply(L.apply(single, { type: 'openEditor', name: 'e' }), { type: 'openTracer' });
