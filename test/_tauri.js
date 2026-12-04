@@ -45,6 +45,9 @@ function binaryArgs(env = process.env) {
   return args;
 }
 
+// The app output kept for diagnostics; debug logging needs more room.
+const OUTPUT_LIMIT = process.env.RIDE_TAURI_DEBUG ? 4000000 : 24000;
+
 function isolatedEnv(userData, port, options = {}, inherited = process.env) {
   const env = Object.fromEntries(Object.entries(inherited).filter(([key]) => !key.startsWith('RIDE_')));
   Object.assign(env, {
@@ -60,6 +63,8 @@ function isolatedEnv(userData, port, options = {}, inherited = process.env) {
     TAURI_UI_TEST_STDIN: '1',
   });
   if (options.interpreter || options.RIDE_SPAWN) env.RIDE_SPAWN = resolveDyalog(inherited);
+  // RIDE_TAURI_DEBUG in the runner's environment reaches every app the suite starts.
+  if (inherited.RIDE_TAURI_DEBUG) env.RIDE_TAURI_DEBUG = inherited.RIDE_TAURI_DEBUG;
   ['RIDE_CONNECT', 'RIDE_LISTEN', 'RIDE_CONNECT_TIMEOUT']
     .filter((key) => options[key] !== undefined)
     .forEach((key) => { env[key] = String(options[key]); });
@@ -350,7 +355,7 @@ class TauriApplication {
       state.sample = { status: 'failed', error: String(failure.message).slice(0, 2000) };
     }
     fs.writeFileSync(path.join(this.diagnosticDirectory, 'startup.json'), JSON.stringify(state, null, 2));
-    fs.writeFileSync(path.join(this.diagnosticDirectory, 'app-output.txt'), Buffer.from(this.output).subarray(-24000));
+    fs.writeFileSync(path.join(this.diagnosticDirectory, 'app-output.txt'), Buffer.from(this.output).subarray(-OUTPUT_LIMIT));
     error.startupDiagnosticsDirectory = this.diagnosticDirectory;
     error.message += `\nStartup phase: ${state.phase}; elapsed=${state.elapsedMs}ms; phase elapsed=${state.phaseElapsedMs}ms; PID ${state.pid}; running=${state.running}`
       + `\nLast successful frontend snapshot: ${JSON.stringify(state.lastFrontend)}`
@@ -411,7 +416,7 @@ class TauriApplication {
       this.child.once('error', (error) => { spawnError = error; });
       for (const stream of [this.child.stdout, this.child.stderr]) {
         stream.on('data', (data) => {
-          this.output = (this.output + data).slice(-24000);
+          this.output = (this.output + data).slice(-OUTPUT_LIMIT);
           if (stream === this.child.stderr) this.observeStartupStderr(data);
         });
       }
@@ -473,7 +478,11 @@ class TauriApplication {
       try { await this.stop(); } catch (failure) {
         error.message += `\nStartup cleanup failed: ${String(failure.message).slice(0, 2000)}`;
       }
-      error.message += `\n${this.output}`;
+      if (this.diagnosticDirectory) {
+        // The app's last output, including what it printed while stopping.
+        fs.writeFileSync(path.join(this.diagnosticDirectory, 'app-output.txt'), Buffer.from(this.output).subarray(-OUTPUT_LIMIT));
+      }
+      error.message += `\n${this.output.slice(-24000)}`;
       error.stack += error.message.slice(originalMessage.length);
       throw error;
     }
