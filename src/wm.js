@@ -6,7 +6,9 @@
 // show, hide, focus, close, destroy, setTitle, setContentBounds, setContentSize,
 // setMinSize, navigate, print, toggleDevTools, onClosed(f), and the promises
 // contentBounds(), isFocused(), exists(), settled() and eval(js). handle.native identifies
-// the parent window for desktop dialogs.
+// the parent window for desktop dialogs. Positions and sizes (create's x, y,
+// width and height, setContentBounds, contentBounds) are those of the window's
+// content, not its frame, in logical pixels.
 // D.wm.main() is this session's window. D.wm.newSession(env) opens another
 // session window in this process with the supplied environment overrides.
 {
@@ -51,13 +53,19 @@
     // show; hiding frees the window first, so that it is never shown pinned.
     // GTK ignores a move of a hidden window and shows it where it was, so on
     // Linux a position set while it is hidden also waits for the next show.
-    // Per label: { min, pending, pendingPosition, queue, restore }; the queue
-    // keeps one window's position and size changes and visibility in order.
+    // Per label: { min, pending, pendingPosition, positioned, queue, restore };
+    // the queue keeps one window's position and size changes and visibility in
+    // order, and positioned is set once setContentBounds has been given x and y.
     const sizing = new Map();
     const sizingOf = (label) => {
       if (!sizing.has(label)) {
         sizing.set(label, {
-          min: null, pending: null, pendingPosition: null, queue: Promise.resolve(), restore: null,
+          min: null,
+          pending: null,
+          pendingPosition: null,
+          positioned: false,
+          queue: Promise.resolve(),
+          restore: null,
         });
       }
       return sizing.get(label);
@@ -128,7 +136,7 @@
         this.queued('show', async (sz) => {
           await this.ww.show();
           if (sz.pendingPosition) {
-            await this.ww.setPosition(sz.pendingPosition);
+            await this.ww.setPosition(await this.outerFor(sz.pendingPosition));
             sz.pendingPosition = null;
           }
           await this.ww.setFocus();
@@ -162,14 +170,35 @@
 
       setTitle(t) { this.do('setTitle', () => this.ww.setTitle(t)); }
 
+      // The outer position that puts this window's content at `content`, as
+      // contentBounds reports it. Tauri positions a window by its frame, whose
+      // offset from the content depends on the platform, the decorations and
+      // the scale factor, so it is measured; where it cannot be, the frame is
+      // placed there instead.
+      async outerFor(content) {
+        try {
+          const [inner, outer, f] = await Promise.all([
+            this.ww.innerPosition(), this.ww.outerPosition(), this.ww.scaleFactor(),
+          ]);
+          return new LogicalPosition(
+            content.x - (inner.x - outer.x) / f,
+            content.y - (inner.y - outer.y) / f,
+          );
+        } catch {
+          return content;
+        }
+      }
+
       setContentBounds({
         x, y, width, height,
       }) {
         if (x != null && y != null) {
           const position = new LogicalPosition(x, y);
+          sizingOf(this.label).positioned = true;
           this.queued('setPosition', async (sz) => {
-            if (D.mac || D.win || await this.ww.isVisible()) await this.ww.setPosition(position);
-            else sz.pendingPosition = position;
+            if (D.mac || D.win || await this.ww.isVisible()) {
+              await this.ww.setPosition(await this.outerFor(position));
+            } else sz.pendingPosition = position;
           });
         }
         if (width && height) this.setContentSize(width, height);
@@ -278,7 +307,17 @@
         // macOS orders a child window in front when it is attached to its
         // parent, even if it was created invisible.
         if (!show && D.mac) ww.once('tauri://created', () => ww.hide().catch(report('hide')));
-        return new Win(id, ww);
+        const win = new Win(id, ww);
+        // x and y place the content, as in setContentBounds; Tauri placed the
+        // frame there. The window moves once its page has loaded: on Windows,
+        // moving it while WebView2 loads leaves its first editor without focus.
+        // A position set before then (by the editor's own bounds) stands.
+        if (o.x != null && o.y != null) {
+          win.loaded.then(() => {
+            if (!sizingOf(label).positioned) win.setContentBounds({ x: o.x, y: o.y });
+          });
+        }
+        return win;
       },
       // The bounds (logical pixels) of the display that holds most of r.
       displayBounds(r) {

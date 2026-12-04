@@ -213,19 +213,22 @@ test('remembered position', async (t) => {
   const c = app.client;
   await setPrefs(app, { floating: 1, floatSingle: 1 });
   const defaults = await c.execute(() => D.prf.editWins.getDefault());
-  const rect = async () => {
+  // editWins holds content bounds, as D.wm's contentBounds reports them;
+  // WebDriver's window rect is the frame's.
+  const rect = () => c.execute(() => D.wm.get(D.pwins[0].bwId).contentBounds());
+  const frame = async () => {
     const label = await c.execute(() => D.wm.get(D.pwins[0].bwId).label);
     await c.switchToWindow(label);
     try {
-      return { label, ...await c.getWindowRect() };
+      return await c.getWindowRect();
     } finally { await c.switchToWindow('main'); }
   };
   const near = (r, want) => ['x', 'y', 'width', 'height'].every((k) => Math.abs(r[k] - want[k]) <= 5);
-  const rectIs = async (want, message) => {
+  const waitNear = async (get, want, message) => {
     let last;
     try {
       await c.waitUntil(
-        async () => { last = await rect(); return near(last, want); },
+        async () => { last = await get(); return near(last, want); },
         { timeout: 10000, interval: 100, timeoutMsg: message },
       );
     } catch (error) {
@@ -233,6 +236,7 @@ test('remembered position', async (t) => {
       throw error;
     }
   };
+  const rectIs = (want, message) => waitNear(rect, want, message);
   for (const on of [1, 0]) {
     await c.execute((v) => {
       D.prf.editWins(D.prf.editWins.getDefault());
@@ -246,13 +250,13 @@ test('remembered position', async (t) => {
     // Showing the window pins its size for a moment (src/wm.js), and a pinned
     // window keeps its size whatever the test sets.
     await c.execute(() => D.wm.get(D.pwins[0].bwId).settled());
-    const first = await rect();
-    await c.switchToWindow(first.label);
+    const label = await c.execute(() => D.wm.get(D.pwins[0].bwId).label);
+    await c.switchToWindow(label);
     try { await c.setWindowRect(300, 250, 700, 500); } finally { await c.switchToWindow('main'); }
-    const want = {
+    await waitNear(frame, {
       x: 300, y: 250, width: 700, height: 500,
-    };
-    await rectIs(want, 'window did not take the new rect');
+    }, 'window did not take the new rect');
+    const want = await rect();
     const close = { type: 'close', id: m.panes[0].id, via: 'EP' };
     await perform(app, m, close);
     m = apply(m, close);
@@ -264,7 +268,7 @@ test('remembered position', async (t) => {
         app,
         (w) => {
           const e = D.prf.editWins();
-          return e.x === w.x && e.y === w.y && e.width === w.width && e.height === w.height;
+          return ['x', 'y', 'width', 'height'].every((k) => Math.abs(e[k] - w[k]) <= 1);
         },
         'editWins did not take the moved position and size',
         want,

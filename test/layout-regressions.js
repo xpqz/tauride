@@ -57,10 +57,18 @@ test('#206 saving a remembered window position leaves editWins.getDefault() inta
   await act(ctx, { type: 'openEditor', name: 'Rem1' });
   const label = await ctx.c.execute(() => D.wm.get(D.pwins[0].bwId).label);
   await ctx.c.switchToWindow(label);
-  try { await ctx.c.setWindowRect(300, 250, 700, 500); } finally { await ctx.c.switchToWindow('main'); }
+  try {
+    await ctx.c.setWindowRect(300, 250, 700, 500);
+    await ctx.c.waitUntil(
+      async () => (await ctx.c.getWindowRect()).width === 700,
+      { timeout: 10000, interval: 100, timeoutMsg: 'window did not take the new rect' },
+    );
+  } finally { await ctx.c.switchToWindow('main'); }
+  // editWins holds the content width, which is less than the frame's.
+  const { width } = await ctx.c.execute(() => D.wm.get(D.pwins[0].bwId).contentBounds());
   await act(ctx, { type: 'close', id: ctx.model.panes[0].id, via: 'EP' });
   await ctx.c.waitUntil(
-    () => ctx.c.execute(() => D.prf.editWins().width === 700),
+    () => ctx.c.execute((w) => Math.abs(D.prf.editWins().width - w) <= 1, width),
     { timeout: 10000, interval: 100, timeoutMsg: 'editWins did not take the saved position' },
   );
   t.is(await ctx.c.execute(() => JSON.stringify(D.prf.editWins.getDefault())), before);
