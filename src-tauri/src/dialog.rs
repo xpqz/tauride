@@ -346,11 +346,22 @@ fn task_dialog(owner: isize, a: &Value) -> sync::Result {
     fn wide(s: &str) -> Vec<u16> {
         s.encode_utf16().chain(std::iter::once(0)).collect()
     }
-    unsafe extern "system" fn track(hwnd: HWND, msg: u32, _: WPARAM, _: LPARAM, owner: isize) -> i32 {
-        let mut open = TASK_DIALOGS.lock().unwrap();
+    /// What the callback needs; it outlives the TaskDialogIndirect call that uses it.
+    struct Shown<'a> {
+        owner: isize,
+        #[cfg_attr(not(feature = "ui-tests"), allow(dead_code))]
+        options: &'a Value,
+    }
+    unsafe extern "system" fn track(hwnd: HWND, msg: u32, _: WPARAM, _: LPARAM, data: isize) -> i32 {
+        let shown = unsafe { &*(data as *const Shown) };
         match msg as TASKDIALOG_NOTIFICATIONS {
-            TDN_CREATED => open.push((owner, hwnd as isize)),
-            TDN_DESTROYED => open.retain(|(_, d)| *d != hwnd as isize),
+            TDN_CREATED => {
+                TASK_DIALOGS.lock().unwrap().push((shown.owner, hwnd as isize));
+                // The box can be answered through task_dialog_of from here on.
+                #[cfg(feature = "ui-tests")]
+                trace_message(shown.options);
+            }
+            TDN_DESTROYED => TASK_DIALOGS.lock().unwrap().retain(|(_, d)| *d != hwnd as isize),
             _ => {}
         }
         S_OK
@@ -386,12 +397,11 @@ fn task_dialog(owner: isize, a: &Value) -> sync::Result {
     c.pButtons = tbuttons.as_ptr();
     c.nDefaultButton = TASK_BUTTON_FIRST + a.get("defaultId").and_then(Value::as_u64).unwrap_or(0) as i32;
     c.pszVerificationText = check.as_ref().map_or(std::ptr::null(), |v| v.as_ptr());
+    let shown = Shown { owner, options: a };
     c.pfCallback = Some(track);
-    c.lpCallbackData = owner;
+    c.lpCallbackData = &shown as *const Shown as isize;
 
     let (mut pressed, mut checked) = (0i32, 0i32);
-    #[cfg(feature = "ui-tests")]
-    trace_message(a);
     let hr = unsafe { TaskDialogIndirect(&c, &mut pressed, std::ptr::null_mut(), &mut checked) };
     if hr < 0 {
         return Err(sync::err("EIO", format!("TaskDialogIndirect failed: {hr:#x}")));
