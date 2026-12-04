@@ -26,14 +26,6 @@ const STEP_BUDGET = 10000;
 
 let app;
 
-test.before(async () => {
-  app = new TauriApplication({ src: 'se', interpreter: true });
-  await app.start();
-  await app.client.execute(() => D.prf.indentOnOpen(0));
-});
-
-test.after.always(async () => { if (app) await app.stop(); });
-
 // Closes every pane, clears the stack and restores the default preferences, main window size
 // and editor window rect, whatever state a row left.
 const reset = async () => {
@@ -46,6 +38,16 @@ const reset = async () => {
   await c.setWindowRect(null, null, 1000, 700);
   await settle(app);
 };
+
+test.before(async () => {
+  app = new TauriApplication({ src: 'se', interpreter: true });
+  await app.start();
+  await app.client.execute(() => D.prf.indentOnOpen(0));
+  // The model starts every row at 1000x700, also when --match runs a single row.
+  await reset();
+});
+
+test.after.always(async () => { if (app) await app.stop(); });
 
 const runRow = async (t, row) => {
   const actions = matrixScript(row);
@@ -74,5 +76,5 @@ const runRow = async (t, row) => {
 
 for (const row of matrixRows()) {
   const name = Object.entries(row).map(([k, v]) => `${k}=${v}`).join(' ');
-  test(`matrix ${name}`, (t) => runRow(t, row));
+  test.serial(`matrix ${name}`, (t) => runRow(t, row));
 }
