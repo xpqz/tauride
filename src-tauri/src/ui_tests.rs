@@ -131,6 +131,21 @@ pub async fn owned_sheet_focused(window: &WebviewWindow) -> Result<bool, String>
     }).await
 }
 
+/// Whether a visible GTK dialog whose transient parent is `window` holds the
+/// desktop focus.
+#[cfg(target_os = "linux")]
+pub async fn owned_sheet_focused(window: &WebviewWindow) -> Result<bool, String> {
+    let target = window.clone();
+    on_main_thread(window, move || {
+        use gtk::prelude::*;
+        let parent = target.gtk_window().map_err(input_error)?;
+        let parent = parent.upcast_ref::<gtk::Window>();
+        Ok(gtk::Window::list_toplevels().into_iter()
+            .filter_map(|w| w.downcast::<gtk::Dialog>().ok())
+            .any(|d| d.is_visible() && d.is_active() && d.transient_for().as_ref() == Some(parent)))
+    }).await
+}
+
 pub async fn focused(window: &WebviewWindow) -> Result<bool, String> {
     // Tao's is_focused requires keyboard focus on the top-level HWND, but WebView2's
     // child window holds it, so the foreground window is the OS focus on Windows.
@@ -140,7 +155,10 @@ pub async fn focused(window: &WebviewWindow) -> Result<bool, String> {
         let hwnd = window.hwnd().map_err(input_error)?;
         Ok(unsafe { GetForegroundWindow() } as isize == hwnd.0 as isize)
     }
-    #[cfg(all(not(target_os = "macos"), not(windows)))]
+    // A box owned by the window holds the focus for it, as a sheet does on macOS.
+    #[cfg(target_os = "linux")]
+    { Ok(window.is_focused().map_err(input_error)? || owned_sheet_focused(window).await?) }
+    #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
     { window.is_focused().map_err(input_error) }
     #[cfg(target_os = "macos")]
     {
