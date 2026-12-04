@@ -650,10 +650,15 @@ mod tests {
         h.listen("b").unwrap();
         let mut ca = h.connect("a").await;
         let cb = h.connect("b").await;
-        // The two ports accept independently, so the notices come in either order.
-        let mut notices = vec![h.event_for().await, h.event_for().await];
-        notices.sort_by(|x, y| x.0.cmp(&y.0));
-        assert_eq!(notices, [("a".to_string(), Value::Bool(true)), ("b".to_string(), Value::Bool(true))]);
+        // Tauri queues an emit made while another is delivering and replays
+        // it without its target, to every Rust listener. So a window can also
+        // be sent the other window's notice; each must have been sent its own.
+        let mut seen = std::collections::BTreeSet::new();
+        while seen.len() < 2 {
+            let (label, value) = h.event_for().await;
+            assert_eq!(value, Value::Bool(true));
+            seen.insert(label);
+        }
         h.send("b", "{\"for\":\"b\"}").unwrap();
         let mut cb = BufReader::new(cb);
         assert_eq!(read_line(&mut cb).await, "{\"for\":\"b\"}\n");
