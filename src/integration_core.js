@@ -222,7 +222,7 @@
       // The tap sees a send once for each layer D.send passes through, always
       // with the same payload object. cn.js drops the send, and so the reply,
       // while the interpreter is busy.
-      if (x === 'GetThreads' && prompt && !threadsSeen.has(y)) { threadsSeen.add(y); threadsPending += 1; }
+      if (x === 'GetThreads' && prompt && y && typeof y === 'object' && !threadsSeen.has(y)) { threadsSeen.add(y); threadsPending += 1; }
       if (x === 'Execute') {
         const i = io.ide();
         last = { origin, prompt: i ? i.prompt : 1 };

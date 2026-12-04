@@ -696,7 +696,7 @@ test('value asks for a tip and matches the reply by token', async (t) => {
   assert.equal(last(io).err.code, 'prompt');
 });
 
-test('value of a name without a value is not_found once the stack reply passes it', async (t) => {
+test('value of a name without a value is not_found once the threads reply passes it', async (t) => {
   const { io, c } = setup(t, 'observe');
   // A threads request sent earlier is answered first and is not the sentinel's reply.
   // The tap sees one send once per layer D.send passes through, with one payload object.
@@ -710,8 +710,8 @@ test('value of a name without a value is not_found once the stack reply passes i
   c.recv('ReplyGetThreads', { threads: [] });
   assert.equal(last(io).err.code, 'not_found');
   assert.match(last(io).err.message, /nosuch has no value/);
-  // A tip that arrives before the stack reply is the answer, and the late
-  // stack reply does not answer the next request.
+  // A tip that arrives before the threads reply is the answer, and the late
+  // threads reply does not answer the next request.
   await req(c, { id: 2, req: 'value', name: 'foo' });
   c.recv('ValueTip', { token: 7, tip: ['1'], class: 2 });
   assert.deepEqual(last(io), { id: 2, ok: { name: 'foo', tip: ['1'], class: 2 } });
