@@ -26,6 +26,19 @@
   };
   window.addEventListener('error', (e) => rlog('error', `${e.message} at ${e.filename}:${e.lineno}:${e.colno}`, e.error || ''));
   window.addEventListener('unhandledrejection', (e) => rlog('error', 'unhandled rejection:', e.reason));
+  // A copy or cut of an empty selection leaves the clipboard alone. WebKitGTK
+  // 2.52 otherwise takes the clipboard with no data when execCommand copies
+  // nothing, as Edit › Copy does (#232). Handlers that supply their own data,
+  // such as Monaco's, cancel the event first and are unaffected.
+  const nothingSelected = () => {
+    const el = document.activeElement;
+    if (el && typeof el.selectionStart === 'number' && el.selectionStart !== null) return el.selectionStart === el.selectionEnd;
+    const s = document.getSelection();
+    return !s || s.isCollapsed;
+  };
+  ['copy', 'cut'].forEach((type) => window.addEventListener(type, (e) => {
+    if (!e.defaultPrevented && nothingSelected()) e.preventDefault();
+  }));
   ['error', 'warn'].forEach((k) => {
     // eslint-disable-next-line no-console -- the wrapper forwards console output to the host log
     const orig = console[k];
