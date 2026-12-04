@@ -2,7 +2,7 @@ const test = require('ava');
 const { TauriApplication } = require('./_tauri');
 const { initialModel, apply } = require('./_layout');
 const { perform, settle, focusObservable } = require('./_layout_driver');
-const { click, drag } = require('./_utils');
+const { click, drag, moveTo } = require('./_utils');
 
 // Each test is test.failing and reproduces one open Ride bug. Setup failures must not count as the
 // expected failure: they are reported with t.pass, so AVA flags the test as unexpectedly passing.
@@ -34,6 +34,12 @@ const start = async (t, prefs) => {
     D.prf.indentOnOpen(0);
     for (const k of Object.keys(p)) D.prf[k](p[k]);
   }, { floatSingle: 0, ...prefs });
+  // The pointer rests where the last test left it, which may be over the language bar. Its
+  // tooltip hangs over the pane headers, and stays open while the pointer is on it.
+  await moveTo(app.client, await app.client.$('.lm_goldenlayout'));
+  await app.client.waitUntil(() => app.client.execute(() => I.lb_tip.hidden), {
+    timeout: 5000, timeoutMsg: 'the language bar tooltip did not close',
+  });
   return { app, c: app.client, model: initialModel(prefs) };
 };
 
