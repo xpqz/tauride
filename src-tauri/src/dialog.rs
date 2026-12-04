@@ -153,11 +153,11 @@ fn cancellation_index(options: &Value) -> i64 {
     options.get("cancelId").and_then(Value::as_i64).unwrap_or(0)
 }
 
-/// showMessageBox options: type, title, message, detail, buttons, defaultId,
-/// cancelId, checkboxLabel, checkboxChecked. Returns {response,
-/// checkboxChecked}; closing the dialog answers cancelId.
+/// A GTK message box for showMessageBox options: type, title, message, detail,
+/// buttons, defaultId, cancelId, checkboxLabel, checkboxChecked. Button `i`
+/// answers `ResponseType::Other(i)`; closing the box answers DeleteEvent.
 #[cfg(target_os = "linux")]
-pub fn message<R: Runtime>(app: &AppHandle<R>, a: &Value) -> sync::Result {
+fn gtk_message<R: Runtime>(app: &AppHandle<R>, a: &Value) -> (gtk::MessageDialog, Option<gtk::CheckButton>) {
     use gtk::prelude::*;
     let kind = match s(a, "type") {
         Some("error") => gtk::MessageType::Error,
@@ -201,6 +201,25 @@ pub fn message<R: Runtime>(app: &AppHandle<R>, a: &Value) -> sync::Result {
         c.show();
         c
     });
+    (d, check)
+}
+
+/// The showMessageBox answer for a GTK response: {response, checkboxChecked}.
+#[cfg(target_os = "linux")]
+fn gtk_message_answer(a: &Value, r: gtk::ResponseType, check: Option<&gtk::CheckButton>) -> Value {
+    use gtk::prelude::*;
+    let response = match r {
+        gtk::ResponseType::Other(i) => i as i64,
+        _ => cancellation_index(a),
+    };
+    json!({ "response": response, "checkboxChecked": check.is_some_and(|c| c.is_active()) })
+}
+
+/// showMessageBoxSync: blocks until the box is answered.
+#[cfg(target_os = "linux")]
+pub fn message<R: Runtime>(app: &AppHandle<R>, a: &Value) -> sync::Result {
+    use gtk::prelude::*;
+    let (d, check) = gtk_message(app, a);
     let debug = std::env::var_os("RIDE_TAURI_DEBUG").is_some();
     if debug {
         eprintln!("[dialog] message box running");
@@ -211,14 +230,29 @@ pub fn message<R: Runtime>(app: &AppHandle<R>, a: &Value) -> sync::Result {
     if debug {
         eprintln!("[dialog] message box answered {r:?}");
     }
-    let checked = check.map(|c| c.is_active()).unwrap_or(false);
+    let answer = gtk_message_answer(a, r, check.as_ref());
     unsafe { d.destroy() };
-    let cancel = cancellation_index(a);
-    let response = match r {
-        gtk::ResponseType::Other(i) => i as i64,
-        _ => cancel,
-    };
-    Ok(json!({ "response": response, "checkboxChecked": checked }))
+    Ok(answer)
+}
+
+/// showMessageBox: shows the box and returns at once; `reply` gets the answer.
+/// It does not run a nested loop, so the event loop keeps delivering events
+/// and scripts to the webviews while the box is open. Call on the main thread.
+#[cfg(target_os = "linux")]
+pub fn message_async<R: Runtime>(app: &AppHandle<R>, a: &Value, reply: impl FnOnce(sync::Result) + 'static) {
+    use gtk::prelude::*;
+    let (d, check) = gtk_message(app, a);
+    let options = a.clone();
+    let reply = std::cell::RefCell::new(Some(reply));
+    d.connect_response(move |d, r| {
+        let Some(reply) = reply.borrow_mut().take() else { return };
+        let answer = gtk_message_answer(&options, r, check.as_ref());
+        unsafe { d.destroy() };
+        reply(Ok(answer));
+    });
+    #[cfg(feature = "ui-tests")]
+    trace_message(a);
+    d.present();
 }
 
 /// showOpenDialog/showSaveDialog options: title, defaultPath, buttonLabel,

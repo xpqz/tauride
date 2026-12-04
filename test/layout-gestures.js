@@ -19,19 +19,6 @@ const DEFAULT_PREFS = {
 };
 const TIMEOUT = 10000;
 
-// Moves the main window to where floating editors open. macOS opens the main window on the
-// display of the frontmost app's key window, while floating editors, which are its child
-// windows, open at a fixed position. macOS delivers pointer events aimed at a child window on
-// another display than its parent to the window beneath it.
-const onEditorDisplay = async (c) => {
-  const { x, y } = await c.execute(() => D.prf.editWins());
-  await c.setWindowRect(x, y, null, null);
-  await c.waitUntil(async () => {
-    const r = await c.getWindowRect();
-    return r.x === x && r.y === y;
-  }, { timeout: TIMEOUT, interval: 100, timeoutMsg: 'the main window did not move to the editor display' });
-};
-
 const start = async (t, prefs = {}) => {
   const app = new TauriApplication({ src: 'se', interpreter: true });
   t.teardown(() => app.stop());
@@ -42,7 +29,6 @@ const start = async (t, prefs = {}) => {
     D.prf.indentOnOpen(0);
     for (const k of Object.keys(p)) D.prf[k](p[k]);
   }, all);
-  if (process.platform === 'darwin') await onEditorDisplay(c);
   // Native input goes to the window with the OS focus, which cannot be observed without a window
   // manager.
   if (focusObservable()) {
@@ -305,12 +291,13 @@ test('close button on unmodified editor', async (t) => {
   t.false(ide.wins.includes(editor), 'the pane is gone from D.ide.wins');
 });
 
-nativeTest('title bar drag moves floating window', async (t) => {
-  t.timeout(60000);
-  const ctx = await start(t, { floating: 1, floatSingle: 1 });
+// Drags the floating editor's title bar 150 points to the right and checks that the window
+// moved by that much and that the editor's text and selection are unchanged.
+const titleBarDrag = async (t, ctx, prepare = async () => {}) => {
   await act(ctx, { type: 'openEditor', name: 'Moving' });
-  const before = await verify(t, ctx, 'before the drag');
   const label = await ctx.c.execute(() => D.wm.get(D.pwins[0].bwId).label);
+  await prepare(label);
+  const before = await verify(t, ctx, 'before the drag');
   await ctx.c.switchToWindow(label);
   let from;
   let to;
@@ -341,6 +328,74 @@ nativeTest('title bar drag moves floating window', async (t) => {
   );
   t.is(b.text, a.text, 'the editor text is unchanged');
   t.deepEqual(b.selection, a.selection, 'the selection is unchanged');
+  return label;
+};
+
+// The displays in logical points, as WebDriver window rects use them.
+const displays = (c) => c.execute(async () => (await window.__TAURI__.window.availableMonitors())
+  .map((m) => ({
+    x: m.position.x / m.scaleFactor,
+    y: m.position.y / m.scaleFactor,
+    width: m.size.width / m.scaleFactor,
+    height: m.size.height / m.scaleFactor,
+  })));
+const holds = (d, x, y) => x >= d.x && x < d.x + d.width && y >= d.y && y < d.y + d.height;
+
+nativeTest('title bar drag moves floating window', async (t) => {
+  t.timeout(60000);
+  const ctx = await start(t, { floating: 1, floatSingle: 1 });
+  await titleBarDrag(t, ctx);
+});
+
+nativeTest('title bar drag moves floating window on another display than the main window', async (t) => {
+  t.timeout(60000);
+  const ctx = await start(t, { floating: 1, floatSingle: 1 });
+  const all = await displays(ctx.c);
+  if (all.length < 2) {
+    t.log('needs two displays');
+    t.pass();
+    return;
+  }
+  const { x, y } = await ctx.c.execute(() => D.prf.editWins());
+  const other = all.find((d) => !holds(d, x, y));
+  const to = { x: Math.round(other.x + 50), y: Math.round(other.y + 50) };
+  await ctx.c.setWindowRect(to.x, to.y, null, null);
+  await ctx.c.waitUntil(async () => {
+    const r = await ctx.c.getWindowRect();
+    return Math.abs(r.x - to.x) <= 2 && Math.abs(r.y - to.y) <= 2;
+  }, { timeout: TIMEOUT, interval: 100, timeoutMsg: 'the main window did not move to the other display' });
+  await parkPointer(ctx.c);
+  const label = await titleBarDrag(t, ctx);
+  await ctx.c.switchToWindow(label);
+  let editor;
+  try { editor = await ctx.c.getWindowRect(); } finally { await ctx.c.switchToWindow('main'); }
+  const main = await ctx.c.getWindowRect();
+  t.false(holds(other, editor.x, editor.y), 'the editor is not on the main window\'s display');
+  t.true(holds(other, main.x, main.y), 'the main window is on the other display');
+});
+
+nativeTest('title bar drag moves floating window moved to another display', async (t) => {
+  t.timeout(60000);
+  const ctx = await start(t, { floating: 1, floatSingle: 1 });
+  const all = await displays(ctx.c);
+  if (all.length < 2) {
+    t.log('needs two displays');
+    t.pass();
+    return;
+  }
+  const main = await ctx.c.getWindowRect();
+  const other = all.find((d) => !holds(d, main.x, main.y));
+  const to = { x: Math.round(other.x + 50), y: Math.round(other.y + 50) };
+  await titleBarDrag(t, ctx, async (label) => {
+    await ctx.c.switchToWindow(label);
+    try {
+      await ctx.c.setWindowRect(to.x, to.y, null, null);
+      await ctx.c.waitUntil(async () => {
+        const r = await ctx.c.getWindowRect();
+        return Math.abs(r.x - to.x) <= 2 && Math.abs(r.y - to.y) <= 2;
+      }, { timeout: TIMEOUT, interval: 100, timeoutMsg: 'the editor did not move to the other display' });
+    } finally { await ctx.c.switchToWindow('main'); }
+  });
 });
 
 nativeTest('edge drag resizes main window', async (t) => {

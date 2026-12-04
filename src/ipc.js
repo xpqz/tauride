@@ -119,7 +119,9 @@
       show: false,
       fullscreen: false,
       fullscreenable: false,
-      parent: D.wm.main(),
+      // macOS delivers the pointer events aimed at a child window on another display than its
+      // parent to the window beneath it, so there editors have no parent.
+      parent: D.mac ? undefined : D.wm.main(),
       alwaysOnTop: false,
       webPreferences: {
         contextIsolation: false,

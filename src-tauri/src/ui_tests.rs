@@ -131,6 +131,21 @@ pub async fn owned_sheet_focused(window: &WebviewWindow) -> Result<bool, String>
     }).await
 }
 
+/// Whether a visible GTK dialog whose transient parent is `window` holds the
+/// desktop focus.
+#[cfg(target_os = "linux")]
+pub async fn owned_sheet_focused(window: &WebviewWindow) -> Result<bool, String> {
+    let target = window.clone();
+    on_main_thread(window, move || {
+        use gtk::prelude::*;
+        let parent = target.gtk_window().map_err(input_error)?;
+        let parent = parent.upcast_ref::<gtk::Window>();
+        Ok(gtk::Window::list_toplevels().into_iter()
+            .filter_map(|w| w.downcast::<gtk::Dialog>().ok())
+            .any(|d| d.is_visible() && d.is_active() && d.transient_for().as_ref() == Some(parent)))
+    }).await
+}
+
 pub async fn focused(window: &WebviewWindow) -> Result<bool, String> {
     // Tao's is_focused requires keyboard focus on the top-level HWND, but WebView2's
     // child window holds it, so the foreground window is the OS focus on Windows.
@@ -140,7 +155,10 @@ pub async fn focused(window: &WebviewWindow) -> Result<bool, String> {
         let hwnd = window.hwnd().map_err(input_error)?;
         Ok(unsafe { GetForegroundWindow() } as isize == hwnd.0 as isize)
     }
-    #[cfg(all(not(target_os = "macos"), not(windows)))]
+    // A box owned by the window holds the focus for it, as a sheet does on macOS.
+    #[cfg(target_os = "linux")]
+    { Ok(window.is_focused().map_err(input_error)? || owned_sheet_focused(window).await?) }
+    #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
     { window.is_focused().map_err(input_error) }
     #[cfg(target_os = "macos")]
     {
@@ -179,7 +197,7 @@ fn native_input() -> Result<Enigo, String> {
     }).map_err(input_error)
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 async fn on_main_thread<T: Send + 'static>(
     window: &WebviewWindow,
     action: impl FnOnce() -> Result<T, String> + Send + 'static,
@@ -234,6 +252,33 @@ pub async fn ui_test_cancel_file_dialog(app: AppHandle, window: WebviewWindow, t
     }
     #[cfg(not(target_os = "macos"))]
     { let _ = (app, window, target_label); Err("Native file picker cancellation test is only supported on macOS".into()) }
+}
+
+/// Answers the GTK message box whose transient parent is the target window
+/// (the calling window if none is named) with button `response`, or closes it
+/// when `response` is negative. Fails if the window has no such box. Linux only.
+#[tauri::command]
+pub async fn ui_test_answer_message(app: AppHandle, window: WebviewWindow, response: i32, target_label: Option<String>) -> Result<(), String> {
+    let target = if let Some(label) = target_label {
+        app.get_webview_window(&label).ok_or_else(|| format!("no window {label}"))?
+    } else { window };
+    #[cfg(target_os = "linux")]
+    {
+        let owner = target.clone();
+        on_main_thread(&target, move || {
+            use gtk::prelude::*;
+            let parent = owner.gtk_window().map_err(input_error)?;
+            let parent = parent.upcast_ref::<gtk::Window>();
+            let dialog = gtk::Window::list_toplevels().into_iter()
+                .filter_map(|w| w.downcast::<gtk::MessageDialog>().ok())
+                .find(|d| d.is_visible() && d.transient_for().as_ref() == Some(parent))
+                .ok_or("The window has no native message box")?;
+            dialog.response(if response < 0 { gtk::ResponseType::DeleteEvent } else { gtk::ResponseType::Other(response as u16) });
+            Ok(())
+        }).await
+    }
+    #[cfg(not(target_os = "linux"))]
+    { let _ = (target, response); Err("Answering a native message box is only supported on Linux".into()) }
 }
 
 #[tauri::command]

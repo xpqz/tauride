@@ -4,7 +4,13 @@ const { keys } = require('./_utils');
 const { TauriApplication } = require('./_tauri');
 const processes = require('./_processes');
 
-const nativeTest = process.platform === 'darwin' ? test : test.skip;
+const { focusObservable } = require('./_layout_driver');
+
+// These answer the box with native keys, which reach a Linux box only when a
+// window manager gives it the focus.
+const nativeTest = process.platform === 'darwin'
+  || (process.platform === 'linux' && focusObservable()) ? test : test.skip;
+const pickerTest = process.platform === 'darwin' ? test : test.skip;
 test.beforeEach(async (t) => {
   t.context.owned = [];
   t.context.app = new TauriApplication({ src: 'se', interpreter: true });
@@ -28,6 +34,64 @@ async function shown(t, marker, offset, owner) {
     const label = target || window.__TAURI_INTERNALS__.metadata.currentWindow.label;
     return (await window.__TAURI_INTERNALS__.invoke('ui_test_window_state', { label })).sheetFocused;
   }, owner), { timeout: 10000, timeoutMsg: 'The owning native sheet did not become visible and focused' });
+}
+
+// On Linux the test answers the box through the window it belongs to, so a
+// window manager is not needed. Finding the box that way checks that its
+// transient parent is the window that asked.
+const linuxTest = process.platform === 'linux' ? test : test.skip;
+const answerMessage = (c, response) => c.execute(
+  (r) => window.__TAURI_INTERNALS__.invoke('ui_test_answer_message', { response: r }),
+  response,
+);
+const answerOf = async (c) => {
+  await c.waitUntil(() => c.execute(() => window.nativeServiceAnswer !== null), { timeout: 10000 });
+  return c.execute(() => window.nativeServiceAnswer);
+};
+const dialogShown = (app, offset) => app.client.waitUntil(
+  () => app.output.slice(offset).includes('[ui-test-dialog]'),
+  { timeout: 10000 },
+);
+
+linuxTest('interpreter output keeps arriving while a native message box is open', async (t) => {
+  const { app } = t.context; const c = app.client; const offset = app.output.length;
+  await c.execute(() => {
+    window.nativeServiceAnswer = null;
+    D.el.dialog.showMessageBox(D.wm.main().native, {
+      title: 'Rich native QA',
+      message: 'Choose an action',
+      buttons: ['First', 'Second', 'Cancel'],
+      cancelId: 2,
+    }).then((answer) => { window.nativeServiceAnswer = answer; });
+  });
+  await dialogShown(app, offset);
+  await c.execute(() => D.send('Execute', { text: "      'native','247'\n", trace: 0 }));
+  await c.waitUntil(
+    () => c.execute(() => D.ide.wins[0].me.getModel().getLinesContent().includes('native247')),
+    { timeout: 10000, timeoutMsg: 'Interpreter output did not arrive while the box was open' },
+  );
+  t.is(await c.execute(() => window.nativeServiceAnswer), null, 'the box is still open');
+  await answerMessage(c, 1);
+  t.deepEqual(await answerOf(c), { response: 1, checkboxChecked: false });
+});
+
+for (const [kind, options, closed] of [
+  ['an OK alert', { buttons: ['OK'] }, 0],
+  ['a confirmation', { buttons: ['Yes', 'No'], cancelId: 1 }, 1],
+]) {
+  linuxTest(`${kind} belongs to its window and closing it answers cancelId`, async (t) => {
+    const { app } = t.context; const c = app.client;
+    const offset = app.output.length;
+    await c.execute((o) => {
+      window.nativeServiceAnswer = null;
+      const box = { title: 'Native QA', message: 'Answer this', ...o };
+      D.el.dialog.showMessageBox(D.wm.main().native, box)
+        .then((answer) => { window.nativeServiceAnswer = answer; });
+    }, options);
+    await dialogShown(app, offset);
+    await answerMessage(c, -1);
+    t.deepEqual(await answerOf(c), { response: closed, checkboxChecked: false });
+  });
 }
 
 nativeTest('plain native OK alert leaves JavaScript responsive until Enter', async (t) => {
@@ -63,7 +127,7 @@ nativeTest('simple native confirmation leaves JavaScript responsive until Escape
   t.is(await c.execute(() => window.nativeServiceAnswer.response), 1);
 });
 
-nativeTest('native file picker stays responsive and native Cancel returns no paths', async (t) => {
+pickerTest('native file picker stays responsive and native Cancel returns no paths', async (t) => {
   const { app } = t.context; const c = app.client; const offset = app.output.length;
   await c.execute(() => {
     window.nativeServiceAnswer = null;
