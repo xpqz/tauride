@@ -136,6 +136,7 @@ if (window.__RIDE__) {
         }
       },
       stack: () => D.send('GetSIStack', {}),
+      threads: () => D.send('GetThreads', {}),
       // An error the interpreter has just reported is still being captured.
       lastError: async (id) => {
         if (!errorCapture) return null;

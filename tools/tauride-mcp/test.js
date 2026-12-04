@@ -286,8 +286,10 @@ const handle = (f, send, level) => {
     case 'stack': return ok({ stack: state.tracer ? [{ description: `${state.tracer.name}[${state.wins[state.tracer.token].currentLine}]` }] : [] });
     case 'value': {
       if (typeof f.name !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(f.name)) return err('bad_request', 'value takes a name');
+      if (f.name === 'timeout') return ok({ tip: [String(f.timeout)], class: 2 });
       if (state.tracer && f.name === 'n') return ok({ tip: [String(state.tracer.arg)], class: 2 });
-      return ok({ tip: state.vars[f.name] === undefined ? [] : [state.vars[f.name]], class: 2 });
+      if (state.vars[f.name] === undefined) return err('not_found', `${f.name} has no value`);
+      return ok({ tip: [state.vars[f.name]], class: 2 });
     }
     case 'wait': {
       const w = {
@@ -570,6 +572,7 @@ test('trace, stack and value follow a suspended function', async () => {
   assert.equal(tr.currentLine, 1);
   assert.deepEqual(await runJSON(['stack']), { stack: [{ description: 'g[1]' }] });
   assert.equal((await run(['value', 'n'])).out, '5\n');
+  assert.equal((await run(['--timeout', '4321', 'value', 'timeout'])).out, '4321\n'); // --timeout bounds value like the others
   assert.deepEqual(await runJSON(['trace', `${tr.token}`, 'step_over']), { highlight: { token: tr.token, line: 2 } });
   assert.deepEqual(await runJSON(['stack']), { stack: [{ description: 'g[2]' }] });
   assert.deepEqual(await runJSON(['trace', `${tr.token}`, 'continue']), { closed: true });

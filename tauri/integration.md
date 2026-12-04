@@ -292,7 +292,7 @@ Already-dispatched interpreter actions are not interrupted by revocation.
 | `stops` | control | `token`, `lines` | sets the stop lines in that window as a margin click would (`SetLineAttributes` for tracers, saved with the editor otherwise); returns `{stops}` |
 | `trace` | control | `token`, `action` | one of `step_into`, `step_over`, `continue`, `continue_trace`, `back`, `forward`, `cutback`, `restart`, `edit`; runs the matching Ride command on that window; returns the next `{highlight}` for it, or `{closed: true}`, or `{prompt}` if the session prompt changed first, within `timeout` |
 | `stack` | observe | | the `ReplyGetSIStack` payload |
-| `value` | observe | `name` | the `ValueTip` text for that name in the current frame (names only; expressions are `bad_request`) |
+| `value` | observe | `name` | the `ValueTip` text for that name in the current frame (names only; expressions are `bad_request`). The interpreter sends no tip for a name without a value, so `value` follows the tip request with a `GetThreads` and answers `not_found` when that reply arrives first |
 | `last_error` | observe | `error_id` (optional, such as `error-3`) | the frozen diagnostic context of the latest captured error, or of that error, waiting up to a second for an error still being captured: the same bundle the error explanation providers receive, with `stale` set once execution has moved on; `not_found` when no such error has been captured |
 | `wait` | observe | `since` (seq, default the latest), `kinds`, `origin`, `prefix`, `timeout` | long-poll: the first event after `since` that matches, else `err timeout`; this is how an agent waits for the next `⍝ Claude:` line without polling |
 

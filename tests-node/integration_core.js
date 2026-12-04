@@ -34,6 +34,7 @@ const fake = (over) => {
     stops(token, lines) { io.calls.push(['stops', token, lines]); return [...lines].sort((a, b) => a - b); },
     trace(token, action) { io.calls.push(['trace', token, action]); },
     stack() { io.calls.push(['stack']); },
+    threads() { io.calls.push(['threads']); io.core.sent('GetThreads', {}); },
     value(name) { io.calls.push(['value', name]); return 7; },
     confirmNeeded: () => false,
     confirm: async () => true,
@@ -676,7 +677,7 @@ test('stack returns the ReplyGetSIStack payload', async (t) => {
 test('value asks for a tip and matches the reply by token', async (t) => {
   const { io, c } = setup(t, 'observe');
   await req(c, { id: 1, req: 'value', name: 'foo' });
-  assert.deepEqual(io.calls, [['value', 'foo']]);
+  assert.deepEqual(io.calls, [['value', 'foo'], ['threads']]);
   c.recv('ValueTip', { token: 6, tip: ['other'], class: 2 }); // a hover's
   assert.equal(replies(io).length, 0);
   c.recv('ValueTip', {
@@ -685,14 +686,50 @@ test('value asks for a tip and matches the reply by token', async (t) => {
   assert.deepEqual(last(io), { id: 1, ok: { name: 'foo', tip: ['1 2 3'], class: 2 } });
   // A name inside ⎕SE is asked for; a system name is not, as the interpreter never answers.
   await req(c, { id: 2, req: 'value', name: '⎕SE.bar' });
-  assert.deepEqual(io.calls.at(-1), ['value', '⎕SE.bar']);
+  assert.deepEqual(io.calls.at(-2), ['value', '⎕SE.bar']);
   await req(c, { id: 3, req: 'value', name: '⎕PW' });
   assert.equal(last(io).err.code, 'bad_request');
   assert.match(last(io).err.message, /system name/);
-  assert.deepEqual(io.calls.at(-1), ['value', '⎕SE.bar']);
+  assert.deepEqual(io.calls.at(-2), ['value', '⎕SE.bar']);
   prompt(c, 0);
   await req(c, { id: 4, req: 'value', name: 'foo' });
   assert.equal(last(io).err.code, 'prompt');
+});
+
+test('value of a name without a value is not_found once the stack reply passes it', async (t) => {
+  const { io, c } = setup(t, 'observe');
+  // A threads request sent earlier is answered first and is not the sentinel's reply.
+  // The tap sees one send once per layer D.send passes through, with one payload object.
+  const earlier = {};
+  io.core.sent('GetThreads', earlier);
+  io.core.sent('GetThreads', earlier);
+  await req(c, { id: 1, req: 'value', name: 'nosuch' });
+  assert.equal(replies(io).length, 0);
+  c.recv('ReplyGetThreads', { threads: [] });
+  assert.equal(replies(io).length, 0);
+  c.recv('ReplyGetThreads', { threads: [] });
+  assert.equal(last(io).err.code, 'not_found');
+  assert.match(last(io).err.message, /nosuch has no value/);
+  // A tip that arrives before the stack reply is the answer, and the late
+  // stack reply does not answer the next request.
+  await req(c, { id: 2, req: 'value', name: 'foo' });
+  c.recv('ValueTip', { token: 7, tip: ['1'], class: 2 });
+  assert.deepEqual(last(io), { id: 2, ok: { name: 'foo', tip: ['1'], class: 2 } });
+  await req(c, { id: 3, req: 'value', name: 'nosuch' });
+  c.recv('ReplyGetThreads', { threads: [] }); // answers request 2's
+  assert.equal(last(io).id, 2);
+  c.recv('ReplyGetThreads', { threads: [] });
+  assert.equal(last(io).err.code, 'not_found');
+});
+
+test('value honours the request timeout', async (t) => {
+  const { io, c } = setup(t, 'observe');
+  await req(c, {
+    id: 1, req: 'value', name: 'foo', timeout: 20,
+  });
+  await new Promise((r) => { setTimeout(r, 60); });
+  assert.equal(last(io).err.code, 'timeout');
+  assert.match(last(io).err.message, /within 20 ms/);
 });
 
 test('interrupt reports the prompt and is never confirmed', async (t) => {
