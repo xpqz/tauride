@@ -270,7 +270,7 @@ is not listed because cargo-llvm-cov excludes files named `tests`.
 `coverage:unit` runs `test:unit` under c8 (configuration in `.c8rc.json`) and
 writes `_/coverage/unit/lcov.info` and an HTML report. c8 attributes coverage by
 script URL. Frontend files that the tests `require` are attributed directly
-(`src/agent_core.js`, `error_context.js`, `help_local.js`,
+(`src/integration_core.js`, `error_context.js`, `help_local.js`,
 `silex.js`, and the pure modules the page scripts use: `cn_core.js`, `wm_core.js`,
 `prf_core.js`, `menu_dsl.js`, `prf_shc_core.js`, `tauri/shim_core.js`,
 `tauri/sourcemap.js`). Files loaded into a `vm` context by
@@ -559,7 +559,7 @@ Any local tool, such as an agent like Claude Code, can work in the same
 session as you: it runs lines at your prompt, drives your tracer, and reads
 what you typed and what the interpreter answered. Tauride stays the only
 thing talking to the interpreter; the tool attaches to Tauride over a local
-socket. The design and the wire format are in `agent-pairing.md`.
+socket. The design and the wire format are in `integration.md`.
 
 **Switching on.** Off by default. Per session, the Integration menu offers
 one of three levels as radio items. *Off* closes the socket. *Read Only*

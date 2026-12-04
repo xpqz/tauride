@@ -1,10 +1,10 @@
 // npm run test:unit
-// The pure part of the agent tap (src/agent_core.js) over a fake session:
+// The pure part of the agent tap (src/integration_core.js) over a fake session:
 // the test feeds protocol messages and socket frames and reads what the core
 // sent to the client, handed to the transcript and asked the IDE to do.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const core = require('../src/agent_core');
+const core = require('../src/integration_core');
 
 const fake = (over) => {
   const io = {

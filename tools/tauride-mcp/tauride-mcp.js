@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // CLI and MCP stdio adapter for the Tauride agent socket: the client side of
-// the wire format sections in tauri/agent-pairing.md. One file, no dependencies.
+// the wire format sections in tauri/integration.md. One file, no dependencies.
 const fs = require('fs');
 const net = require('net');
 const os = require('os');

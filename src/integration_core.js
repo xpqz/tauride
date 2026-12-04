@@ -1,10 +1,10 @@
-// Agent pairing (tauri/agent-pairing.md): the part of the tap that needs
+// Agent pairing (tauri/integration.md): the part of the tap that needs
 // neither the DOM nor Tauri, so `npm run test:unit` can drive it
 // with fake protocol messages: frame validation, the request table with its
 // levels, the execute/answer correlation, the correlations behind edit, save,
 // trace, stack and value, the event ring, the transcript batches and the wait
 // matcher. It loads as a plain script in the webview (D.agentCore) and as a
-// module in node. src/agent.js supplies the io callbacks and feeds it the
+// module in node. src/integration.js supplies the io callbacks and feeds it the
 // D.recv/D.send traffic and the socket's lines.
 (function agentCoreModule(root) {
   const RING = 1000; // events kept for tail and since; the file has the rest

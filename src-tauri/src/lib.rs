@@ -1,6 +1,6 @@
-mod agent;
 mod dialog;
 mod fonts;
+mod integration;
 mod menu;
 mod native_services;
 mod net;
@@ -282,7 +282,7 @@ pub fn run() {
         .manage(net::Net::default())
         .manage(proc::Procs::default())
         .manage(ssh::Ssh::<tauri::Wry>::default())
-        .manage(agent::Agent::default())
+        .manage(integration::Agent::default())
         .manage(transcript::Transcript::default())
         .invoke_handler(tauri::generate_handler![
             fonts::list_apl_fonts,
@@ -324,9 +324,9 @@ pub fn run() {
             ssh::ssh_forward_out,
             ssh::ssh_forward_in,
             ssh::ssh_end,
-            agent::agent_listen,
-            agent::agent_close,
-            agent::agent_send,
+            integration::agent_listen,
+            integration::agent_close,
+            integration::agent_send,
             transcript::transcript_append,
             transcript::transcript_status,
             winstate::save_win,
@@ -381,7 +381,7 @@ pub fn run() {
         .run(|_app, _event| {
             if let tauri::RunEvent::Exit = _event {
                 proc::kill_all(_app);
-                agent::cleanup_all(_app);
+                integration::cleanup_all(_app);
             }
             // Clicking the Dock icon with no session window open starts one.
             #[cfg(target_os = "macos")]
