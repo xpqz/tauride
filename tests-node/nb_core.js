@@ -429,7 +429,8 @@ test('prepareSession clears silently, then sets the directory silently', async (
 
 test('prepareSession without a directory only clears', async () => {
   const calls = [];
-  await nb.prepareSession((expr, opts) => { calls.push([expr, opts || {}]); return Promise.resolve(); }, null);
+  const silex = (expr, opts) => { calls.push([expr, opts || {}]); return Promise.resolve(); };
+  await nb.prepareSession(silex, null);
   assert.deepEqual(calls, [[')clear', { raw: true }]]);
 });
 

@@ -76,12 +76,15 @@ test('File menu items follow the platform and whether the interpreter is local',
   const file = (options) => plain(setup(options).defaultMenu().find((x) => x[''] === '&File').items.map((x) => x['']));
   assert.deepEqual(
     file({ platform: 'win' }),
-    ['&Open...', '&New Session...', 'New &Item...', '&Link Folder...', '-', '&Quit'],
+    ['&Open...', '&Open Notebook...', '&New Session...', 'New &Item...', '&Link Folder...', '-', '&Quit'],
   );
-  assert.deepEqual(file({ platform: 'win', local: false }), ['&New Session...', 'New &Item...', '-', '&Quit']);
+  assert.deepEqual(
+    file({ platform: 'win', local: false }),
+    ['&Open Notebook...', '&New Session...', 'New &Item...', '-', '&Quit'],
+  );
   assert.deepEqual(
     file({ platform: 'mac' }),
-    ['&Open...', '&New Session...', 'New &Item...', '&Link Folder...'],
+    ['&Open...', '&Open Notebook...', '&New Session...', 'New &Item...', '&Link Folder...'],
     'macOS Quit lives in the application menu',
   );
   assert.ok(setup({ platform: 'win' }).defaultMenu().find((x) => x[''] === '&Help').items
@@ -125,7 +128,7 @@ test('Windows and Linux build the HTML bar, with access keys, separators and sub
     assert.equal(api.dom.doc(api.menu('File')).find('.m-opener u').first().text(), 'F', 'access key underlined');
     assert.deepEqual(
       api.labels(api.menu('File')),
-      ['Open...', 'New Session...', 'New Item...', 'Link Folder...', 'Quit'],
+      ['Open...', 'Open Notebook...', 'New Session...', 'New Item...', 'Link Folder...', 'Quit'],
     );
     assert.equal(api.dom.doc(api.menu('File')).find('> .m-box > hr').length, 1);
     const action = api.menu('Action');
@@ -308,8 +311,9 @@ test('keyboard navigation moves within, between and into menus', () => {
   assert.deepEqual(api.opened(), ['File']);
   assert.equal(api.focusedLabel(), 'Open...', 'opening a menu focuses its first item');
   api.dom.press('ArrowDown');
-  assert.equal(api.focusedLabel(), 'New Session...');
-  api.dom.press('ArrowDown'); api.dom.press('ArrowDown'); api.dom.press('ArrowDown');
+  assert.equal(api.focusedLabel(), 'Open Notebook...');
+  api.dom.press('ArrowDown'); api.dom.press('ArrowDown');
+  api.dom.press('ArrowDown'); api.dom.press('ArrowDown');
   assert.equal(api.focusedLabel(), 'Quit', 'separators are skipped');
   api.dom.press('ArrowDown');
   assert.equal(api.focusedLabel(), 'Open...', 'Down wraps from the last item to the first');
