@@ -80,8 +80,16 @@ or interpreter, including session, editor, tokenizer, floating-window IPC and
 app lifecycle checks. CI runs these regressions and the connection-screen cases
 under Xvfb on Linux, and compiles the test app on all three platforms. The `ui-linux`
 job installs a pinned Dyalog package and runs the full interpreter suite and
-`test:layout` under Xvfb. macOS and Windows run the interpreter suite only where
-Dyalog is installed.
+`test:layout` under Xvfb, with openbox managing the windows. macOS and Windows run
+the interpreter suite only where Dyalog is installed.
+
+Without a window manager, an X11 display gives no window focus and does not
+maximise or make windows fullscreen, so the tests that check those skip their
+checks unless `RIDE_TEST_WM` is set. `tools/with-wm.sh <command>` starts openbox
+in the current display, waits until it manages the display, and runs the command
+with `RIDE_TEST_WM=1`:
+
+    xvfb-run --auto-servernum -s "-screen 0 1920x1200x24" dbus-run-session -- tools/with-wm.sh npm test
 
 The UI runner stages the frontend and builds with Cargo's `ui-tests` feature into
 `src-tauri/target/ui-tests`. This enables a loopback WebDriver server and test-only
