@@ -8,6 +8,8 @@ D.Ed = function Ed(ide, opts) { // constructor
   ed.name = opts.name;
   ed.title = ed.name;
   ed.tc = opts.tc;
+  // The interpreter's prompt type as this editor last heard it.
+  ed.promptType = opts.promptType;
   ed.decorations = [];
   ed.hlDecorations = [];
   ed.stopDecorations = [];
@@ -541,6 +543,7 @@ D.Ed.prototype = {
     }
   },
   prompt(x) {
+    this.promptType = x;
     this.setRO(this.tc || !x);
     this.setPendent(!x);
   },

@@ -342,3 +342,68 @@ test(
     await c.switchToWindow(main);
   },
 );
+
+const focusedEditorLines = (c) => c.execute(() => Object.values(D.ide.wins)
+  .find((w) => w !== D.ide.wins[0] && w.me && w.hasFocus()).me.getValue()
+  .split(/\r?\n/).map((line) => line.trimStart().replace(/^⍝ +/, '⍝ ')));
+
+test(
+  'a pf key pressed while the interpreter is busy waits for it, docked and floating',
+  async (t) => {
+    const c = t.context.app.client;
+    const main = await c.getWindowHandle();
+    const promptType = (type) => c.execute(
+      (x) => D.ide.handlers.SetPromptType.call(D.ide, { type: x }),
+      type,
+    );
+    await c.execute(() => {
+      const pf = D.prf.pfkeys();
+      pf[3] = '<AO>';
+      D.prf.pfkeys(pf);
+      D.prf.indentOnOpen(0);
+    });
+    const busyThenReady = async (editorWindow, name, text) => {
+      await c.switchToWindow(main);
+      await promptType(0);
+      await c.switchToWindow(editorWindow);
+      await c.execute(() => D.commands.PF3());
+      await new Promise((resolve) => { setTimeout(resolve, 500); });
+      t.deepEqual(await focusedEditorLines(c), [name, text], `${name}: nothing happens while busy`);
+      await c.switchToWindow(main);
+      await promptType(1);
+      await c.switchToWindow(editorWindow);
+      await c.waitUntil(async () => (await focusedEditorLines(c))[1] === `⍝ ${text}`, {
+        timeout: 10000, timeoutMsg: `${name}: PF3 did not act once the interpreter was ready`,
+      });
+      t.deepEqual(await focusedEditorLines(c), [name, `⍝ ${text}`]);
+    };
+
+    await keys(c, ')ED m', Key.Enter);
+    await waitForEditor(c);
+    await keys(c, Key.Enter, 'pq');
+    await c.waitUntil(async () => (await focusedEditorLines(c))[1] === 'pq');
+    await busyThenReady(main, 'm', 'pq');
+    await keys(c, Key.Escape);
+    await waitForPrompt(c);
+
+    await c.execute(() => { D.prf.floating(1); });
+    await keys(c, ')ED n', Key.Enter);
+    let floating;
+    await c.waitUntil(async () => {
+      for (const handle of (await c.getWindowHandles()).filter((h) => h !== main)) {
+        await c.switchToWindow(handle);
+        const ready = await c.execute(() => typeof D !== 'undefined' && D.ide
+          && Object.values(D.ide.wins).some((w) => w !== D.ide.wins[0] && w.name === 'n'
+            && w.me && w.me.getModel() && w.me.getModel().getLineContent(1).trim() === 'n'));
+        if (ready) { floating = handle; return true; }
+      }
+      return false;
+    }, { timeout: 10000, timeoutMsg: 'Floating n editor did not initialize' });
+    await waitForEditor(c);
+    await keys(c, Key.Enter, 'rs');
+    await c.waitUntil(async () => (await focusedEditorLines(c))[1] === 'rs');
+    await busyThenReady(floating, 'n', 'rs');
+    await keys(c, Key.Escape);
+    await c.switchToWindow(main);
+  },
+);
