@@ -159,25 +159,21 @@ const inEditor = (c) => c.execute(() => {
 // Ride rebinds a tab press to focus its editor (src/ide.js), so a layout gesture on an editor is
 // expected to leave the keyboard focus in that editor.
 const focusAfterGesture = (gesture) => async (t) => {
-  await reproduce(t, async () => {
-    const ctx = await start(t, {});
-    if (focusObservable()) {
-      await ctx.c.waitUntil(() => ctx.c.execute(async () => {
-        await window.__TAURI__.webviewWindow.getCurrentWebviewWindow().setFocus();
-        const { label } = window.__TAURI_INTERNALS__.metadata.currentWindow;
-        return (await window.__TAURI_INTERNALS__.invoke('ui_test_window_state', { label })).focused;
-      }), { timeout: 10000, timeoutMsg: 'The main window did not take the OS focus' });
-    }
-    await act(ctx, { type: 'openEditor', name: 'Focus1' });
-    await settle(ctx.app);
-    must(await inEditor(ctx.c), 'the editor has the keyboard focus before the gesture');
-    await gesture(ctx);
-    await settle(ctx.app);
-    return ctx;
-  }, async ({ c }) => {
-    t.true(await inEditor(c), 'document.activeElement lies inside the editor after the gesture');
-  });
+  const ctx = await start(t, {});
+  await ctx.c.waitUntil(() => ctx.c.execute(async () => {
+    await window.__TAURI__.webviewWindow.getCurrentWebviewWindow().setFocus();
+    const { label } = window.__TAURI_INTERNALS__.metadata.currentWindow;
+    return (await window.__TAURI_INTERNALS__.invoke('ui_test_window_state', { label })).focused;
+  }), { timeout: 10000, timeoutMsg: 'The main window did not take the OS focus' });
+  await act(ctx, { type: 'openEditor', name: 'Focus1' });
+  await settle(ctx.app);
+  must(await inEditor(ctx.c), 'the editor has the keyboard focus before the gesture');
+  await gesture(ctx);
+  await settle(ctx.app);
+  t.true(await inEditor(ctx.c), 'document.activeElement lies inside the editor after the gesture');
 };
+// The fix refocuses only a document that has the OS focus.
+const focusTest = focusObservable() ? test : test.skip;
 const visibleCentre = (c, selector, text) => c.execute((sel, name) => {
   const el = [...document.querySelectorAll(sel)].filter((e) => e.getBoundingClientRect().width > 0
     && (name == null || e.textContent.trim() === name))[0];
@@ -186,7 +182,7 @@ const visibleCentre = (c, selector, text) => c.execute((sel, name) => {
   return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
 }, selector, text || null);
 
-test.failing('#208 keyboard focus is lost after a tab drag', focusAfterGesture(async ({ c }) => {
+focusTest('#208 keyboard focus is kept after a tab drag', focusAfterGesture(async ({ c }) => {
   // The held tab's stack is removed, so the session spans the layout: drop on its bottom 25%.
   const root = await c.execute(() => {
     const b = document.querySelector('.lm_goldenlayout').getBoundingClientRect();
@@ -197,11 +193,11 @@ test.failing('#208 keyboard focus is lost after a tab drag', focusAfterGesture(a
   await drag(c, await visibleCentre(c, '.lm_tab', 'Focus1'), { x: root.left + root.width / 2, y: root.top + root.height * 0.875 }, { steps: 30 });
 }));
 
-test.failing('#208 keyboard focus is lost after the maximise button', focusAfterGesture(async ({ c }) => {
+focusTest('#208 keyboard focus is kept after the maximise button', focusAfterGesture(async ({ c }) => {
   await click(c, await visibleCentre(c, '.lm_maximise'));
 }));
 
-test.failing('#208 keyboard focus is lost after the restore button', focusAfterGesture(async (ctx) => {
+focusTest('#208 keyboard focus is kept after the restore button', focusAfterGesture(async (ctx) => {
   const { c } = ctx;
   await click(c, await visibleCentre(c, '.lm_maximise'));
   ctx.model = apply(ctx.model, { type: 'maximise', id: ctx.model.panes[0].id });
@@ -210,3 +206,30 @@ test.failing('#208 keyboard focus is lost after the restore button', focusAfterG
   must(await inEditor(c), 'the editor has the keyboard focus again before the restore click');
   await click(c, await visibleCentre(c, '.lm_maximise'));
 }));
+
+focusTest('#208 maximising another stack does not move the focus into the pane it hides', async (t) => {
+  const ctx = await start(t, {});
+  const { c } = ctx;
+  await act(ctx, { type: 'openEditor', name: 'Focus1' });
+  await settle(ctx.app);
+  const root = await c.execute(() => {
+    const b = document.querySelector('.lm_goldenlayout').getBoundingClientRect();
+    return {
+      left: b.left, top: b.top, width: b.width, height: b.height,
+    };
+  });
+  await drag(c, await visibleCentre(c, '.lm_tab', 'Focus1'), { x: root.left + root.width / 2, y: root.top + root.height * 0.875 }, { steps: 30 });
+  await settle(ctx.app);
+  await act(ctx, { type: 'focus', id: 'session' });
+  const inSession = () => c.execute(() => D.ide.wins[0].dom.contains(document.activeElement));
+  must(await inSession(), 'the session has the keyboard focus before the click');
+  const button = await c.execute(() => {
+    const tab = [...document.querySelectorAll('.lm_tab')].find((e) => e.textContent.trim() === 'Focus1');
+    const r = tab.closest('.lm_stack').querySelector('.lm_maximise').getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  });
+  await click(c, button);
+  await settle(ctx.app);
+  must((await maximised(c)).item, 'the editor stack is maximised');
+  t.false(await inSession(), 'the keyboard focus is not in the session pane hidden behind the maximised editor stack');
+});
