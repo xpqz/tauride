@@ -538,6 +538,7 @@ D.Ed.prototype = {
       this.me.dispose();
       model.dispose();
       delete D.ide.wins[this.id];
+      D.ide.restoreBeforeClose(this.container);
       this.container && this.container.close();
       !D.ide.gl.root.contentItems.length && D.wm.current().hide();
     }
