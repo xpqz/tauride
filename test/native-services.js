@@ -35,10 +35,12 @@ async function shown(t, marker, offset, owner) {
   }, owner), { timeout: 10000, timeoutMsg: 'The owning native sheet did not become visible and focused' });
 }
 
-// On Linux the test answers the box through the window it belongs to, so a
-// window manager is not needed. Finding the box that way checks that its
-// transient parent is the window that asked.
+// On Linux and Windows the test answers the box through the window it belongs
+// to, so no native input is needed. Finding the box that way checks that it
+// belongs to the window that asked. On Windows only boxes with custom buttons
+// are Tauride's own; plain OK and two-button boxes come from tauri-plugin-dialog.
 const linuxTest = process.platform === 'linux' ? test : test.skip;
+const ownBoxTest = ['linux', 'win32'].includes(process.platform) ? test : test.skip;
 const answerMessage = (c, response) => c.execute(
   (r) => window.__TAURI_INTERNALS__.invoke('ui_test_answer_message', { response: r }),
   response,
@@ -52,7 +54,7 @@ const dialogShown = (app, offset) => app.client.waitUntil(
   { timeout: 10000 },
 );
 
-linuxTest('interpreter output keeps arriving while a native message box is open', async (t) => {
+ownBoxTest('interpreter output keeps arriving while a native message box is open', async (t) => {
   const { app } = t.context; const c = app.client; const offset = app.output.length;
   await c.execute(() => {
     window.nativeServiceAnswer = null;
@@ -72,6 +74,24 @@ linuxTest('interpreter output keeps arriving while a native message box is open'
   t.is(await c.execute(() => window.nativeServiceAnswer), null, 'the box is still open');
   await answerMessage(c, 1);
   t.deepEqual(await answerOf(c), { response: 1, checkboxChecked: false });
+});
+
+ownBoxTest('closing a box with custom buttons answers cancelId and keeps the checkbox', async (t) => {
+  const { app } = t.context; const c = app.client; const offset = app.output.length;
+  await c.execute(() => {
+    window.nativeServiceAnswer = null;
+    D.el.dialog.showMessageBox(D.wm.main().native, {
+      title: 'Rich native QA',
+      message: 'Choose an action',
+      buttons: ['Save', 'Discard', 'Cancel'],
+      cancelId: 2,
+      checkboxLabel: 'Remember',
+      checkboxChecked: true,
+    }).then((answer) => { window.nativeServiceAnswer = answer; });
+  });
+  await dialogShown(app, offset);
+  await answerMessage(c, -1);
+  t.deepEqual(await answerOf(c), { response: 2, checkboxChecked: true });
 });
 
 for (const [kind, options, closed] of [

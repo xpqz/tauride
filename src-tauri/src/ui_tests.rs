@@ -277,9 +277,10 @@ pub async fn ui_test_cancel_file_dialog(app: AppHandle, window: WebviewWindow, t
     { let _ = (app, window, target_label, close); Err("Native file picker cancellation test is only supported on macOS and Linux".into()) }
 }
 
-/// Answers the GTK message box whose transient parent is the target window
-/// (the calling window if none is named) with button `response`, or closes it
-/// when `response` is negative. Fails if the window has no such box. Linux only.
+/// Answers the message box that belongs to the target window (the calling
+/// window if none is named) with button `response`, or closes it when
+/// `response` is negative. Fails if the window has no such box. On Linux the
+/// box is a GTK message box; on Windows, a task dialog with custom buttons.
 #[tauri::command]
 pub async fn ui_test_answer_message(app: AppHandle, window: WebviewWindow, response: i32, target_label: Option<String>) -> Result<(), String> {
     let target = if let Some(label) = target_label {
@@ -300,8 +301,20 @@ pub async fn ui_test_answer_message(app: AppHandle, window: WebviewWindow, respo
             Ok(())
         }).await
     }
-    #[cfg(not(target_os = "linux"))]
-    { let _ = (target, response); Err("Answering a native message box is only supported on Linux".into()) }
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::Controls::TDM_CLICK_BUTTON;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, IDCANCEL};
+        let owner = target.hwnd().map_err(input_error)?.0 as isize;
+        let dialog = crate::dialog::task_dialog_of(owner).ok_or("The window has no native message box")?;
+        let button = if response < 0 { IDCANCEL } else { crate::dialog::TASK_BUTTON_FIRST + response };
+        if unsafe { PostMessageW(dialog as _, TDM_CLICK_BUTTON as u32, button as usize, 0) } == 0 {
+            return Err("The message box did not take the click".into());
+        }
+        Ok(())
+    }
+    #[cfg(not(any(target_os = "linux", windows)))]
+    { let _ = (target, response); Err("Answering a native message box is only supported on Linux and Windows".into()) }
 }
 
 #[tauri::command]
