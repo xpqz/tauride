@@ -239,6 +239,11 @@ const socketChecks = async (client, sock, status0) => {
     const t = tipText(await client.request('value', { name: 'x' }));
     return [t.includes('42'), t];
   });
+  await check('value of an unknown name is not_found within the timeout', async () => {
+    const t0 = Date.now();
+    const [pass, seen] = await expectErr(client.request('value', { name: 'nosuchname', timeout: 5000 }), 'not_found');
+    return [pass && Date.now() - t0 < 4000, `${seen} after ${Date.now() - t0} ms`];
+  });
   await check('value of an expression is bad_request', () => expectErr(client.request('value', { name: '1+1' }), 'bad_request'));
 
   await check('execute: timeout carries the partial result', async () => {

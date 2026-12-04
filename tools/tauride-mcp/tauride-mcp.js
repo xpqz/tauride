@@ -326,7 +326,7 @@ const cli = async (opts, cmd, args) => {
         console.log(JSON.stringify(await client.request('stack'), null, 2));
         return 0;
       case 'value':
-        console.log(tipText(await client.request('value', { name: args[0] })));
+        console.log(tipText(await client.request('value', { name: args[0], timeout: opts.timeout })));
         return 0;
       case 'last-error':
         console.log(JSON.stringify(await client.request('last_error', errorId === undefined ? {} : { error_id: errorId }), null, 2));
@@ -488,7 +488,10 @@ const TOOLS = [
       + 'executing anything in the session. Names only; for an expression use execute.',
     inputSchema: {
       type: 'object',
-      properties: { name: { type: 'string', description: 'a variable or function name' } },
+      properties: {
+        name: { type: 'string', description: 'a variable or function name' },
+        timeout: { type: 'integer', description: 'milliseconds to wait for the interpreter (default 30000)' },
+      },
       required: ['name'],
     },
   },
@@ -561,7 +564,7 @@ const mcp = (opts) => new Promise((resolve) => {
       case 'stack':
         return { text: JSON.stringify(await c.request('stack')) };
       case 'value':
-        return { text: tipText(await c.request('value', { name: a.name })) };
+        return { text: tipText(await c.request('value', { name: a.name, timeout: a.timeout })) };
       case 'last_error':
         return { text: JSON.stringify(await c.request('last_error', a.error_id === undefined ? {} : { error_id: a.error_id })) };
       case 'wait_for_input': {

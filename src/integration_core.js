@@ -108,7 +108,7 @@
   // actions exec(text), interrupt(strength), windows(), window(token),
   // edit(name), save(token, lines, stops) -> whether SaveChanges went out,
   // stops(token, lines) -> the window's stops, trace(token, action),
-  // stack(), value(name) -> the GetValueTip token; lastError(id) ->
+  // stack(), threads(), value(name) -> the GetValueTip token; lastError(id) ->
   // Promise of the frozen context of that error, or the latest, or null; confirmNeeded(),
   // confirm(request, signal) -> Promise<boolean>; onAgentEcho(seq, text); now().
   const create = (io) => {
@@ -185,6 +185,10 @@
       });
       r && r.origin === 'agent' && io.onAgentEcho && io.onAgentEcho(r.seq, r.text);
     };
+    // GetThreads requests the interpreter has not yet answered. Ride sends
+    // them with GetSIStack while the debug panel is open.
+    let threadsPending = 0;
+    const threadsSeen = new WeakSet();
     const recv = (x, y) => {
       switch (x) {
         case 'EchoInput': input(y.input); break;
@@ -206,6 +210,8 @@
         case 'UpdateWindow': win('update', y); break;
         case 'CloseWindow': win('close', y); break;
         case 'SetHighlightLine': win('highlight', y); break;
+        case 'ReplyIdentify': threadsPending = 0; break;
+        case 'ReplyGetThreads': threadsPending = Math.max(0, threadsPending - 1); break;
         case 'ReplyGetSIStack': event({ kind: 'stack', stack: y.stack }); break;
         default:
       }
@@ -213,6 +219,10 @@
     };
     const sent = (x, y) => {
       const origin = acting ? 'agent' : 'human';
+      // The tap sees a send once for each layer D.send passes through, always
+      // with the same payload object. cn.js drops the send, and so the reply,
+      // while the interpreter is busy.
+      if (x === 'GetThreads' && prompt && !threadsSeen.has(y)) { threadsSeen.add(y); threadsPending += 1; }
       if (x === 'Execute') {
         const i = io.ide();
         last = { origin, prompt: i ? i.prompt : 1 };
@@ -440,9 +450,21 @@
         if (blocked(fail, false, true)) return;
         const timeout = ms(m);
         const token = io.value(m.name);
+        // The interpreter sends no ValueTip for a name without a value, but it
+        // answers messages in order: the reply to a GetThreads sent right after
+        // the tip request, with no ValueTip before it, means none is coming.
+        // Replies to thread requests sent earlier come first and are skipped.
+        io.threads();
+        let stale = threadsPending - 1;
         expect(timeout, (kind, x, y) => {
-          if (kind !== 'recv' || x !== 'ValueTip' || y.token !== token) return false;
-          ok({ name: m.name, tip: y.tip, class: y.class });
+          if (kind !== 'recv') return false;
+          if (x === 'ValueTip' && y.token === token) {
+            ok({ name: m.name, tip: y.tip, class: y.class });
+            return true;
+          }
+          if (x !== 'ReplyGetThreads') return false;
+          if (stale > 0) { stale -= 1; return false; }
+          fail('not_found', `${m.name} has no value`);
           return true;
         }, () => fail('timeout', `no ValueTip within ${timeout} ms`));
       },
