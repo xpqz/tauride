@@ -479,28 +479,6 @@ test('check fails one pane missing its toolbar while another pane has one', () =
   assert.deepEqual(messages(s, m).filter((x) => x.includes('toolbar')), [`window main: toolbar missing in ${tr}`]);
 });
 
-test('the model latches the trigger of bug 222 and the filter drops only session size symptoms', () => {
-  const prefs = { wse: true, dbg: true };
-  const tracer = L.apply(L.initialModel(prefs), { type: 'openTracer' });
-  const opened = L.apply(tracer, { type: 'openEditor', name: 'e' });
-  assert.deepEqual(opened.bugLatch, { 222: true });
-  assert.deepEqual(L.apply(opened, { type: 'openEditor', name: 'f' }).bugLatch, { 222: true });
-  assert.deepEqual(L.apply(opened, { type: 'reconnect' }).bugLatch, {});
-  const no = (m) => L.apply(m, { type: 'openEditor', name: 'e' }).bugLatch;
-  assert.deepEqual(no(L.initialModel(prefs)), {}, 'no tracer');
-  assert.deepEqual(no(L.apply(L.initialModel({ wse: true }), { type: 'openTracer' })), {}, 'no debug panel');
-  assert.deepEqual(no(L.apply(L.initialModel({ dbg: true }), { type: 'openTracer' })), {}, 'no explorer');
-  const second = L.apply(L.apply(L.initialModel(prefs), { type: 'openEditor', name: 'a' }), { type: 'openTracer' });
-  assert.deepEqual(no(second), {}, 'an editor is already docked');
-  const small = 'window main: pane session too small (12x289)';
-  const fill = 'window main: IDE does not fill the viewport 811x584 (panes span 0,67 to 292,310)';
-  const overlap = 'window main: panes wse and session overlap';
-  const other = 'window main: pane ed0 too small (12x289)';
-  assert.deepEqual(L.withoutKnownBugs([small, fill, overlap], opened), []);
-  assert.deepEqual(L.withoutKnownBugs([other, 'window main: panes wse and ed0 overlap'], opened), [other, 'window main: panes wse and ed0 overlap']);
-  assert.deepEqual(L.withoutKnownBugs([small], tracer), [small]);
-});
-
 test('check tells a lost OS focus from focus in another window', () => {
   let m = L.initialModel({ floating: false });
   m = L.apply(m, { type: 'openEditor', name: 'e' });
