@@ -880,7 +880,7 @@
     .filter((it) => it.visible !== false)
     .map((it, i) => {
       const semanticCommand = app && [
-        'SC', 'SA', 'CVH', 'AGC', 'AGO', 'AGE', 'TTB', 'FX', 'SI', 'RP', 'QCP', 'TGC', 'RD', 'IT',
+        'SC', 'SA', 'CVH', 'AGC', 'AGO', 'TTB', 'FX', 'SI', 'RP', 'QCP', 'TGC', 'RD', 'IT',
         'ITL', 'ITF', 'ITR', 'ITA', 'ITRES', 'ITPL', 'ITPF', 'ITPR', 'ITPA',
         'BXQ', 'BXH', 'RWQ', 'RWH', 'SILEX',
       ].includes(it.rideCommand);

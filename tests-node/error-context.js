@@ -1,7 +1,5 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const vm = require('node:vm');
 const errors = require('../src/error_context');
 
 function setup(options = {}) {
@@ -195,41 +193,6 @@ test('bounded previews discard late replies after resume and complete on deadlin
   await c.settle();
   assert.deepEqual((await c.context()).values, []);
   assert.ok((await c.context()).unavailable.some((s) => /preview/i.test(s)));
-});
-
-test('browser errorAt resolves the clicked decoration and rejects unrelated output and tracer lines', () => {
-  const source = fs.readFileSync(require.resolve('../src/agent.js'), 'utf8');
-  const start = source.indexOf('      errorAt(win, lineNumber) {');
-  const end = source.indexOf('      onErrorChange(', start);
-  const model = {
-    getDecorationRange: (id) => ({
-      startLineNumber: id === 'old' ? 4 : 9, endLineNumber: id === 'old' ? 4 : 9, startColumn: 1, endColumn: 12,
-    }),
-    getLineContent: () => 'VALUE ERROR',
-  };
-  const wins = {
-    0: { me: { getModel: () => model } },
-    7: {
-      id: 7, tc: true, HIGHLIGHT: { lineStart: 3 }, me: { getModel: () => ({}) },
-    },
-  };
-  wins[9] = { id: 9, tc: true, me: {} };
-  const errorCapture = { info: () => ({ id: 'new-error', stale: false }) };
-  const api = vm.runInNewContext(`({${source.slice(start, end)}})`, {
-    want: 'observe', errorCapture, protocolWindows: new Map([[9, { kind: 'tracer', currentLine: 2 }]]), errorTracers: new Map([['new-error', [7, 9]]]), D: { ide: { wins } }, errorMarks: new Map([['old-error', { model, decoration: 'old', text: 'VALUE ERROR' }], ['new-error', { model, decoration: 'new', text: 'VALUE ERROR' }]]),
-  });
-  assert.equal(api.errorAt(0, 4), 'old-error');
-  assert.equal(api.errorAt(0, 9), 'new-error');
-  assert.equal(api.errorAt(0, 5), null);
-  model.getLineContent = () => 'replacement output';
-  assert.equal(api.errorAt(0, 4), null);
-  model.getLineContent = () => 'VALUE ERROR';
-  assert.equal(api.errorAt(7, 3), 'new-error');
-  assert.equal(api.errorAt(9, 3), 'new-error');
-  assert.equal(api.errorAt(9, 2), null);
-  assert.equal(api.errorAt(7, 2), null);
-  errorCapture.info = () => ({ id: 'new-error', stale: true });
-  assert.equal(api.errorAt(7, 3), null);
 });
 
 test('a stack reply requested before resume cannot be assigned to the next error', async () => {

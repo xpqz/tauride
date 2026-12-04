@@ -496,8 +496,8 @@ const TOOLS = [
     name: 'last_error',
     description: 'The diagnostic context Tauride captured for the latest APL error, or for an earlier one '
       + 'by error_id: the error, the input and output around it, the tracer source, the stack and bounded '
-      + 'value previews, with stale set once execution has moved on. It is the same snapshot Tauride\'s '
-      + 'own error explanation sends; use it to explain an error without re-running anything.',
+      + 'value previews, with stale set once execution has moved on. Use it to explain an error without '
+      + 're-running anything.',
     inputSchema: {
       type: 'object',
       properties: { error_id: { type: 'string', description: 'an earlier error\'s id, such as error-3; omit for the latest' } },

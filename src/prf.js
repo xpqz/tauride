@@ -10,8 +10,6 @@
 D.prfCore.definePrefs(D.prf = {}, [
   ['agent', 0], // agent pairing (Tauri, tauri/agent-pairing.md): open the port for observation
   ['agentControl', 0], // let the agent execute, edit, save and drive the tracer; implies observation
-  ['agentProvider', 'codex'],
-  ['agentProviderSettings', { codex: { executable: '', model: '' } }],
   ['agentConfirm', 0], // ask Run / Deny before each control request except an interrupt
   ['autoStart', 0], // Auto-start default configuration when Ride starts
   ['autoCloseBrackets', 1], // whether to insert {}[]() in pairs
@@ -207,7 +205,6 @@ D.prfCore.definePrefs(D.prf = {}, [
     + '\n  Unpause all threads      =UAT'
     + '\n  Continue all threads     =MA'
     + '\n&Agent                          {tauri}'
-    + '\n  Explain Last Error… =AGE'
     + '\n  Observe Session          =AGO'
     + '\n  Allow Control            =AGC'
     + '\n&Help'
