@@ -469,13 +469,17 @@ D.IDE = function IDE(opts = {}) {
     const a = document.activeElement;
     maximiseFocus = e.target.closest && e.target.closest('.lm_maximise') && a && ide.dom.contains(a) ? a : null;
   });
-  watch('mouseup', (e) => { e.target.closest && !e.target.closest('.lm_maximise') && (maximiseFocus = null); });
+  document.addEventListener('mouseup', (e) => {
+    e.target.closest && !e.target.closest('.lm_maximise') && (maximiseFocus = null);
+  }, true);
   watch('focusin', () => { maximiseFocus = null; });
   let sctid; // stateChanged timeout id
   gl.on('stateChanged', () => {
     const el = maximiseFocus;
     maximiseFocus = null;
-    el && el.isConnected && focusLost() && el.focus();
+    const m = gl._maximisedItem;
+    // Not an element hidden behind a stack that this click maximised.
+    el && el.isConnected && (!m || m.element[0].contains(el)) && focusLost() && el.focus();
     clearTimeout(sctid);
     sctid = setTimeout(() => {
       eachWin((w) => { w.stateChanged(); });

@@ -206,3 +206,30 @@ focusTest('#208 keyboard focus is kept after the restore button', focusAfterGest
   must(await inEditor(c), 'the editor has the keyboard focus again before the restore click');
   await click(c, await visibleCentre(c, '.lm_maximise'));
 }));
+
+focusTest('#208 maximising another stack does not move the focus into the pane it hides', async (t) => {
+  const ctx = await start(t, {});
+  const { c } = ctx;
+  await act(ctx, { type: 'openEditor', name: 'Focus1' });
+  await settle(ctx.app);
+  const root = await c.execute(() => {
+    const b = document.querySelector('.lm_goldenlayout').getBoundingClientRect();
+    return {
+      left: b.left, top: b.top, width: b.width, height: b.height,
+    };
+  });
+  await drag(c, await visibleCentre(c, '.lm_tab', 'Focus1'), { x: root.left + root.width / 2, y: root.top + root.height * 0.875 }, { steps: 30 });
+  await settle(ctx.app);
+  await act(ctx, { type: 'focus', id: 'session' });
+  const inSession = () => c.execute(() => D.ide.wins[0].dom.contains(document.activeElement));
+  must(await inSession(), 'the session has the keyboard focus before the click');
+  const button = await c.execute(() => {
+    const tab = [...document.querySelectorAll('.lm_tab')].find((e) => e.textContent.trim() === 'Focus1');
+    const r = tab.closest('.lm_stack').querySelector('.lm_maximise').getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  });
+  await click(c, button);
+  await settle(ctx.app);
+  must((await maximised(c)).item, 'the editor stack is maximised');
+  t.false(await inSession(), 'the keyboard focus is not in the session pane hidden behind the maximised editor stack');
+});
