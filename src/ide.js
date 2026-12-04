@@ -1042,9 +1042,22 @@ D.IDE = function IDE(opts = {}) {
       // add to golden layout:
       const tc = !!ee.debugger;
       const bro = gl.root.getComponentsByName('win').filter((x) => x.id && tc === !!x.tc)[0]; // existing editor
+      // A new editor is revealed, which restores a maximised stack other than its own (Ed.focus).
+      // Restore it before the editor is added: GoldenLayout inserts a new item's element after
+      // its preceding sibling's, and a maximised sibling's element is outside the row.
+      const mx = gl._maximisedItem;
+      !tc && mx && mx !== (bro && bro.container.parent.parent) && mx.toggleMaximise();
+      // The row that holds the session stack, which also holds the fixed-width panels.
+      const se = gl.root.getComponentsByName('win').find((x) => !x.id);
+      const seRow = se && se.container.parent.parent.parent;
       let p;
       if (bro) { // add next to existing editor
         p = bro.container.parent.parent;
+      } else if (!tc && seRow && seRow.type === 'row') {
+        // The first editor shares the session's row, so it takes its width from the space
+        // beside the fixed panels. A row wrapped around a tracer's column would give that
+        // column, with the panels and the session in it, only part of the window.
+        p = seRow;
       } else { // add to the right
         [p] = gl.root.contentItems;
         const t0 = tc ? 'column' : 'row';
@@ -1054,7 +1067,10 @@ D.IDE = function IDE(opts = {}) {
           q.addChild(p); q.callDownwards('setSize'); p = q;
         }
       }
-      const ind = p.contentItems.length - !(editorOpts.tc || !!bro || !D.prf.dbg());
+      // The first editor goes before the Debug panel when that panel ends the row.
+      const end = p.contentItems[p.contentItems.length - 1];
+      const beforeDbg = !tc && !bro && !!end && end.getComponentsByName('dbg').length > 0;
+      const ind = p.contentItems.length - beforeDbg;
       p.addChild({
         type: 'component',
         componentName: 'win',
