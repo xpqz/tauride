@@ -120,8 +120,8 @@ Rust for no gain while one adapter does the job.
 The person is about to let an agent run arbitrary APL in their workspace.
 
 - Off by default. The Integration menu (Off, Read Only, Full Control) or
-  `RIDE_AGENT=1` turns the port on per session; the status bar shows the
-  level and whether a client is connected.
+  `RIDE_AGENT=1` turns the port on per session; the Integration menu shows
+  the level.
 - Read-only first: observation works as soon as the port is on; `execute`,
   `save` and the tracer actions need Full Control, which the
   person can revoke at any moment (the request then fails with a clear
@@ -181,9 +181,7 @@ against one description.
 **Switching on.** `RIDE_AGENT=1` opens the port for observation only;
 `RIDE_AGENT=control` also allows `execute`, `answer` and `interrupt`. The
 same two levels exist as preferences `agent` (`0`, `1`, `control`) read at
-session start; the environment wins. The status bar shows
-`integration: read only` / `integration: full control` and ` (connected)`
-while a client is attached.
+session start; the environment wins.
 
 **Socket.** One Unix domain socket per session window:
 `<userData>/agent/<label>.sock` (`main.sock` for the first session,
