@@ -226,10 +226,10 @@ The extra seeds exist only when `RIDE_LAYOUT_WALK` is set, so replaying one need
 `layout-gestures.js` drives real pointer gestures: tab drags, splitter drags,
 maximise and restore, and the close button. The title-bar drag and the window-edge
 resize use native window decorations and run only on macOS and Windows; they are
-skipped on Linux. The other gesture tests run on every platform. On macOS each
-gesture test first moves the main window to the `editWins` position, so the main
-window and its floating editors share a display: macOS does not deliver pointer
-events to a child window on another display than its parent.
+skipped on Linux. The other gesture tests run on every platform. With two displays,
+two more title-bar tests drag a floating editor on another display than the main
+window: one moves the main window there first, the other moves the editor. With
+one display they pass without dragging.
 
 Failures caused by open issues are listed in `KNOWN_BUGS` in `test/_layout.js`.
 Each entry is keyed by issue number and filters only the messages that bug
@@ -382,6 +382,15 @@ dialogs are shown in request order, and status output is delivered in order
 even when the Status Output window stays hidden. A helper that fails to create
 or connect can be retried on the next request. Closing a session closes its
 helpers. The frontend has no splash overlay.
+
+Floating editors and tracers are child windows of their session window on
+Windows and Linux, which keep them above it. On
+macOS they have no parent window, because macOS delivers the pointer events
+aimed at a child window on another display than its parent to the window
+beneath it. There a floating editor takes its place in the normal window
+order, so clicking the session window brings that window in front of it, and
+it does not move when the session window moves. Closing a session closes its
+floating editors on every platform (`win.rs`, by window id).
 
 On macOS, the Integration menu items and Show Trace/Edit Toolbar act on
 whichever session or floating editor/tracer has native focus. Floating windows
