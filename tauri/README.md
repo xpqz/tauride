@@ -117,7 +117,11 @@ Accessibility permission for the test binary; the adapter fails with an error
 when permission is absent. Linux needs an X11 session (Xvfb works) and `xclip`;
 Windows reads the clipboard through PowerShell. On Linux, building the native
 input adapter also requires `libxkbcommon-dev`. The suite checks the real OS
-clipboard and therefore changes its contents. Running tests on a locked desktop
+clipboard and therefore changes its contents. Native keys reach a Linux
+message box only when a window manager gives it the focus, so
+`test/native-services.js` answers boxes by key on Linux only with
+`RIDE_TEST_WM=1`; a box counts as focus for the window that owns it, as a
+sheet does on macOS. Running tests on a locked desktop
 can validate app startup and connection forms, but does not validate native input.
 
 `npm run test:build` builds without running tests. To reuse a test-enabled binary,
