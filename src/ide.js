@@ -27,7 +27,17 @@ D.IDE = function IDE(opts = {}) {
   if (!ide.floating) {
     const send = D.send.sessionSend || D.send;
     ide.rawSend = send;
-    D.send = (name, payload) => {
+    // Until Ride has handled every interpreter message it has received, its
+    // prompt type can still say busy after the interpreter is ready, as while a
+    // window opens. A message the busy check would drop waits for those to be
+    // handled, and is then sent or dropped on the up-to-date prompt type.
+    const held = [];
+    const sendToIde = (name, payload) => {
+      if (!ide.promptType && !ide.quiescent() && D.sendableWhileBusy
+        && !D.sendableWhileBusy(name)) {
+        held.push([name, payload]);
+        return;
+      }
       if (name === 'Execute') {
         if (ide.promptType === 0) return;
         const inspection = /^\s*\]it\.([a-z]+)(?:\s+-aplan)?\s*$/i.exec(payload.text);
@@ -55,6 +65,8 @@ D.IDE = function IDE(opts = {}) {
       if (name === 'SaveChanges') ide.saveRequests.set(payload.win, { explained: false });
       send(name, payload);
     };
+    ide.sendHeld = () => { held.splice(0).forEach(([name, payload]) => sendToIde(name, payload)); };
+    D.send = sendToIde;
     D.send.sessionSend = send;
   }
   // The interpreter's ∇Name header form is refused with "defn error" when Name already
@@ -263,7 +275,10 @@ D.IDE = function IDE(opts = {}) {
       }
     } finally {
       last = +new Date(); tid = 0;
-      if (!mq.length && !blk) ide.refreshInlineInspectionState();
+      if (!mq.length && !blk) {
+        ide.sendHeld && ide.sendHeld();
+        ide.refreshInlineInspectionState();
+      }
       if (mq.length && !blk) tid = setTimeout(rd, 20);
     }
   }

@@ -34,8 +34,8 @@ async function countPrompts(c) {
 }
 
 // Presses `keys` and waits until the interpreter has answered with a ready
-// prompt and Ride has handled every message before it. A key sent earlier can
-// be dropped, since Ride may still treat the interpreter as busy (#233).
+// prompt and Ride has handled every message before it. A key that starts work
+// while the interpreter is still busy is dropped.
 async function keysThenReady(c, ...pressed) {
   const before = await countPrompts(c);
   await keys(c, ...pressed);
@@ -150,5 +150,35 @@ test(
       'hello',
       '      ',
     ]);
+  },
+);
+
+test(
+  'a command sent while Ride catches up with the interpreter reaches it',
+  async (t) => {
+    const c = t.context.app.client;
+    await c.waitUntil(
+      async () => c.execute(() => D.ide.promptType === 1 && D.ide.quiescent()),
+      { timeout: 10000, timeoutMsg: 'Session was not ready' },
+    );
+    // A window opening blocks Ride's message queue, so the interpreter's
+    // SetPromptType {type:1} that follows a busy prompt waits there while the
+    // user can already press a key.
+    await c.execute(() => {
+      window.sentStack = false;
+      nodeRequire(`${__dirname}/src/cn`).addLogListener((x) => {
+        if (x.includes('send ["GetSIStack"')) window.sentStack = true;
+      });
+      D.ide.handlers.SetPromptType.call(D.ide, { type: 0 });
+      D.ide.block();
+      D.recv('SetPromptType', { type: 1 });
+      D.send('GetSIStack', {});
+      D.ide.unblock();
+    });
+    await c.waitUntil(async () => c.execute(() => window.sentStack), {
+      timeout: 5000, timeoutMsg: 'GetSIStack was dropped',
+    }).catch(() => {});
+    t.true(await c.execute(() => window.sentStack), 'GetSIStack reached the interpreter');
+    t.true(await c.execute(() => D.ide.promptType === 1), 'the queued prompt was handled');
   },
 );

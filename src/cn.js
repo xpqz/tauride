@@ -1127,9 +1127,10 @@
     save();
   };
   module.exports = () => {
+    // The messages the interpreter accepts while it is busy; any other is dropped then.
+    D.sendableWhileBusy = (x) => /^Subscribe$|Interrupt$|TreeList|Reply|FormatCode|GetAutocomplete|SaveChanges|CloseWindow|Exit|SetPW/.test(x);
     D.send = (x, y) => {
-      if (D.ide && !D.ide.promptType
-        && !/^Subscribe$|Interrupt$|TreeList|Reply|FormatCode|GetAutocomplete|SaveChanges|CloseWindow|Exit|SetPW/.test(x)) return;
+      if (D.ide && !D.ide.promptType && !D.sendableWhileBusy(x)) return;
       sendEach([JSON.stringify([x, y])]);
     };
     const a = rq('@electron/remote').process.argv;
