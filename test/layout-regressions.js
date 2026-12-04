@@ -1,7 +1,9 @@
 const test = require('ava');
 const { TauriApplication } = require('./_tauri');
-const { initialModel, apply } = require('./_layout');
-const { perform, settle, focusObservable } = require('./_layout_driver');
+const { initialModel, apply, check } = require('./_layout');
+const {
+  perform, settle, focusObservable, sessionCheck,
+} = require('./_layout_driver');
 const { click, drag, parkPointer } = require('./_utils');
 
 // Each test is test.failing and reproduces one open Ride bug. Setup failures must not count as the
@@ -116,6 +118,40 @@ test.failing('#222 a docked editor opening beside the docked tracer squeezes the
     const main = (await settle(ctx.app)).windows[0];
     const session = main.ide.panes.find((p) => p.id === 'session');
     t.true(session.rect.width >= 100, `session is ${session.rect.width} wide in a ${main.width} px window`);
+  });
+});
+
+const maximisedFloatingClose = (floatSingle) => async (t) => {
+  await reproduce(t, async () => {
+    const ctx = await start(t, { floating: 1, floatSingle });
+    await act(ctx, { type: 'openEditor', name: 'Max1' });
+    await act(ctx, { type: 'maximise', id: ctx.model.panes[0].id });
+    await act(ctx, { type: 'close', id: ctx.model.panes[0].id, via: 'EP' });
+    await act(ctx, { type: 'openEditor', name: 'Max2' });
+    must(ctx.model.panes.length === 1 && ctx.model.panes[0].floating, 'one floating editor is open');
+    return ctx;
+  }, async (ctx) => {
+    const fills = check(await settle(ctx.app), ctx.model, null).filter((x) => /does not fill the viewport/.test(x));
+    t.deepEqual(fills, [], 'every window\'s panes fill its viewport');
+  });
+};
+
+test.failing('#248 a floating editor opened after a maximised one closed does not fill its window', maximisedFloatingClose(0));
+test.failing('#248 in the single floating window, an editor opened after a maximised one closed does not fill it', maximisedFloatingClose(1));
+
+test.failing('#249 BXQ from the floating tracer fails after the editor beside it closes', async (t) => {
+  await reproduce(t, async () => {
+    const ctx = await start(t, { floating: 1, floatSingle: 1 });
+    await act(ctx, { type: 'openEditor', name: 'Bx1' });
+    await act(ctx, { type: 'openTracer' });
+    await act(ctx, { type: 'close', id: ctx.model.panes[0].id, via: 'EP' });
+    must(ctx.model.panes.length === 1 && ctx.model.panes[0].kind === 'tracer', 'only the floating tracer is open');
+    return ctx;
+  }, async (ctx) => {
+    const bxq = 'session check: BXQ from a floating window did not print in the session';
+    const messages = await sessionCheck(ctx.app, ctx.model);
+    must(messages.every((x) => x === bxq), `only the BXQ check fails: ${messages}`);
+    t.deepEqual(messages, [], 'BXQ from the tracer prints in the session');
   });
 });
 
