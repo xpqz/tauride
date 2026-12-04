@@ -60,6 +60,20 @@
         // reach here: GTK reports (0, 0) there and ignores the move.
       }
     };
+    // An X11 window manager frames a window only once it is mapped, and until
+    // then the frame offset reads as zero. Resolves true once the window has
+    // a frame, false if it has none after half a second.
+    const framing = async (cw, waited = 0) => {
+      try {
+        const [inner, outer] = await Promise.all([cw.innerPosition(), cw.outerPosition()]);
+        if (inner.x !== outer.x || inner.y !== outer.y) return true;
+      } catch {
+        return false;
+      }
+      if (waited >= 500) return false;
+      await new Promise((r) => { setTimeout(r, 50); });
+      return framing(cw, waited + 50);
+    };
     const setContentSize = async () => {
       if (!T) return bw.setContentSize(bw.getContentSize()[0], contentHeight());
       const cw = T.window.getCurrentWindow();
@@ -80,7 +94,8 @@
       if (owner && !linux) await centre(cw, owner, size);
       await cw.show();
       if (owner && linux) await centre(cw, owner, size);
-      return cw.setFocus();
+      await cw.setFocus();
+      if (owner && linux && await framing(cw)) await centre(cw, owner, size);
     };
     // The content can grow after the window is sized, as when Font Awesome
     // swaps in the task buttons' icons, so the window follows it.

@@ -71,6 +71,7 @@
       return sizing.get(label);
     };
     const settle = () => new Promise((r) => { setTimeout(r, 300); });
+    const framingWait = 500;
     // On Windows, setting a window's minimum or maximum size also sets its size
     // again, which restores a maximised window. There size limits set while the
     // window is maximised or fullscreen wait until the window is restored.
@@ -140,12 +141,12 @@
         const taken = new Promise((resolve) => { focused = resolve; });
         const done = this.queued('show', async (sz) => {
           await this.ww.show();
-          if (sz.pendingPosition) {
-            await this.ww.setPosition(await this.outerFor(sz.pendingPosition));
-            sz.pendingPosition = null;
-          }
+          const position = sz.pendingPosition;
+          sz.pendingPosition = null;
+          if (position) await this.ww.setPosition(await this.outerFor(position));
           await this.ww.setFocus();
           focused();
+          if (position && !D.mac && !D.win) await this.placeOnceFramed(position);
           if (!sz.pending) return;
           const size = sz.pending;
           sz.pending = null;
@@ -194,6 +195,30 @@
         } catch {
           return content;
         }
+      }
+
+      // An X11 window manager frames a window only once it is mapped, so when
+      // a window is shown its frame offset reads as zero and outerFor places
+      // the frame where the content belongs. This waits for the frame and
+      // moves the content to `content`; with no window manager there is no
+      // frame and it gives up after framingWait.
+      async placeOnceFramed(content, waited = 0) {
+        let framed;
+        try {
+          const [inner, outer, f] = await Promise.all([
+            this.ww.innerPosition(), this.ww.outerPosition(), this.ww.scaleFactor(),
+          ]);
+          framed = inner.x !== outer.x || inner.y !== outer.y;
+          const at = inner.toLogical(f);
+          if (framed && (Math.abs(at.x - content.x) > 0.5 || Math.abs(at.y - content.y) > 0.5)) {
+            await this.ww.setPosition(await this.outerFor(content));
+          }
+        } catch {
+          return; // the platform reports no positions
+        }
+        if (framed || waited >= framingWait) return;
+        await new Promise((r) => { setTimeout(r, 50); });
+        await this.placeOnceFramed(content, waited + 50);
       }
 
       setContentBounds({
