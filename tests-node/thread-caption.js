@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const ideCore = require('../src/ide_core');
 
 const source = fs.readFileSync(path.join(__dirname, '../src/ide.js'), 'utf8');
 
@@ -42,15 +43,9 @@ function load() {
   });
   context.ide = ide;
   D.ide = ide;
-  function handler(name, next) {
-    const start = source.indexOf(`    ${name}(`);
-    const end = source.indexOf(`    ${next}(`, start);
-    return vm.runInContext(`({${source.slice(start, end)}}).${name}`, context);
-  }
-  const interpreterStatus = handler('InterpreterStatus', 'ReplyFormatCode');
-  const unknownStart = source.indexOf('    UnknownCommand(');
-  const unknownEnd = source.indexOf('\n  };', unknownStart);
-  const unknown = vm.runInContext(`({${source.slice(unknownStart, unknownEnd)}}).UnknownCommand`, context);
+  const { InterpreterStatus: interpreterStatus, UnknownCommand: unknown } = ideCore.statusHandlers({
+    ide, D, I, toggleStats() {}, updMenu() {}, toastr: { warning() {} },
+  });
   return {
     ide,
     document,

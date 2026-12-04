@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const ideCore = require('../src/ide_core');
 
 const root = process.env.TAURIDE_TEST_ROOT || path.resolve(__dirname, '..');
 const source = (file) => fs.readFileSync(path.join(root, file), 'utf8');
@@ -54,9 +55,9 @@ function load(timers = {}) {
   const ideSource = source('src/ide.js');
   context.ide = D.ide;
   const clearReply = vm.runInContext(`({${ideSource.slice(ideSource.indexOf('    ReplyClearTraceStopMonitor('), ideSource.indexOf('    ReplyGetSIStack('))}})`, context).ReplyClearTraceStopMonitor;
-  const unknownStart = ideSource.indexOf('    UnknownCommand(');
-  const unknownEnd = ideSource.indexOf('\n  };', unknownStart);
-  const unknown = vm.runInContext(`({${ideSource.slice(unknownStart, unknownEnd)}})`, context).UnknownCommand;
+  const { UnknownCommand: unknown } = ideCore.statusHandlers({
+    ide: D.ide, D, I: {}, toggleStats() {}, updMenu() {}, toastr: context.toastr,
+  });
   return {
     D, sent, errors, server, client, clearReply, unknown,
   };

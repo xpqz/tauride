@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const cnCore = require('../src/cn_core');
 
 const source = fs.readFileSync(path.join(__dirname, '../src/wm.js'), 'utf8');
 const coreSource = fs.readFileSync(path.join(__dirname, '../src/wm_core.js'), 'utf8');
@@ -208,20 +209,15 @@ test('on macOS a minimum applies at once to a maximised window', async () => {
 });
 
 test('connection cog uses content minima without legacy frame offsets', async () => {
-  const text = fs.readFileSync(path.join(__dirname, '../src/cn.js'), 'utf8');
-  const start = text.indexOf('    const toggleConfig =');
-  const end = text.indexOf('    toggleConfig(winstate.launchWin.expanded);', start);
-  assert.ok(start >= 0 && end > start);
   const { win, calls } = load();
   win.contentBounds = async () => ({ height: 700 });
   const winstate = { launchWin: { width: 400, expandedWidth: 900, expanded: false } };
-  const toggle = vm.runInNewContext(`(() => {${text.slice(start, end)}; return toggleConfig;})()`, {
+  const toggle = cnCore.createToggleConfig({
     winstate,
-    q: { rhs: {} },
-    $: () => ({ is: () => false }),
-    D: { wm: { main: () => win, saveLaunchState() {} } },
-    I: { cn: { toggleMaximize() {} } },
-    setTimeout(callback) { callback(); },
+    rhsVisible: () => false,
+    wm: { main: () => win, saveLaunchState() {} },
+    toggleMaximize() {},
+    setTimer(callback) { callback(); },
   });
   for (const expanded of [false, true, false]) {
     calls.length = 0;

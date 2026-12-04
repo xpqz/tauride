@@ -1142,33 +1142,6 @@ D.IDE = function IDE(opts = {}) {
       I.sb_threads.classList.toggle('active', l > 1);
       ide.dbg && ide.dbg.threads.render(x.threads);
     },
-    InterpreterStatus(x) {
-      if (ide.dead) return;
-      if (ide.hasSubscribe && (D.prf.sbar() || /\{TID\}/i.test(D.prf.title()))
-        && Object.prototype.hasOwnProperty.call(x, 'TID')) {
-        const threadId = Number.isInteger(x.TID) && x.TID >= 0 ? x.TID : undefined;
-        if (threadId !== ide.threadId) {
-          ide.threadId = threadId;
-          ide.updTitle();
-        }
-      }
-      // update status bar fields here
-      I.sb_ml.innerText = `⎕ML: ${x.ML}`;
-      I.sb_io.innerText = `⎕IO: ${x.IO}`;
-      I.sb_sis.innerText = `⎕SI: ${x.SI}`;
-      // I.sb_trap.innerText = `⎕TRAP: ${x.TRAP}`; // TRAP doesn't display a value
-      I.sb_dq.innerText = `⎕DQ: ${x.DQ}`;
-      I.sb_threads.innerText = `&: ${x.NumThreads}`;
-      I.sb_cc.innerText = `CC: ${x.CompactCount}`;
-      I.sb_gc.innerText = `GC: ${x.GarbageCount}`;
-      // Eventually we would like to read the default values from the interpreter.
-      I.sb_ml.classList.toggle('active', x.ML !== 1);
-      I.sb_io.classList.toggle('active', x.IO !== 1);
-      I.sb_sis.classList.toggle('active', x.SI > 0);
-      I.sb_trap.classList.toggle('active', x.TRAP !== 0);
-      I.sb_dq.classList.toggle('active', x.DQ !== 0);
-      I.sb_threads.classList.toggle('active', x.NumThreads > 1);
-    },
     ReplyFormatCode(x) {
       const w = D.wins[x.win];
       w.ReplyFormatCode(x.text);
@@ -1203,30 +1176,9 @@ D.IDE = function IDE(opts = {}) {
     SetSessionLineGroup(x) {
       ide.wins[0].setLineGroup(x.line_offset, x.group);
     },
-    UnknownCommand(x) {
-      if (x.name === 'ClearTraceStopMonitor') {
-        ide.clearingStops = false;
-        ide.unsavedStops = 0;
-        toastr.warning('Clear all trace/stop/monitor not supported by the interpreter');
-      } else if (x.name === 'GetHelpInformation') {
-        ide.getHelpExecutor.reject({ supported: false, msg: 'GetHelpInformation not implemented on remote interpreter' });
-      } else if (x.name === 'Subscribe') {
-        // flag to fallback for status updates.
-        ide.hasSubscribe = false;
-        ide.threadId = undefined;
-        ide.updTitle();
-        I.sb_ml.hidden = true;
-        I.sb_io.hidden = true;
-        I.sb_trap.hidden = true;
-        I.sb_dq.hidden = true;
-        I.sb_cc.hidden = true;
-        I.sb_gc.hidden = true;
-        toggleStats();
-      } else if (x.name === 'GetConfiguration') {
-        D.get_configuration_na = 1;
-        updMenu();
-      }
-    },
+    ...D.ideCore.statusHandlers({
+      ide, D, I, toggleStats, updMenu, toastr,
+    }),
   };
 };
 D.IDE.prototype = {

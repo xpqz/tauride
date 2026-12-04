@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const ideCore = require('../src/ide_core');
 
 const root = process.env.TAURIDE_TEST_ROOT || path.resolve(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'src/ide.js'), 'utf8');
@@ -51,7 +52,9 @@ function load() {
     Identify: handler('Identify', 'ReplyIdentify'),
     SetPromptType: handler('SetPromptType', 'HadError'),
     HadError: handler('HadError', 'GotoWindow'),
-    UnknownCommand: vm.runInContext(`({${source.slice(source.indexOf('    UnknownCommand('), source.indexOf('\n  };', source.indexOf('    UnknownCommand(')))}}).UnknownCommand`, context),
+    UnknownCommand: ideCore.statusHandlers({
+      ide, D, I, toggleStats() {}, updMenu() {}, toastr: { warning() {} },
+    }).UnknownCommand,
   };
   return {
     ide, se, I, handlers,

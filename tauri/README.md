@@ -274,7 +274,7 @@ is not listed because cargo-llvm-cov excludes files named `tests`.
 writes `_/coverage/unit/lcov.info` and an HTML report. c8 attributes coverage by
 script URL. Frontend files that the tests `require` are attributed directly
 (`src/integration_core.js`, `error_context.js`, `help_local.js`,
-`silex.js`, and the pure modules the page scripts use: `cn_core.js`, `wm_core.js`,
+`silex.js`, and the pure modules the page scripts use: `cn_core.js`, `wm_core.js`, `ide_core.js`,
 `prf_core.js`, `menu_dsl.js`, `prf_shc_core.js`, `tauri/shim_core.js`,
 `tauri/sourcemap.js`). Files loaded into a `vm` context by
 `tests-node/support/frontend.js` are attributed too, because the loader gives each
