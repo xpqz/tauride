@@ -66,10 +66,11 @@ exports.sessionLastLines = function sessionLastLines(n) {
 };
 
 class TFW {
+  // options, or a function of the test that returns them.
   // eslint-disable-next-line class-methods-use-this -- the instance is a namespace for the hooks
   init(options = {}) {
     test.beforeEach(async (t) => {
-      t.context.app = new TauriApplication(options);
+      t.context.app = new TauriApplication(typeof options === 'function' ? options(t) : options);
       await t.context.app.start();
       t.context.userData = t.context.app.userData;
     });
