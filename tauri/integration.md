@@ -323,8 +323,9 @@ unauthorized`. The CLI reads the `.port` file when there is no `.sock`, and
 the tap, kept in `src/integration_core.js`: frame parsing and validation, request
 routing, the execute correlation, truncation, the ring and `since`, the
 `wait` matching. `tools/tauride-mcp/e2e.js` launches a built Tauride with a
-private config directory and a spawned interpreter and runs every request
-over the socket, as a release check. CLI and MCP keep
+private config directory (`XDG_CONFIG_HOME`, or `APPDATA` on Windows) and a
+spawned interpreter and runs every request over the socket, as a release
+check. CLI and MCP keep
 `tools/tauride-mcp/test.js`.
 
 **MCP tools.** `execute`, `answer`, `interrupt`, `tail`, `status` as before,
@@ -367,7 +368,11 @@ Verified on macOS against Dyalog 21.0.54424 from this worktree's build:
   the `HadError` payload, `window` open/highlight/close/save/stops and a
   `stack` event; no JS or Rust errors logged.
 
-Not verified: Linux and Windows, the confirm toast end to end (the deny
+Verified on Windows 11 against Dyalog 21.0.54393: `tools/tauride-mcp/e2e.js`
+passes all its checks over the TCP transport, the CLI through `APPDATA`
+included, with `RIDE_SPAWN` naming `dyalog.exe`.
+
+Not verified: Linux, the confirm toast end to end (the deny
 timeout is not tested; the unit tests only check which requests ask),
 transcript rotation at
 32 MB, and the MCP adapter under Claude Code itself beyond its stdio tests.
