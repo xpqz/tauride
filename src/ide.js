@@ -772,7 +772,9 @@ D.IDE = function IDE(opts = {}) {
         // arrange for the banner to appear at the top of the session window
         ide.bannerDone = 1;
         const { me } = ide.wins[0];
-        me.focus();
+        // The log can arrive after the first prompt, so this prompt may come
+        // while a window opened since then has the focus.
+        if (ide.focusedWin === ide.wins[0]) me.focus();
         if (!D.spawned) return;
         const txt = me.getValue().split('\n');
         let i = txt.length;

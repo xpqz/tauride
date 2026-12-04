@@ -264,3 +264,21 @@ test(
     t.is(r[0], '1');
   },
 );
+
+test(
+  'the first prompt after the session log leaves an open editor its focus',
+  async (t) => {
+    const c = t.context.app.client;
+    await keys(c, ')ED f', Key.Enter);
+    await waitForEditor(c);
+    // The log reply can arrive after the first prompt, and the next prompt
+    // can then come while an editor has the focus.
+    await c.execute(() => {
+      D.ide.handlers.ReplyGetLog.call(D.ide, { result: [] });
+      D.ide.handlers.SetPromptType.call(D.ide, { type: 1 });
+    });
+    t.true(await c.execute(() => Object.values(D.ide.wins).some(
+      (w) => w !== D.ide.wins[0] && w.me.hasTextFocus() && D.ide.focusedWin === w,
+    )), 'the session took the focus from the editor');
+  },
+);
