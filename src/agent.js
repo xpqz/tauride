@@ -166,88 +166,15 @@ if (window.__RIDE__) {
     };
 
     let settleTimer;
-    const errorMarks = new Map();
-    const errorTracers = new Map();
     const protocolWindows = new Map();
-    const pendingMarks = [];
-    let renderedModel;
-    const renderedLines = new Set();
-    const watchErrorOutput = () => {
-      const se = D.ide && D.ide.wins[0];
-      const model = se && se.me.getModel();
-      if (!model || model === renderedModel) return;
-      renderedModel = model;
-      renderedLines.clear();
-      model.onDidChangeContent((ev) => {
-        if (!want) return;
-        ev.changes.forEach((change) => {
-          const end = change.range.startLineNumber + change.text.split('\n').length - 1;
-          for (let line = change.range.startLineNumber; line <= end; line++) {
-            renderedLines.add(line);
-          }
-        });
-      });
-    };
     const previewReplies = new Map();
-    const errorListeners = new Set();
-    const clearMarks = () => {
-      errorMarks.forEach(({ model, decoration }) => {
-        if (!model.isDisposed()) model.deltaDecorations([decoration], []);
-      });
-      errorMarks.clear();
-      errorTracers.clear();
-      protocolWindows.clear();
-      pendingMarks.length = 0;
-      renderedLines.clear();
-    };
-    const markErrors = () => {
-      const se = D.ide && D.ide.wins[0];
-      const model = se && se.me.getModel();
-      if (!model) return;
-      pendingMarks.splice(0).reverse().forEach(({ id, output }) => {
-        const summary = errorCapture.info();
-        const text = summary && summary.id === id ? summary.message : output.map((o) => o.text).join('').split('\n').find((line) => /ERROR|INTERRUPT|WS FULL/.test(line));
-        if (!text) return;
-        const occupied = (line) => [...errorMarks.values()].some(
-          (m) => m.model === model
-            && model.getDecorationRange(m.decoration)?.startLineNumber === line,
-        );
-        for (let line = model.getLineCount(); line > 0; line--) {
-          if (renderedLines.has(line)
-            && model.getLineContent(line).trim() === text.trim()
-            && !occupied(line)) {
-            const [decoration] = model.deltaDecorations([], [{
-              range: new monaco.Range(line, 1, line, model.getLineMaxColumn(line)),
-              options: {
-                stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
-              },
-            }]);
-            errorMarks.set(id, { model, decoration, text: model.getLineContent(line).trim() });
-            while (errorMarks.size > 8) {
-              const first = errorMarks.keys().next().value;
-              const old = errorMarks.get(first);
-              if (!old.model.isDisposed()) old.model.deltaDecorations([old.decoration], []);
-              errorMarks.delete(first);
-            }
-            break;
-          }
-        }
-      });
-    };
     const scheduleCapture = () => {
       if (settleTimer) return;
       const poll = () => {
         settleTimer = null;
         if (!errorCapture || !want || !D.ide || !D.ide.connected) return;
         if (!D.ide.quiescent()) { settleTimer = setTimeout(poll, 10); return; }
-        errorCapture.settle().then(async () => {
-          const summary = errorCapture.info();
-          const bundle = summary && await errorCapture.context(summary.id);
-          if (bundle) {
-            errorTracers.set(bundle.id, bundle.frameToken === undefined ? [] : [bundle.frameToken]);
-          }
-          markErrors();
-        });
+        errorCapture.settle();
       };
       settleTimer = setTimeout(poll, 10);
     };
@@ -285,16 +212,8 @@ if (window.__RIDE__) {
               }
               return cached && { ...cached, bufferUnavailable: 'Floating editor buffer unavailable; source is last received executable definition' };
             }).filter(Boolean);
-            const summary = pendingMarks.length
-              ? pendingMarks[pendingMarks.length - 1]
-              : errorCapture.info();
-            if (summary) {
-              errorTracers.set(summary.id, windows.filter((w) => w.kind === 'tracer').map((w) => w.token));
-              while (errorTracers.size > 8) errorTracers.delete(errorTracers.keys().next().value);
-            }
             return { interpreter: io.ide(), windows };
           },
-          onError: (id, output) => pendingMarks.push({ id, output }),
           requestStack: () => D.send('GetSIStack', {}),
           preview: (names, token) => Promise.all(names.map((name) => new Promise((resolve) => {
             const tipToken = D.ide.valueTipToken;
@@ -314,8 +233,7 @@ if (window.__RIDE__) {
         });
         errorCapture.setEnabled(!!want);
         errorCapture.onChange((summary) => {
-          if (!summary) clearMarks();
-          errorListeners.forEach((listener) => listener(summary));
+          if (!summary) protocolWindows.clear();
         });
         early.forEach(([f, x, y]) => relay(f, x, y));
         early = null;
@@ -457,10 +375,6 @@ if (window.__RIDE__) {
       clearErrorContext: () => errorCapture && errorCapture.clear(),
       errorInfo: () => (errorCapture ? errorCapture.info() : null),
       errorContext: (id) => (errorCapture ? errorCapture.context(id) : Promise.resolve(null)),
-      onErrorChange(listener) {
-        errorListeners.add(listener);
-        return () => errorListeners.delete(listener);
-      },
       level: () => want,
       connected: () => !!(core && core.connected()),
       // Asked before every control request except interrupt while agentConfirm
@@ -530,7 +444,6 @@ if (window.__RIDE__) {
       }
       if (x === 'CloseWindow') protocolWindows.delete(y.win);
       if (x === 'WindowTypeChanged' && protocolWindows.has(y.win)) protocolWindows.get(y.win).kind = y.tracer ? 'tracer' : 'editor';
-      watchErrorOutput();
       core.recv(x, y);
       errorCapture.recv(x, y);
       if (x === 'ValueTip' && previewReplies.has(y.token)) {
@@ -538,7 +451,7 @@ if (window.__RIDE__) {
       }
       if (x === 'HadError' || x === 'SetPromptType' || x === 'SetHighlightLine' || x === 'OpenWindow') scheduleCapture();
     };
-    const tapSend = (x, y) => { if (x === 'Execute') renderedLines.clear(); core.sent(x, y); errorCapture.sent(x, y); };
+    const tapSend = (x, y) => { core.sent(x, y); errorCapture.sent(x, y); };
     // A silent execute's traffic is Ride's own, not the session's (#185).
     const mine = (dir, x, y) => !!(D.silexClaims && D.silexClaims(dir, x, y));
     hook('recv', (x, y) => { if (!mine('recv', x, y)) relay(tapRecv, x, y); });

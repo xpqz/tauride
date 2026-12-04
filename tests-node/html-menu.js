@@ -390,3 +390,9 @@ test('a saved menu that lists the removed Explain Last Error command still parse
   const items = api.D.parseMenuDSL('&Agent\n  Explain Last Error…      =AGE\n  Observe Session         =AGO');
   assert.deepEqual([...items[0].items.map((item) => item.cmd)], ['AGO']);
 });
+
+test('the removed =AGE command is dropped with its trailing condition but not longer codes', () => {
+  const api = setup({ platform: 'win', electron: true, local: true });
+  const items = api.D.parseMenuDSL('&Agent\n  Explain Last Error…  =AGE {tauri}\n  Other =AGEX\n  Observe Session =AGO');
+  assert.deepEqual([...items[0].items.map((item) => item.cmd)], ['AGEX', 'AGO']);
+});
