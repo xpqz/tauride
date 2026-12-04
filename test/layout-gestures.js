@@ -19,6 +19,19 @@ const DEFAULT_PREFS = {
 };
 const TIMEOUT = 10000;
 
+// Moves the main window to where floating editors open. macOS opens the main window on the
+// display of the frontmost app's key window, while floating editors, which are its child
+// windows, open at a fixed position. macOS delivers pointer events aimed at a child window on
+// another display than its parent to the window beneath it.
+const onEditorDisplay = async (c) => {
+  const { x, y } = await c.execute(() => D.prf.editWins());
+  await c.setWindowRect(x, y, null, null);
+  await c.waitUntil(async () => {
+    const r = await c.getWindowRect();
+    return r.x === x && r.y === y;
+  }, { timeout: TIMEOUT, interval: 100, timeoutMsg: 'the main window did not move to the editor display' });
+};
+
 const start = async (t, prefs = {}) => {
   const app = new TauriApplication({ src: 'se', interpreter: true });
   t.teardown(() => app.stop());
@@ -29,6 +42,7 @@ const start = async (t, prefs = {}) => {
     D.prf.indentOnOpen(0);
     for (const k of Object.keys(p)) D.prf[k](p[k]);
   }, all);
+  if (process.platform === 'darwin') await onEditorDisplay(c);
   // Native input goes to the window with the OS focus, which cannot be observed without a window
   // manager.
   if (focusObservable()) {
