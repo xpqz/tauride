@@ -1,31 +1,25 @@
 // The tests drive the socket's event entry point, which the shim names _event.
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
-const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
-const vm = require('node:vm');
 const core = require('../tauri/shim_core');
 
 // Loads the shim's net.Socket with net_write answered by `write`.
 function socketShim(write) {
-  const text = fs.readFileSync(path.join(__dirname, '..', 'tauri/shim.js'), 'utf8');
   const calls = [];
-  const context = vm.createContext({
-    Buffer,
-    core,
+  const sockets = new Map();
+  let seq = 0;
+  const Socket = core.createSocketClass({
     EventEmitter,
-    queueMicrotask,
-    window: { __TAURI_INTERNALS__: { metadata: { currentWindow: { label: 'main' } } } },
+    buffer: () => Buffer,
+    sockets,
+    newId: (kind) => { seq += 1; return `main:${kind}${seq}`; },
     invoke: (command, args) => {
       calls.push(command);
       return command === 'net_write' ? write(args) : Promise.resolve();
     },
   });
-  const start = text.indexOf('  let seq = 0;');
-  const end = text.indexOf('  const connect = (...a) =>');
-  vm.runInContext(`${text.slice(start, end)}; this.Socket = Socket;`, context);
-  return { Socket: context.Socket, calls };
+  return { Socket, calls };
 }
 
 const closed = () => Promise.reject(new Error('socket main:s1 is closed'));

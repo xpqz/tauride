@@ -30,15 +30,7 @@
   // 2.52 otherwise takes the clipboard with no data when execCommand copies
   // nothing, as Edit › Copy does (#232). Handlers that supply their own data,
   // such as Monaco's, cancel the event first and are unaffected.
-  const nothingSelected = () => {
-    const el = document.activeElement;
-    if (el && typeof el.selectionStart === 'number' && el.selectionStart !== null) return el.selectionStart === el.selectionEnd;
-    const s = document.getSelection();
-    return !s || s.isCollapsed;
-  };
-  ['copy', 'cut'].forEach((type) => window.addEventListener(type, (e) => {
-    if (!e.defaultPrevented && nothingSelected()) e.preventDefault();
-  }));
+  core.installCopyGuard(window, document);
   ['error', 'warn'].forEach((k) => {
     // eslint-disable-next-line no-console -- the wrapper forwards console output to the host log
     const orig = console[k];
@@ -332,92 +324,9 @@
     }
     return netEvents;
   };
-  class Socket extends EventEmitter {
-    constructor(id) {
-      super();
-      this._id = id || newId('s');
-      this._held = [];
-      this.destroyed = false;
-      this.connecting = false;
-      sockets.set(this._id, this);
-    }
-
-    on(n, f) {
-      super.on(n, f);
-      if (n === 'data') this._flush();
-      return this;
-    }
-
-    // Held data goes out once the socket is connected and has a listener.
-    _flush() {
-      if (!this._held.length || this.connecting || !this.listenerCount('data')) return;
-      const held = this._held;
-      this._held = [];
-      queueMicrotask(() => held.forEach((p) => this._event(p)));
-    }
-
-    _event(p) {
-      if ((p.event === 'data' || p.event === 'end')
-        && (this.connecting || !this.listenerCount('data') || this._held.length)) {
-        this._held.push(p);
-        return;
-      }
-      if (p.event === 'data') this.emit('data', Buffer.from(p.data, 'base64'));
-      else if (p.event === 'end') this.emit('end');
-      else if (p.event === 'error') this._fail(nodeErr(p.error));
-      else if (p.event === 'close') {
-        this.destroyed = true;
-        sockets.delete(this._id);
-        // An ssh2 exec stream closes with the command's exit code and signal.
-        if ('code' in p) this.emit('close', p.code, p.signal);
-        else this.emit('close', false);
-      }
-    }
-
-    // As in Node, a socket emits at most one 'error', and none once destroyed.
-    _fail(e) {
-      if (this.destroyed || this._errored) return;
-      this._errored = true;
-      this.emit('error', e);
-    }
-
-    write(d, enc, cb) {
-      const done = typeof enc === 'function' ? enc : cb;
-      if (this.destroyed) {
-        const e = nodeErr({ code: 'ERR_STREAM_DESTROYED', message: 'Cannot call write after a stream was destroyed' });
-        if (done) queueMicrotask(() => done(e));
-        return false;
-      }
-      const buf = typeof d === 'string' ? Buffer.from(d, typeof enc === 'string' ? enc : 'utf8') : Buffer.from(d);
-      invoke('net_write', { id: this._id, data: buf.toString('base64') }).then(
-        () => done && done(),
-        (x) => {
-          const e = nodeErr({ code: 'EPIPE', message: String(x) });
-          if (done) done(e);
-          this._fail(e);
-        },
-      );
-      return true;
-    }
-
-    end(d) { if (d) this.write(d); invoke('net_end', { id: this._id, destroy: false }); return this; }
-
-    destroy() { this.destroyed = true; invoke('net_end', { id: this._id, destroy: true }); return this; }
-
-    address() { return { address: this.localAddress, port: this.localPort }; }
-
-    setNoDelay() { return this; }
-
-    setKeepAlive() { return this; }
-
-    setTimeout() { return this; }
-
-    setEncoding() { return this; }
-
-    ref() { return this; }
-
-    unref() { return this; }
-  }
+  const Socket = core.createSocketClass({
+    EventEmitter, buffer: () => Buffer, invoke, newId, sockets,
+  });
   const connect = (...a) => {
     let o;
     if (a[0] && typeof a[0] === 'object') [o] = a;
@@ -706,25 +615,7 @@
   // ------------------------------------------------------ @electron/remote
   // A remote global's nested writes reach the main process, so an object read
   // from winstate writes the whole entry back when one of its fields is set.
-  const winstateEntry = (key, value) => (value && typeof value === 'object' ? new Proxy(value, {
-    set: (t, k, v) => {
-      t[k] = v;
-      sync('winstate/set', { key, value: t });
-      return true;
-    },
-  }) : value);
-  const winstate = new Proxy({}, {
-    get: (t, k) => (typeof k === 'string' ? winstateEntry(k, sync('winstate/get')[k]) : undefined),
-    set: (t, k, v) => { sync('winstate/set', { key: k, value: v }); return true; },
-    has: (t, k) => k in sync('winstate/get'),
-    ownKeys: () => Object.keys(sync('winstate/get')),
-    getOwnPropertyDescriptor: (t, k) => {
-      const s = sync('winstate/get');
-      return k in s ? {
-        value: s[k], enumerable: true, configurable: true, writable: true,
-      } : undefined;
-    },
-  });
+  const winstate = core.createWinstate(sync);
   const messageText = (o) => [o.title, o.message, o.detail].filter(Boolean).join('\n\n');
   // Electron's nativeTheme: themeSource sets the native theme of every
   // window ("light", "dark" or "system"); shouldUseDarkColors is the theme
