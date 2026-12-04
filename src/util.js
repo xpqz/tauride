@@ -232,7 +232,10 @@
       activeHelperDialog = request;
       // A reply hides the window through its queue (src/wm.js); the page
       // sizes and shows itself, so it waits for that hide to finish first.
-      D.ensureHelper('dialog').then((helper) => helper.win.settled().then(() => helper)).then((helper) => {
+      D.ensureHelper('dialog').then((helper) => helper.win.settled().then(() => helper)).then(async (helper) => {
+        // Tauri does not centre a window created without a position; the dialog
+        // centres itself over these bounds.
+        const owner = window.__RIDE__ && await D.wm.main().contentBounds().catch(() => null);
         if (activeHelperDialog !== request) return;
         if (request.owner && (request.owner.dead || D.ide !== request.owner)) {
           activeHelperDialog = null;
@@ -240,7 +243,7 @@
           return;
         }
         dlgCb[request.x.token] = request.f;
-        D.ipc.server.emit(helper.socket, 'show', request.x);
+        D.ipc.server.emit(helper.socket, 'show', owner ? { ...request.x, owner } : request.x);
         // Tauride's dialog shows itself once it has its size (dialog.html).
         if (!window.__RIDE__) helper.win.show();
       }).catch((error) => {

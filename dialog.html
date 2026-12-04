@@ -58,8 +58,28 @@
       await cw.setMinSize(size);
       await cw.setMaxSize(size);
       await cw.setSize(size);
+      const owner = centreOn;
+      centreOn = null;
+      // GTK ignores a move of a hidden window, so on Linux the dialog moves once shown.
+      const linux = process.platform === 'linux';
+      if (owner && !linux) await centre(cw, owner, size);
       await cw.show();
+      if (owner && linux) await centre(cw, owner, size);
       return cw.setFocus();
+    };
+    // The bounds (logical, content) of the window to centre the next shown dialog over.
+    let centreOn = null;
+    // Places the content of size `size` at the centre of `owner`; Tauri positions the frame.
+    const centre = async (cw, owner, size) => {
+      try {
+        const [inner, outer, f] = await Promise.all([cw.innerPosition(), cw.outerPosition(), cw.scaleFactor()]);
+        await cw.setPosition(new T.dpi.LogicalPosition(
+          Math.round(owner.x + (owner.width - size.width) / 2 - (inner.x - outer.x) / f),
+          Math.round(owner.y + (owner.height - size.height) / 2 - (inner.y - outer.y) / f),
+        ));
+      } catch {
+        // No positions (Wayland): the compositor places the window.
+      }
     };
     // The content can grow after the window is sized, as when Font Awesome
     // swaps in the task buttons' icons, so the window follows it.
@@ -107,6 +127,7 @@
 
     function show(x) {
       token = x.token;
+      centreOn = x.owner || null;
       document.title = x.title || 'Dyalog';
       task = !!x.buttonText;
       value = x.defaultValue || null;
