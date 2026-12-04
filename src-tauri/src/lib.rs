@@ -39,9 +39,9 @@ async fn ui_test_window_state(app: AppHandle, label: String) -> Result<Value, St
     let w = app.get_webview_window(&label).ok_or_else(|| format!("no window {label}"))?;
     let size = w.inner_size().map_err(|e| e.to_string())?;
     let focused = ui_tests::focused(&w).await?;
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     let sheet_focused = ui_tests::owned_sheet_focused(&w).await?;
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     let sheet_focused = false;
     #[cfg(target_os = "macos")]
     let native_constraints = {

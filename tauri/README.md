@@ -117,7 +117,11 @@ Accessibility permission for the test binary; the adapter fails with an error
 when permission is absent. Linux needs an X11 session (Xvfb works) and `xclip`;
 Windows reads the clipboard through PowerShell. On Linux, building the native
 input adapter also requires `libxkbcommon-dev`. The suite checks the real OS
-clipboard and therefore changes its contents. Running tests on a locked desktop
+clipboard and therefore changes its contents. Native keys reach a Linux
+message box only when a window manager gives it the focus, so
+`test/native-services.js` answers boxes by key on Linux only with
+`RIDE_TEST_WM=1`; a box counts as focus for the window that owns it, as a
+sheet does on macOS. Running tests on a locked desktop
 can validate app startup and connection forms, but does not validate native input.
 
 `npm run test:build` builds without running tests. To reuse a test-enabled binary,
@@ -206,8 +210,8 @@ diff.
 
 ### Layout tests
 
-`npm run test:layout` runs `test/layout-walk.js`, `test/layout-gestures.js` and
-`test/layout-regressions.js` against a live interpreter. `test/_layout.js` holds a model of the expected window
+`npm run test:layout` runs `test/layout-walk.js`, `test/layout-matrix.js`,
+`test/layout-gestures.js` and `test/layout-regressions.js` against a live interpreter. `test/_layout.js` holds a model of the expected window
 and pane layout and a checker that compares it with the DOM and with the native
 window geometry and focus; `test/_layout_driver.js` applies actions to the app.
 
@@ -223,6 +227,19 @@ A failure prints the seed, the step and the actions up to that step. To replay i
 
 The extra seeds exist only when `RIDE_LAYOUT_WALK` is set, so replaying one needs it.
 
+`layout-matrix.js` runs a pairwise covering array (`matrixRows` in `test/_layout.js`)
+over the window mode (docked, one floating window, a floating window per pane),
+`editWinsRememberPos`, `wse`, `dbg`, `lbar`, `sbar`, `showEditorToolbar` and the
+route that closes the first editor (`EP`, `QT`, the tab button, `CAW`): every pair
+of values appears in at least one of its 13 rows. Each row is a test named after its
+values. All rows share one app; each sets its preferences, opens two editors and a
+tracer, maximises and restores the first editor, resizes the main window, returns the
+focus to the session and closes the first editor, with the checks after every
+action and a session check at the end. It then closes every pane, clears `⎕SI` and
+restores the defaults. To rerun one row:
+
+    npm test -- test/layout-matrix.js --match="matrix *mode=floatSingle*via=EP*"
+
 `layout-gestures.js` drives real pointer gestures: tab drags, splitter drags,
 maximise and restore, and the close button. The title-bar drag and the window-edge
 resize use native window decorations and run only on macOS and Windows; they are
@@ -233,7 +250,8 @@ one display they pass without dragging.
 
 Failures caused by open issues are listed in `KNOWN_BUGS` in `test/_layout.js`.
 Each entry is keyed by issue number and filters only the messages that bug
-produces, so the walk still fails on anything else. Every entry has a matching
+produces, so the walk and the matrix still fail on anything else. The walk and the matrix
+also filter their session checks through it. Every entry has a matching
 `test.failing` reproducer in `test/layout-regressions.js`, which AVA reports as a
 known failure. When a bug is fixed, AVA fails its reproducer because it now
 passes; remove the `KNOWN_BUGS` entry and the `test.failing` marker together.

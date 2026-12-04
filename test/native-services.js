@@ -4,7 +4,13 @@ const { keys } = require('./_utils');
 const { TauriApplication } = require('./_tauri');
 const processes = require('./_processes');
 
-const nativeTest = process.platform === 'darwin' ? test : test.skip;
+const { focusObservable } = require('./_layout_driver');
+
+// These answer the box with native keys, which reach a Linux box only when a
+// window manager gives it the focus.
+const nativeTest = process.platform === 'darwin'
+  || (process.platform === 'linux' && focusObservable()) ? test : test.skip;
+const pickerTest = process.platform === 'darwin' ? test : test.skip;
 test.beforeEach(async (t) => {
   t.context.owned = [];
   t.context.app = new TauriApplication({ src: 'se', interpreter: true });
@@ -141,7 +147,7 @@ nativeTest('simple native confirmation leaves JavaScript responsive until Escape
   t.is(await c.execute(() => window.nativeServiceAnswer.response), 1);
 });
 
-nativeTest('native file picker stays responsive and native Cancel returns no paths', async (t) => {
+pickerTest('native file picker stays responsive and native Cancel returns no paths', async (t) => {
   const { app } = t.context; const c = app.client; const offset = app.output.length;
   await c.execute(() => {
     window.nativeServiceAnswer = null;
