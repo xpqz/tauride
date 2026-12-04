@@ -184,8 +184,13 @@ test('New item asks for a name and a kind and opens the editor on the new item',
   );
 });
 
+// Under native Wayland GTK reports window positions as (0, 0) and ignores moves, so the
+// compositor, not Tauride, places the dialog.
+const nativeWayland = process.platform === 'linux' && !!process.env.WAYLAND_DISPLAY
+  && process.env.GDK_BACKEND !== 'x11';
+
 // Content bounds, in logical pixels, of the window this page is in, whether it is shown, or
-// null where window positions cannot be read (Wayland).
+// null where window positions cannot be read.
 const contentBounds = async () => {
   const w = window.__TAURI__.window.getCurrentWindow();
   try {
@@ -204,8 +209,8 @@ test('string dialog opens centred over its session window', async (t) => {
   const c = t.context.app.client;
   const main = await c.getWindowHandle();
   const owner = await c.execute(contentBounds);
-  if (!owner) {
-    t.pass('window positions cannot be read here');
+  if (!owner || nativeWayland) {
+    t.pass('the compositor places windows here');
     return;
   }
   await c.execute(() => {

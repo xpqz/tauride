@@ -56,7 +56,8 @@
           Math.round(owner.y + (owner.height - size.height) / 2 - (inner.y - outer.y) / f),
         ));
       } catch {
-        // No positions (Wayland): the compositor places the window.
+        // No positions: the compositor places the window. Wayland does not
+        // reach here: GTK reports (0, 0) there and ignores the move.
       }
     };
     const setContentSize = async () => {
