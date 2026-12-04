@@ -57,6 +57,13 @@ function dialogs() {
     el: { dialog: { showMessageBox: async () => ({ response: 0 }) } },
     ipc: { server: { emit: (...args) => emitted.push(args) } },
     prf: { confirmations: () => ({}) },
+    wm: {
+      main: () => ({
+        contentBounds: async () => ({
+          x: 100, y: 50, width: 800, height: 600,
+        }),
+      }),
+    },
     ensureHelper: (kind) => {
       assert.equal(kind, 'dialog');
       D.dlg_bw = { socket: 'dialog', win: { show: () => shown.push('dialog'), settled: () => Promise.resolve() } };
@@ -87,6 +94,9 @@ test('early interpreter string dialogs wait for the helper and retain callbacks'
   assert.equal(emitted[0][0], 'dialog');
   assert.equal(emitted[0][1], 'show');
   assert.equal(emitted[0][2].token, 17);
+  assert.deepEqual(emitted[0][2].owner, {
+    x: 100, y: 50, width: 800, height: 600,
+  }, 'the dialog is told the bounds to centre itself over');
   assert.deepEqual(shown, [], 'Tauride\'s dialog shows itself once sized');
   D.util.replyDialog(17, { index: 'Alice' });
   assert.deepEqual(replies, ['Alice']);

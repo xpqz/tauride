@@ -183,3 +183,59 @@ test('New item asks for a name and a kind and opens the editor on the new item',
     { timeout: 10000, timeoutMsg: 'New item did not open an editor on newItemProbe' },
   );
 });
+
+// Under native Wayland GTK reports window positions as (0, 0) and ignores moves, so the
+// compositor, not Tauride, places the dialog.
+const nativeWayland = process.platform === 'linux' && !!process.env.WAYLAND_DISPLAY
+  && process.env.GDK_BACKEND !== 'x11';
+
+// Content bounds, in logical pixels, of the window this page is in, whether it is shown, or
+// null where window positions cannot be read.
+const contentBounds = async () => {
+  const w = window.__TAURI__.window.getCurrentWindow();
+  try {
+    const f = await w.scaleFactor();
+    const p = (await w.innerPosition()).toLogical(f);
+    const s = (await w.innerSize()).toLogical(f);
+    return {
+      x: p.x, y: p.y, width: s.width, height: s.height, visible: await w.isVisible(),
+    };
+  } catch {
+    return null;
+  }
+};
+
+test('string dialog opens centred over its session window', async (t) => {
+  const c = t.context.app.client;
+  const main = await c.getWindowHandle();
+  const owner = await c.execute(contentBounds);
+  if (!owner || nativeWayland) {
+    t.pass('the compositor places windows here');
+    return;
+  }
+  await c.execute(() => {
+    D.send = () => undefined;
+    D.ide.handlers.StringDialog({
+      title: 'Centred', text: 'Name:', initialValue: '', defaultValue: null, token: 15103,
+    });
+  });
+  await c.switchToWindow(await dialogWindow(c));
+  const centre = (r) => [r.x + r.width / 2, r.y + r.height / 2];
+  const [ox, oy] = centre(owner);
+  // On Linux the dialog moves after it is shown, and an X11 move is asynchronous.
+  let dialog;
+  const centred = () => {
+    const [dx, dy] = centre(dialog);
+    return Math.abs(dx - ox) <= 2 && Math.abs(dy - oy) <= 2;
+  };
+  await c.waitUntil(async () => {
+    dialog = await c.execute(contentBounds);
+    return dialog && dialog.visible && centred();
+  }, { timeout: 10000 }).catch(() => {});
+  t.true(
+    !!dialog && dialog.visible && centred(),
+    `dialog ${JSON.stringify(dialog)} is shown centred over ${JSON.stringify(owner)}`,
+  );
+  await c.execute(() => document.querySelectorAll('#gd_btns button')[1].click());
+  await c.switchToWindow(main);
+});
