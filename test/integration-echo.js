@@ -38,7 +38,7 @@ test('an executed line is echoed with the six-space prompt indent', async (t) =>
   t.teardown(() => client.close());
   const r = await client.request('execute', { text: "⎕←'echo-indent-probe'" });
   t.is(r.echo, "      ⎕←'echo-indent-probe'", 'the result carries the echo as the session shows it');
-  const lines = await c.execute(() => D.ide.wins[0].me.getModel().getValue().split('\n')
+  const lines = await c.execute(() => D.ide.wins[0].me.getModel().getLinesContent()
     .filter((l) => l.includes("⎕←'echo-indent-probe'")));
   t.deepEqual(lines, ["      ⎕←'echo-indent-probe'"]);
   await c.waitUntil(
