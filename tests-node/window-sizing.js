@@ -24,7 +24,12 @@ function load({
     constructor(x, y) { this.x = x; this.y = y; }
   }
   const dimensions = (size) => size && [size.width, size.height];
+  const listeners = {};
   class Window {
+    constructor(label) { this.label = label; }
+
+    once(event, handler) { if (event === 'tauri://created') handler(); }
+
     // Physical pixels; the content is `frame` inside the window's origin.
     async outerPosition() {
       if (!state.frame) throw new Error('no position');
@@ -71,7 +76,7 @@ function load({
       __TAURI__: {
         webviewWindow: { WebviewWindow: Window },
         dpi: { LogicalSize: Size, LogicalPosition: Position },
-        event: { listen() {} },
+        event: { listen(event, handler) { listeners[event] = handler; } },
       },
       __TAURI_INTERNALS__: { metadata: { currentWindow: { label: 'main' } } },
     },
@@ -80,7 +85,10 @@ function load({
   context.window.D = D; // a page's D is a property of window
   vm.runInContext(coreSource, context);
   vm.runInContext(source, context);
-  return { win: D.wm.main(), calls, state };
+  const pageLoaded = (label) => listeners['ride-page-load']({ payload: { label } });
+  return {
+    D, win: D.wm.main(), calls, state, pageLoaded,
+  };
 }
 
 for (const mode of ['fullscreen', 'maximized']) {
@@ -275,4 +283,24 @@ test('a window whose frame cannot be measured is placed by its frame', async () 
   win.setContentBounds({ x: 200, y: 200 });
   await drain();
   assert.deepEqual(calls, [['position', [200, 200]]]);
+});
+
+test('a created window is placed by its content once its page has loaded', async () => {
+  const { D, calls, pageLoaded } = load();
+  const win = D.wm.create({ x: 200, y: 200 }, 'editor.html');
+  await drain();
+  assert.deepEqual(calls, []);
+  pageLoaded(win.label);
+  await drain();
+  assert.deepEqual(calls, [['position', [192.5, 170]]]);
+});
+
+test('a position set before a created window loads its page is not overwritten', async () => {
+  const { D, calls, pageLoaded } = load();
+  const win = D.wm.create({ x: 200, y: 200 }, 'editor.html');
+  win.setContentBounds({ x: 400, y: 300 });
+  await drain();
+  pageLoaded(win.label);
+  await drain();
+  assert.deepEqual(calls, [['position', [392.5, 270]]]);
 });

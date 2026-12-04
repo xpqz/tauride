@@ -53,13 +53,19 @@
     // show; hiding frees the window first, so that it is never shown pinned.
     // GTK ignores a move of a hidden window and shows it where it was, so on
     // Linux a position set while it is hidden also waits for the next show.
-    // Per label: { min, pending, pendingPosition, queue, restore }; the queue
-    // keeps one window's position and size changes and visibility in order.
+    // Per label: { min, pending, pendingPosition, positioned, queue, restore };
+    // the queue keeps one window's position and size changes and visibility in
+    // order, and positioned is set once setContentBounds has been given x and y.
     const sizing = new Map();
     const sizingOf = (label) => {
       if (!sizing.has(label)) {
         sizing.set(label, {
-          min: null, pending: null, pendingPosition: null, queue: Promise.resolve(), restore: null,
+          min: null,
+          pending: null,
+          pendingPosition: null,
+          positioned: false,
+          queue: Promise.resolve(),
+          restore: null,
         });
       }
       return sizing.get(label);
@@ -188,6 +194,7 @@
       }) {
         if (x != null && y != null) {
           const position = new LogicalPosition(x, y);
+          sizingOf(this.label).positioned = true;
           this.queued('setPosition', async (sz) => {
             if (D.mac || D.win || await this.ww.isVisible()) {
               await this.ww.setPosition(await this.outerFor(position));
@@ -301,8 +308,11 @@
         // x and y place the content, as in setContentBounds; Tauri placed the
         // frame there. The window moves once its page has loaded: on Windows,
         // moving it while WebView2 loads leaves its first editor without focus.
+        // A position set before then (by the editor's own bounds) stands.
         if (o.x != null && o.y != null) {
-          win.loaded.then(() => win.setContentBounds({ x: o.x, y: o.y }));
+          win.loaded.then(() => {
+            if (!sizingOf(label).positioned) win.setContentBounds({ x: o.x, y: o.y });
+          });
         }
         return win;
       },
