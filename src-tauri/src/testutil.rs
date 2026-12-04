@@ -18,6 +18,24 @@ impl TempDir {
         TempDir(dir)
     }
 
+    /// As `new`, but under `/tmp` on Unix, where a socket path must stay
+    /// under 104 bytes and the system temp directory can be longer.
+    pub fn short(tag: &str) -> TempDir {
+        #[cfg(unix)]
+        {
+            static COUNTER: AtomicU32 = AtomicU32::new(0);
+            let dir = PathBuf::from("/tmp").join(format!(
+                "tt-{tag}-{}-{}",
+                std::process::id(),
+                COUNTER.fetch_add(1, Ordering::Relaxed)
+            ));
+            std::fs::create_dir_all(&dir).unwrap();
+            TempDir(dir)
+        }
+        #[cfg(not(unix))]
+        TempDir::new(tag)
+    }
+
     pub fn path(&self) -> &Path {
         &self.0
     }

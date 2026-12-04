@@ -39,11 +39,13 @@ struct Appender {
     path: PathBuf,
     file: Option<File>,
     size: u64,
+    /// The size past which the file rotates.
+    limit: u64,
 }
 
 impl Appender {
     fn new(path: PathBuf) -> Self {
-        Appender { path, file: None, size: 0 }
+        Appender { path, file: None, size: 0, limit: LIMIT }
     }
 
     fn open(&mut self) -> std::io::Result<&mut File> {
@@ -73,7 +75,7 @@ impl Appender {
             buf.push(b'\n');
         }
         self.open()?;
-        if self.size > 0 && self.size + buf.len() as u64 > LIMIT {
+        if self.size > 0 && self.size + buf.len() as u64 > self.limit {
             // A rename can fail while another process holds the file (a tail
             // on Windows). Keeping the lines beats keeping the size limit:
             // the reopen below picks the file up again at its real size.
@@ -153,4 +155,186 @@ pub async fn transcript_status(path: String) -> Value {
     })
     .await
     .unwrap_or_else(|_| json!({ "size": 0, "rotated": false }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testutil::TempDir;
+    use std::time::Duration;
+    use tauri::test::{mock_app, MockRuntime};
+
+    fn lines(l: &[&str]) -> Vec<String> {
+        l.iter().map(|s| s.to_string()).collect()
+    }
+
+    fn read(path: impl AsRef<Path>) -> String {
+        std::fs::read_to_string(path).unwrap_or_default()
+    }
+
+    fn appender(path: &Path, limit: u64) -> Appender {
+        let mut a = Appender::new(path.to_path_buf());
+        a.limit = limit;
+        a
+    }
+
+    #[test]
+    fn rotated_path_appends_a_generation_suffix() {
+        assert_eq!(rotated_path(Path::new("/x/main-1.jsonl")), PathBuf::from("/x/main-1.jsonl.1"));
+    }
+
+    #[test]
+    fn appender_writes_each_line_with_a_newline_and_creates_the_directory() {
+        let d = TempDir::new("tr-append");
+        let path = d.path().join("a/b/t.jsonl");
+        let mut a = Appender::new(path.clone());
+        a.append(&lines(&["{\"n\":1}", "{\"n\":2}"]));
+        a.append(&lines(&["{\"n\":3}"]));
+        assert_eq!(read(&path), "{\"n\":1}\n{\"n\":2}\n{\"n\":3}\n");
+        assert_eq!(a.size, read(&path).len() as u64);
+        assert!(!rotated_path(&path).exists());
+    }
+
+    #[test]
+    fn appender_rotates_to_one_generation_when_a_batch_would_pass_the_limit() {
+        let d = TempDir::new("tr-rotate");
+        let path = d.path().join("t.jsonl");
+        let mut a = appender(&path, 20);
+        a.append(&lines(&["aaaaaaaaa"])); // 10 bytes
+        a.append(&lines(&["bbbbbbbbb"])); // 20: at the limit, not past it
+        assert_eq!(read(&path), "aaaaaaaaa\nbbbbbbbbb\n");
+        assert!(!rotated_path(&path).exists());
+        a.append(&lines(&["ccccccccc"]));
+        assert_eq!(read(rotated_path(&path)), "aaaaaaaaa\nbbbbbbbbb\n");
+        assert_eq!(read(&path), "ccccccccc\n");
+        // Only one generation is kept.
+        a.append(&lines(&["ddddddddd"]));
+        a.append(&lines(&["eeeeeeeee"]));
+        assert_eq!(read(rotated_path(&path)), "ccccccccc\nddddddddd\n");
+        assert_eq!(read(&path), "eeeeeeeee\n");
+    }
+
+    #[test]
+    fn appender_counts_a_file_that_already_exists() {
+        let d = TempDir::new("tr-existing");
+        let path = d.path().join("t.jsonl");
+        std::fs::write(&path, "0123456789\n").unwrap();
+        let mut a = appender(&path, 15);
+        a.append(&lines(&["abcdefgh"]));
+        assert_eq!(read(rotated_path(&path)), "0123456789\n");
+        assert_eq!(read(&path), "abcdefgh\n");
+    }
+
+    #[test]
+    fn a_batch_larger_than_the_limit_goes_into_an_empty_file_whole() {
+        let d = TempDir::new("tr-big");
+        let path = d.path().join("t.jsonl");
+        let mut a = appender(&path, 5);
+        a.append(&lines(&["0123456789", "abcdefghij"]));
+        assert_eq!(read(&path), "0123456789\nabcdefghij\n");
+        assert!(!rotated_path(&path).exists());
+    }
+
+    #[test]
+    fn a_rotation_that_fails_keeps_the_lines() {
+        let d = TempDir::new("tr-norotate");
+        let path = d.path().join("t.jsonl");
+        // A non-empty directory where the rotated file belongs makes the rename fail.
+        let blocked = rotated_path(&path);
+        std::fs::create_dir_all(blocked.join("x")).unwrap();
+        let mut a = appender(&path, 10);
+        a.append(&lines(&["aaaaaaaaa"]));
+        a.append(&lines(&["bbbbbbbbb"]));
+        assert_eq!(read(&path), "aaaaaaaaa\nbbbbbbbbb\n");
+        assert_eq!(a.size, 20);
+    }
+
+    #[test]
+    fn a_failed_write_is_logged_and_the_next_batch_reopens() {
+        let d = TempDir::new("tr-fail");
+        // The parent "directory" is a file, so the file cannot be created.
+        let parent = d.path().join("parent");
+        std::fs::write(&parent, "x").unwrap();
+        let path = parent.join("t.jsonl");
+        let mut a = Appender::new(path.clone());
+        a.append(&lines(&["lost"]));
+        assert!(a.file.is_none());
+        assert!(!path.exists());
+        std::fs::remove_file(&parent).unwrap();
+        a.append(&lines(&["kept"]));
+        assert_eq!(read(&path), "kept\n");
+    }
+
+    /// The file at `path` once it holds `want` bytes.
+    async fn wait_for_len(path: &Path, want: usize) -> String {
+        tokio::time::timeout(Duration::from_secs(20), async {
+            loop {
+                let s = read(path);
+                if s.len() >= want {
+                    return s;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap_or_else(|_| panic!("{} never reached {want} bytes", path.display()))
+    }
+
+    fn app() -> tauri::App<MockRuntime> {
+        let app = mock_app();
+        app.manage(Transcript::default());
+        app
+    }
+
+    #[tokio::test]
+    async fn the_command_appends_batches_in_order_and_keeps_paths_apart() {
+        let d = TempDir::new("tr-cmd");
+        let app = app();
+        let (one, two) = (d.join("one/t.jsonl"), d.join("two.jsonl"));
+        for i in 0..50 {
+            transcript_append(app.handle().clone(), one.clone(), vec![format!("{{\"i\":{i}}}")]).await;
+        }
+        transcript_append(app.handle().clone(), two.clone(), lines(&["x", "y"])).await;
+        let want: String = (0..50).map(|i| format!("{{\"i\":{i}}}\n")).collect();
+        assert_eq!(wait_for_len(Path::new(&one), want.len()).await, want);
+        assert_eq!(wait_for_len(Path::new(&two), 4).await, "x\ny\n");
+    }
+
+    #[tokio::test]
+    async fn an_empty_batch_writes_nothing_and_starts_no_writer() {
+        let d = TempDir::new("tr-empty");
+        let app = app();
+        let path = d.join("t.jsonl");
+        transcript_append(app.handle().clone(), path.clone(), vec![]).await;
+        assert!(app.state::<Transcript>().writers.lock().unwrap().is_empty());
+        assert!(!Path::new(&path).exists());
+    }
+
+    #[tokio::test]
+    async fn a_path_that_cannot_be_written_does_not_stop_other_transcripts_or_its_own_recovery() {
+        let d = TempDir::new("tr-bad");
+        let app = app();
+        let parent = d.join("parent");
+        std::fs::write(&parent, "x").unwrap();
+        let bad = format!("{parent}/t.jsonl");
+        let good = d.join("good.jsonl");
+        // Returns normally: the session is never told about a lost line.
+        transcript_append(app.handle().clone(), bad.clone(), lines(&["lost"])).await;
+        transcript_append(app.handle().clone(), good.clone(), lines(&["fine"])).await;
+        assert_eq!(wait_for_len(Path::new(&good), 5).await, "fine\n");
+        std::fs::remove_file(&parent).unwrap();
+        transcript_append(app.handle().clone(), bad.clone(), lines(&["back"])).await;
+        assert!(wait_for_len(Path::new(&bad), 5).await.ends_with("back\n"));
+    }
+
+    #[tokio::test]
+    async fn status_reports_size_and_whether_a_rotated_generation_exists() {
+        let d = TempDir::new("tr-status");
+        let path = d.join("t.jsonl");
+        assert_eq!(transcript_status(path.clone()).await, json!({ "size": 0, "rotated": false }));
+        std::fs::write(&path, "12345").unwrap();
+        assert_eq!(transcript_status(path.clone()).await, json!({ "size": 5, "rotated": false }));
+        std::fs::write(rotated_path(Path::new(&path)), "old").unwrap();
+        assert_eq!(transcript_status(path).await, json!({ "size": 5, "rotated": true }));
+    }
 }
