@@ -11,7 +11,7 @@ use serde_json::Value;
 #[cfg(unix)]
 use std::collections::HashMap;
 #[cfg(unix)]
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 #[cfg(unix)]
 use std::sync::Mutex;
 use tauri::{AppHandle, Runtime};
@@ -158,15 +158,20 @@ async fn accept_loop<R: Runtime>(app: AppHandle<R>, label: String, listener: tok
 #[cfg(unix)]
 #[tauri::command]
 pub async fn agent_listen<R: Runtime>(app: AppHandle<R>, label: String) -> Result<String, String> {
+    listen_in(&app, &crate::user_data_dir().join("agent"), label)
+}
+
+/// `agent_listen` with the directory the socket file goes in.
+#[cfg(unix)]
+fn listen_in<R: Runtime>(app: &AppHandle<R>, dir: &Path, label: String) -> Result<String, String> {
     use std::os::unix::fs::PermissionsExt;
     let agent = app.state::<Agent>();
     let mut ports = agent.ports.lock().unwrap();
     if let Some(p) = ports.get(&label) {
         return Ok(p.path.to_string_lossy().into_owned());
     }
-    let dir = crate::user_data_dir().join("agent");
-    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).map_err(|e| format!("{}: {e}", dir.display()))?;
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).map_err(|e| format!("{}: {e}", dir.display()))?;
     let path = dir.join(format!("{label}.sock"));
     // A socket file left by a run that did not exit cleanly would refuse the bind.
     match std::fs::remove_file(&path) {
@@ -358,11 +363,16 @@ async fn tcp_accept_loop<R: Runtime>(app: AppHandle<R>, label: String, listener:
 #[cfg(windows)]
 #[tauri::command]
 pub async fn agent_listen<R: Runtime>(app: AppHandle<R>, label: String) -> Result<String, String> {
+    listen_in(app, &crate::user_data_dir().join("agent"), label).await
+}
+
+/// `agent_listen` with the directory the `.port` file goes in.
+#[cfg(windows)]
+async fn listen_in<R: Runtime>(app: AppHandle<R>, dir: &std::path::Path, label: String) -> Result<String, String> {
     if let Some(p) = TCP_PORTS.lock().unwrap().get(&label) {
         return Ok(p.path.to_string_lossy().into_owned());
     }
-    let dir = crate::user_data_dir().join("agent");
-    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let path = dir.join(format!("{label}.port"));
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.map_err(|e| format!("agent port: {e}"))?;
     let addr = listener.local_addr().map_err(|e| format!("agent port: {e}"))?;
@@ -442,3 +452,380 @@ pub fn cleanup_all<R: Runtime>(_app: &AppHandle<R>) {
 
 #[cfg(not(any(unix, windows)))]
 pub fn cleanup_all<R: Runtime>(_app: &AppHandle<R>) {}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use crate::testutil::TempDir;
+    use std::time::Duration;
+    use tauri::test::{mock_app, MockRuntime};
+    use tauri::Listener;
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+    use tokio::net::UnixStream;
+
+    /// Upper bound for something that must happen; a test that waits this long has failed.
+    const WAIT: Duration = Duration::from_secs(20);
+
+    struct Harness {
+        app: tauri::App<MockRuntime>,
+        events: mpsc::UnboundedReceiver<(String, Value)>,
+        dir: TempDir,
+    }
+
+    impl Harness {
+        /// A harness whose session windows are `labels`; the events sent to
+        /// any of them arrive on one channel, tagged with the window.
+        fn new(labels: &[&str]) -> Harness {
+            let app = mock_app();
+            app.manage(Agent::default());
+            let (tx, events) = mpsc::unbounded_channel();
+            for label in labels {
+                let w = tauri::WebviewWindowBuilder::new(&app, *label, tauri::WebviewUrl::default()).build().unwrap();
+                let (tx, label) = (tx.clone(), label.to_string());
+                w.listen("ride-agent", move |e| {
+                    let _ = tx.send((label.clone(), serde_json::from_str::<Value>(e.payload()).unwrap()));
+                });
+            }
+            Harness { app, events, dir: TempDir::short("agent") }
+        }
+
+        fn handle(&self) -> AppHandle<MockRuntime> {
+            self.app.handle().clone()
+        }
+
+        fn agent_dir(&self) -> PathBuf {
+            self.dir.path().join("agent")
+        }
+
+        fn listen(&self, label: &str) -> Result<String, String> {
+            listen_in(&self.handle(), &self.agent_dir(), label.into())
+        }
+
+        async fn connect(&self, label: &str) -> UnixStream {
+            UnixStream::connect(self.agent_dir().join(format!("{label}.sock"))).await.unwrap()
+        }
+
+        /// The next `ride-agent` event and the window it went to.
+        async fn event_for(&mut self) -> (String, Value) {
+            tokio::time::timeout(WAIT, self.events.recv())
+                .await
+                .expect("no ride-agent event")
+                .expect("event channel closed")
+        }
+
+        /// The next `ride-agent` event.
+        async fn event(&mut self) -> Value {
+            self.event_for().await.1
+        }
+
+        fn send(&self, label: &str, line: &str) -> Result<(), String> {
+            agent_send(self.handle(), label.into(), line.into())
+        }
+
+        fn has_connection(&self, label: &str) -> bool {
+            self.app.state::<Agent>().ports.lock().unwrap().get(label).is_some_and(|p| p.conn.is_some())
+        }
+    }
+
+    async fn read_line(stream: &mut BufReader<UnixStream>) -> String {
+        let mut s = String::new();
+        tokio::time::timeout(WAIT, stream.read_line(&mut s)).await.expect("no line").unwrap();
+        s
+    }
+
+    /// Whether the peer has closed: a read returns end of file.
+    async fn is_closed(stream: &mut UnixStream) -> bool {
+        let mut b = [0u8; 1];
+        matches!(tokio::time::timeout(WAIT, stream.read(&mut b)).await, Ok(Ok(0)))
+    }
+
+    #[tokio::test]
+    async fn listen_creates_a_private_directory_and_socket_and_is_idempotent() {
+        use std::os::unix::fs::PermissionsExt;
+        let h = Harness::new(&["main"]);
+        let path = h.listen("main").unwrap();
+        assert_eq!(PathBuf::from(&path), h.agent_dir().join("main.sock"));
+        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&h.agent_dir()), 0o700);
+        assert_eq!(mode(Path::new(&path)), 0o600);
+        assert_eq!(h.listen("main").unwrap(), path);
+        let other = h.listen("second").unwrap();
+        assert_ne!(other, path);
+        assert!(Path::new(&other).exists());
+    }
+
+    #[tokio::test]
+    async fn listen_replaces_a_socket_file_left_by_an_earlier_run() {
+        let mut h = Harness::new(&["main"]);
+        std::fs::create_dir_all(h.agent_dir()).unwrap();
+        let path = h.agent_dir().join("main.sock");
+        drop(std::os::unix::net::UnixListener::bind(&path).unwrap()); // the file stays behind
+        assert!(path.exists());
+        h.listen("main").unwrap();
+        h.connect("main").await;
+        assert_eq!(h.event().await, Value::Bool(true));
+    }
+
+    #[tokio::test]
+    async fn listen_reports_a_path_that_cannot_be_cleared_and_leaves_no_port() {
+        let h = Harness::new(&["main"]);
+        // A non-empty directory where the socket belongs cannot be removed as a file.
+        std::fs::create_dir_all(h.agent_dir().join("main.sock/x")).unwrap();
+        let err = h.listen("main").unwrap_err();
+        assert!(err.contains("main.sock"), "{err}");
+        assert!(h.app.state::<Agent>().ports.lock().unwrap().is_empty());
+        assert!(h.send("main", "{}").is_err());
+    }
+
+    #[tokio::test]
+    async fn a_client_is_announced_relayed_both_ways_and_announced_gone() {
+        let mut h = Harness::new(&["main"]);
+        h.listen("main").unwrap();
+        let err = h.send("main", "{}").unwrap_err();
+        assert!(err.contains("no agent connected"), "{err}");
+        let mut c = h.connect("main").await;
+        assert_eq!(h.event().await, Value::Bool(true));
+        c.write_all(b"{\"id\":1}\n{\"id\":2}\n").await.unwrap();
+        assert_eq!(h.event().await, Value::String("{\"id\":1}".into()));
+        assert_eq!(h.event().await, Value::String("{\"id\":2}".into()));
+        h.send("main", "{\"ok\":1}").unwrap();
+        h.send("main", "{\"ok\":2}").unwrap();
+        let mut c = BufReader::new(c);
+        assert_eq!(read_line(&mut c).await, "{\"ok\":1}\n");
+        assert_eq!(read_line(&mut c).await, "{\"ok\":2}\n");
+        drop(c);
+        assert_eq!(h.event().await, Value::Null);
+        assert!(!h.has_connection("main"));
+        assert!(h.send("main", "{}").is_err());
+        // The slot is free again.
+        let _c = h.connect("main").await;
+        assert_eq!(h.event().await, Value::Bool(true));
+    }
+
+    #[tokio::test]
+    async fn a_second_client_is_told_busy_and_the_first_is_undisturbed() {
+        let mut h = Harness::new(&["main"]);
+        h.listen("main").unwrap();
+        let mut first = h.connect("main").await;
+        assert_eq!(h.event().await, Value::Bool(true));
+        let mut second = BufReader::new(h.connect("main").await);
+        // Its request lands before the refusal is read, as a real client's does.
+        second.get_mut().write_all(b"{\"id\":9}\n").await.unwrap();
+        let frame: Value = serde_json::from_str(&read_line(&mut second).await).unwrap();
+        assert_eq!(frame["err"]["code"], "busy");
+        let mut rest = String::new();
+        drop(second.get_mut().shutdown().await);
+        second.read_line(&mut rest).await.unwrap();
+        assert_eq!(rest, "", "the refused connection is closed");
+        // Neither the refusal nor the second client's bytes reach the tap, and
+        // the first connection still works and its end is still announced.
+        first.write_all(b"{\"id\":1}\n").await.unwrap();
+        assert_eq!(h.event().await, Value::String("{\"id\":1}".into()));
+        h.send("main", "{\"to\":1}").unwrap();
+        let mut first = BufReader::new(first);
+        assert_eq!(read_line(&mut first).await, "{\"to\":1}\n");
+        drop(first);
+        assert_eq!(h.event().await, Value::Null);
+    }
+
+    #[tokio::test]
+    async fn a_connection_that_ends_late_does_not_clear_its_successor() {
+        let mut h = Harness::new(&["main"]);
+        h.listen("main").unwrap();
+        for round in 0..5 {
+            let mut c = h.connect("main").await;
+            assert_eq!(h.event().await, Value::Bool(true), "round {round}");
+            c.write_all(b"x\n").await.unwrap();
+            assert_eq!(h.event().await, Value::String("x".into()));
+            drop(c);
+            assert_eq!(h.event().await, Value::Null);
+        }
+        assert!(!h.has_connection("main"));
+    }
+
+    #[tokio::test]
+    async fn frames_stay_with_their_own_window() {
+        let mut h = Harness::new(&["a", "b"]);
+        h.listen("a").unwrap();
+        h.listen("b").unwrap();
+        let mut ca = h.connect("a").await;
+        let cb = h.connect("b").await;
+        // The two ports accept independently, so the notices come in either order.
+        let mut notices = vec![h.event_for().await, h.event_for().await];
+        notices.sort_by(|x, y| x.0.cmp(&y.0));
+        assert_eq!(notices, [("a".to_string(), Value::Bool(true)), ("b".to_string(), Value::Bool(true))]);
+        h.send("b", "{\"for\":\"b\"}").unwrap();
+        let mut cb = BufReader::new(cb);
+        assert_eq!(read_line(&mut cb).await, "{\"for\":\"b\"}\n");
+        let mut buf = [0u8; 1];
+        assert!(tokio::time::timeout(Duration::from_millis(100), ca.read(&mut buf)).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn close_ends_the_connection_removes_the_socket_and_refuses_new_clients() {
+        let mut h = Harness::new(&["main"]);
+        let path = h.listen("main").unwrap();
+        let mut c = h.connect("main").await;
+        assert_eq!(h.event().await, Value::Bool(true));
+        agent_close(h.handle(), "main".into());
+        assert!(is_closed(&mut c).await);
+        assert!(!Path::new(&path).exists());
+        assert!(UnixStream::connect(&path).await.is_err());
+        assert!(h.send("main", "{}").is_err());
+        // Closing again, or a label that never listened, is a no-op.
+        agent_close(h.handle(), "main".into());
+        agent_close(h.handle(), "never".into());
+        // The label can listen again.
+        assert_eq!(h.listen("main").unwrap(), path);
+        h.connect("main").await;
+    }
+
+    #[tokio::test]
+    async fn cleanup_all_closes_every_port_and_removes_every_socket() {
+        let mut h = Harness::new(&["a", "b"]);
+        let (a, b) = (h.listen("a").unwrap(), h.listen("b").unwrap());
+        let mut c = h.connect("a").await;
+        assert_eq!(h.event().await, Value::Bool(true));
+        cleanup_all(&h.handle());
+        assert!(is_closed(&mut c).await);
+        assert!(!Path::new(&a).exists() && !Path::new(&b).exists());
+        assert!(h.app.state::<Agent>().ports.lock().unwrap().is_empty());
+        cleanup_all(&h.handle()); // nothing left: a no-op
+    }
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::*;
+    use crate::testutil::TempDir;
+    use serde_json::Value;
+    use std::time::Duration;
+    use tauri::test::{mock_app, MockRuntime};
+    use tauri::Listener;
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+    use tokio::net::TcpStream;
+
+    const WAIT: Duration = Duration::from_secs(20);
+
+    #[test]
+    fn auth_accepts_only_the_exact_token_in_an_auth_frame() {
+        assert!(tcp_auth_ok("{\"auth\":\"abc\"}", "abc"));
+        assert!(!tcp_auth_ok("{\"auth\":\"abd\"}", "abc"));
+        assert!(!tcp_auth_ok("{\"auth\":\"ab\"}", "abc"));
+        assert!(!tcp_auth_ok("{\"auth\":\"abcd\"}", "abc"));
+        assert!(!tcp_auth_ok("{\"auth\":7}", "abc"));
+        assert!(!tcp_auth_ok("{\"id\":1}", "abc"));
+        assert!(!tcp_auth_ok("abc", "abc"));
+        assert!(!tcp_auth_ok("", "abc"));
+    }
+
+    #[test]
+    fn tokens_are_64_hex_digits_and_differ() {
+        let (a, b) = (tcp_token().unwrap(), tcp_token().unwrap());
+        assert_eq!(a.len(), 64);
+        assert!(a.bytes().all(|c| c.is_ascii_hexdigit()));
+        assert_ne!(a, b);
+    }
+
+    struct Harness {
+        app: tauri::App<MockRuntime>,
+        events: tokio::sync::mpsc::UnboundedReceiver<Value>,
+        dir: TempDir,
+    }
+
+    impl Harness {
+        fn new(label: &str) -> Harness {
+            let app = mock_app();
+            let (tx, events) = tokio::sync::mpsc::unbounded_channel();
+            let w = tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::default()).build().unwrap();
+            w.listen("ride-agent", move |e| {
+                let _ = tx.send(serde_json::from_str::<Value>(e.payload()).unwrap());
+            });
+            Harness { app, events, dir: TempDir::short("agent") }
+        }
+
+        async fn listen(&self, label: &str) -> String {
+            listen_in(self.app.handle().clone(), &self.dir.path().join("agent"), label.into()).await.unwrap()
+        }
+
+        async fn event(&mut self) -> Value {
+            tokio::time::timeout(WAIT, self.events.recv()).await.expect("no ride-agent event").expect("closed")
+        }
+    }
+
+    /// The address and token a `.port` file names.
+    fn port_file(path: &str) -> (String, String) {
+        let text = std::fs::read_to_string(path).unwrap();
+        let (addr, token) = text.trim_end().split_once(' ').unwrap();
+        (addr.to_string(), token.to_string())
+    }
+
+    async fn read_line(r: &mut BufReader<TcpStream>) -> String {
+        let mut s = String::new();
+        tokio::time::timeout(WAIT, r.read_line(&mut s)).await.expect("no line").unwrap();
+        s
+    }
+
+    async fn connect_authed(addr: &str, token: &str) -> BufReader<TcpStream> {
+        let mut c = TcpStream::connect(addr).await.unwrap();
+        c.write_all(format!("{{\"auth\":\"{token}\"}}\n").as_bytes()).await.unwrap();
+        BufReader::new(c)
+    }
+
+    #[tokio::test]
+    async fn the_port_file_names_a_loopback_address_and_a_token_and_listen_is_idempotent() {
+        let h = Harness::new("wmain");
+        let path = h.listen("wmain").await;
+        let (addr, token) = port_file(&path);
+        assert!(addr.starts_with("127.0.0.1:"), "{addr}");
+        assert_eq!(token.len(), 64);
+        assert_eq!(h.listen("wmain").await, path);
+        assert_eq!(port_file(&path), (addr, token));
+        agent_close(h.app.handle().clone(), "wmain".into());
+    }
+
+    #[tokio::test]
+    async fn a_client_without_the_token_is_refused_and_never_reaches_the_tap() {
+        let mut h = Harness::new("wauth");
+        let path = h.listen("wauth").await;
+        let (addr, token) = port_file(&path);
+        let mut bad = BufReader::new(TcpStream::connect(&addr).await.unwrap());
+        bad.get_mut().write_all(b"{\"auth\":\"wrong\"}\n").await.unwrap();
+        let frame: Value = serde_json::from_str(&read_line(&mut bad).await).unwrap();
+        assert_eq!(frame["err"]["code"], "unauthorized");
+        // The slot is still free for a client that has the token, and the
+        // auth frame itself is not passed on.
+        let mut good = connect_authed(&addr, &token).await;
+        assert_eq!(h.event().await, Value::Bool(true));
+        good.get_mut().write_all(b"{\"id\":1}\n").await.unwrap();
+        assert_eq!(h.event().await, Value::String("{\"id\":1}".into()));
+        agent_send(h.app.handle().clone(), "wauth".into(), "{\"ok\":1}".into()).unwrap();
+        assert_eq!(read_line(&mut good).await, "{\"ok\":1}\n");
+        agent_close(h.app.handle().clone(), "wauth".into());
+    }
+
+    #[tokio::test]
+    async fn a_second_authenticated_client_is_told_busy_and_close_removes_the_file() {
+        let mut h = Harness::new("wbusy");
+        let path = h.listen("wbusy").await;
+        let (addr, token) = port_file(&path);
+        let mut first = connect_authed(&addr, &token).await;
+        assert_eq!(h.event().await, Value::Bool(true));
+        let mut second = connect_authed(&addr, &token).await;
+        let frame: Value = serde_json::from_str(&read_line(&mut second).await).unwrap();
+        assert_eq!(frame["err"]["code"], "busy");
+        agent_close(h.app.handle().clone(), "wbusy".into());
+        assert!(!Path::new(&path).exists());
+        let mut b = [0u8; 1];
+        assert!(matches!(tokio::time::timeout(WAIT, first.read(&mut b)).await, Ok(Ok(0)) | Ok(Err(_))));
+        assert!(agent_send(h.app.handle().clone(), "wbusy".into(), "{}".into()).is_err());
+    }
+
+    #[tokio::test]
+    async fn cleanup_all_removes_every_port_file() {
+        let h = Harness::new("wclean");
+        let (a, b) = (h.listen("wclean").await, h.listen("wclean2").await);
+        cleanup_all(h.app.handle());
+        assert!(!Path::new(&a).exists() && !Path::new(&b).exists());
+    }
+}
