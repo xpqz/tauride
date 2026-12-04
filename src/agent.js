@@ -4,8 +4,7 @@
 // to them, including the functions assigned on connect. This file moves
 // frames between the core and the socket Rust serves (src-tauri/src/agent.rs),
 // hands transcript batches to Rust, and carries out the IDE actions the core
-// asks for. D.agent is the surface the menu, the status bar and the confirm
-// toast drive.
+// asks for. D.agent is the surface the menu and the confirm toast drive.
 if (window.__RIDE__) {
   (() => {
     // Helper windows load this page too; their traffic reaches the session
@@ -44,11 +43,6 @@ if (window.__RIDE__) {
     let started = false; // the transcript path exists and the core follows `want`
     let listening = false; // the port is open
     let path = '';
-
-    const status = () => {
-      I.sb_agent.hidden = !want;
-      I.sb_agent.innerText = `integration: ${want === 'control' ? 'full control' : 'read only'}${D.agent.connected() ? ' (connected)' : ''}`;
-    };
 
     // The wire shape of an editor or tracer. The session (id 0) and floating
     // editors, which are proxies without an editor in this window, have none.
@@ -180,7 +174,7 @@ if (window.__RIDE__) {
     };
 
     const onSocket = (p) => {
-      if (p === true || p === null) { core.socket(p === true); status(); return; }
+      if (p === true || p === null) { core.socket(p === true); return; }
       if (typeof p === 'string') core.frame(p);
     };
     // Protocol traffic that arrives before the core script has loaded is
@@ -251,7 +245,6 @@ if (window.__RIDE__) {
         listening = false;
         invoke('agent_close', { label }).catch(() => {});
       }
-      status();
     };
     const start = () => {
       started = true;
@@ -370,7 +363,7 @@ if (window.__RIDE__) {
           errorCapture.setEnabled(!!want);
           // eslint-disable-next-line no-console -- reported in the webview log
           ready.then(apply).catch((e) => console.error('agent:', e));
-        } else status();
+        }
       },
       clearErrorContext: () => errorCapture && errorCapture.clear(),
       errorInfo: () => (errorCapture ? errorCapture.info() : null),
@@ -384,7 +377,6 @@ if (window.__RIDE__) {
       // rendering it; the line gets the agent-line decoration once it has.
       onAgentEcho,
     };
-    status();
 
     // D.recv is assigned when the IDE is created, D.send when the connect
     // page's module runs; both after this script. The accessor wraps each

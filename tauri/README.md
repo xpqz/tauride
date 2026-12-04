@@ -585,10 +585,6 @@ cancels actions still awaiting confirmation or IDE readiness and dismisses their
 toasts. Reconnecting or restoring control requires a fresh request. Actions
 already sent to the interpreter continue normally.
 
-**Status bar.** While the level is Read Only or Full Control the status bar
-shows `integration: read only` or `integration: full control`, with
-` (connected)` appended while a client is attached.
-
 **Where things are.** Under the Ride config directory
 (`$XDG_CONFIG_HOME/Ride-4.8`, `~/.config/Ride-4.8` by default):
 
