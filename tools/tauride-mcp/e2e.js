@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Release check for the agent socket ("Testing" in tauri/agent-pairing.md): launches a
+// Release check for the agent socket ("Testing" in tauri/integration.md): launches a
 // built Tauride with a private config directory and a spawned interpreter, then runs
 // every request over the socket, not through the GUI. Each check prints PASS or FAIL
 // with what it saw; the exit status is the number of failures.

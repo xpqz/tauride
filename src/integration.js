@@ -1,8 +1,8 @@
-// Agent pairing (tauri/agent-pairing.md) in the session window of the Tauri
-// build: the glue around src/agent_core.js. The tap sees the protocol at
+// Agent pairing (tauri/integration.md) in the session window of the Tauri
+// build: the glue around src/integration_core.js. The tap sees the protocol at
 // D.recv and D.send through accessors on D, so it wraps whatever is assigned
 // to them, including the functions assigned on connect. This file moves
-// frames between the core and the socket Rust serves (src-tauri/src/agent.rs),
+// frames between the core and the socket Rust serves (src-tauri/src/integration.rs),
 // hands transcript batches to Rust, and carries out the IDE actions the core
 // asks for. D.agent is the surface the menu and the confirm toast drive.
 if (window.__RIDE__) {
@@ -17,13 +17,13 @@ if (window.__RIDE__) {
     const invoke = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args);
     const loadScript = (name, exported) => new Promise((resolve, reject) => {
       const s = document.createElement('script');
-      s.src = document.currentScript.src.replace(/agent\.js(\?.*)?$/, name);
+      s.src = document.currentScript.src.replace(/integration\.js(\?.*)?$/, name);
       s.onload = () => resolve(window[exported]);
       s.onerror = () => reject(new Error(`${name} did not load`));
       document.head.appendChild(s);
     });
 
-    const coreLoaded = Promise.all([loadScript('agent_core.js', 'agentCore'), loadScript('error_context.js', 'errorContext')]);
+    const coreLoaded = Promise.all([loadScript('integration_core.js', 'agentCore'), loadScript('error_context.js', 'errorContext')]);
 
     // Preferences are read through here because the booleans the UI task adds
     // (agent, agentControl, agentConfirm) may not exist yet, and the phase 1

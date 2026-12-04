@@ -102,10 +102,10 @@ says so.
 Rust already has listening sockets (`net.rs`) and per-window events. The
 agent port is a Unix domain socket in the user data dir, mode 0600, carrying
 newline-delimited JSON frames (`{id, session, request, ...}` /
-`{id, result | error}` and unsolicited `{event}` frames). `agent.rs` only
+`{id, result | error}` and unsolicited `{event}` frames). `integration.rs` only
 moves frames between the socket and the session webview (`emit_to` /
 `invoke`), as `net.rs` does for Ride's own sockets; the logic is in the
-frontend tap (`src/agent.js`, gated on `window.__RIDE__` so browser-only Ride is
+frontend tap (`src/integration.js`, gated on `window.__RIDE__` so browser-only Ride is
 untouched). Windows gets a loopback TCP port with a token in a 0600 file.
 
 Claude Code attaches through a thin MCP stdio adapter (`tools/tauride-mcp`)
@@ -319,8 +319,8 @@ is private to the user). The client's first frame must be
 unauthorized`. The CLI reads the `.port` file when there is no `.sock`, and
 `TAURIDE_SOCKET` accepts `tcp://127.0.0.1:<port>?token=<token>`.
 
-**Testing.** `tests-node/agent_core.js` (`node --test`) covers the pure parts of
-the tap, kept in `src/agent_core.js`: frame parsing and validation, request
+**Testing.** `tests-node/integration_core.js` (`node --test`) covers the pure parts of
+the tap, kept in `src/integration_core.js`: frame parsing and validation, request
 routing, the execute correlation, truncation, the ring and `since`, the
 `wait` matching. `tools/tauride-mcp/e2e.js` launches a built Tauride with a
 private config directory and a spawned interpreter and runs every request
@@ -336,7 +336,7 @@ plus `windows`, `window_text`, `edit`, `save`, `stops`, `trace`, `stack`,
 
 Phases 1 to 3 are implemented as the two wire-format sections above
 describe, including the Windows transport (loopback TCP with a `.port` file
-and a token, `src-tauri/src/agent.rs`; the CLI reads the `.port` file and
+and a token, `src-tauri/src/integration.rs`; the CLI reads the `.port` file and
 accepts `tcp://`). The Windows side was built and tested on Windows with
 Dyalog 21.0: status, execute, an APL error, tail, `busy` on a second
 connection, wrong, missing and silent auth (`unauthorized`), and the

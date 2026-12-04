@@ -1,10 +1,10 @@
-//! The agent socket behind the frontend tap (src/agent.js): one Unix domain
+//! The agent socket behind the frontend tap (src/integration.js): one Unix domain
 //! socket per session window, `<userData>/agent/<label>.sock`, carrying
 //! newline-delimited JSON frames. Rust only moves lines between the socket
 //! and that window: each line read is a `ride-agent` event with the line as
 //! its payload (`true` when a client connects, `null` when it goes), and
 //! `agent_send` writes a line back. What a frame means is the tap's
-//! business (tauri/agent-pairing.md).
+//! business (tauri/integration.md).
 
 #[cfg(unix)]
 use serde_json::Value;

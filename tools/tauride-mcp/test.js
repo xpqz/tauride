@@ -1,5 +1,5 @@
 // Runs the CLI, the MCP server and e2e.js against a fake Tauride that answers with the
-// frames of the wire format sections in tauri/agent-pairing.md, so the adapter is known
+// frames of the wire format sections in tauri/integration.md, so the adapter is known
 // to work before the app's side does.  node --test test.js
 //
 // The fake keeps enough state for the checks to follow one another as they would in a

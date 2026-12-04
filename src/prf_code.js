@@ -21,7 +21,7 @@
         q.phs.disabled = !q.ph.checked;
         q.ph.checked && q.phs.select();
       };
-      // The integration port (tauri/agent-pairing.md) exists in Tauride only.
+      // The integration port (tauri/integration.md) exists in Tauride only.
       q.agent.hidden = !window.__RIDE__;
       // Confirm each action applies to control requests only.
       [q.agl_off, q.agl_observe, q.agl_control].forEach((x) => {

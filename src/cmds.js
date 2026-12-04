@@ -28,7 +28,7 @@ D.cmds = [
   //code description                default keys
   ['ABT','About Ride',              ['Shift+F1']],
   ['AC', 'Align comments',          []],
-  // The integration port (tauri/agent-pairing.md) exists in Tauride only.
+  // The integration port (tauri/integration.md) exists in Tauride only.
   // AGO and AGC toggle one preference each, for menus saved before AGN AGR AGF.
   ...(typeof window !== 'undefined' && window.__RIDE__ ? [
   ['AGC','Integration: toggle control', []],

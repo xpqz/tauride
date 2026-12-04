@@ -8,7 +8,7 @@
 // [name, default]: the type is determined from the default value; the setter
 // enforces the type and handles encoding
 D.prfCore.definePrefs(D.prf = {}, [
-  ['agent', 0], // integration port (Tauri, tauri/agent-pairing.md): open the port read only
+  ['agent', 0], // integration port (Tauri, tauri/integration.md): open the port read only
   ['agentControl', 0], // let a client execute, edit, save and drive the tracer; implies read only
   ['agentConfirm', 0], // ask Run / Deny before each control request except an interrupt
   ['autoStart', 0], // Auto-start default configuration when Ride starts
@@ -255,7 +255,7 @@ D.db = !nodeRequire ? localStorage : (function DB() {
 if (D.db.getItem('colourSchemeFollowSystem') == null) {
   D.prf.colourSchemeFollowSystem(D.db.length ? 0 : 1);
 }
-// The integration level (tauri/agent-pairing.md): null (Off), 'observe'
+// The integration level (tauri/integration.md): null (Off), 'observe'
 // (Read Only) or 'control' (Full Control). It is kept in two preferences:
 // agentControl set means control whatever agent holds; otherwise agent set
 // means observe. The port follows each write, so the writes are ordered to

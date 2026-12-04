@@ -309,7 +309,7 @@ D.IDE = function IDE(opts = {}) {
   ide.block = () => { blk += 1; };
   ide.unblock = () => { (blk -= 1) || rrd(); };
   // Whether every message received so far has been handled. The agent tap
-  // (src/agent.js) sees messages at D.recv, ahead of this queue, and acts on
+  // (src/integration.js) sees messages at D.recv, ahead of this queue, and acts on
   // ide.promptType and ide.wins only once they have caught up.
   ide.quiescent = () => !mq.length && !blk;
   ide.tracer = () => ide.getMRUWin(1);

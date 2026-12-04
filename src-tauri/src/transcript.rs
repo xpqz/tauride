@@ -1,4 +1,4 @@
-//! The transcript file behind the frontend tap (src/agent.js): one JSON
+//! The transcript file behind the frontend tap (src/integration.js): one JSON
 //! event per line, appended as the session runs. The tap batches events and
 //! hands each batch to `transcript_append`; Rust owns the file so no write
 //! ever runs on the webview's thread. One writer task per path takes the
@@ -6,7 +6,7 @@
 //! progress goes out in the next one, so a burst of events costs few writes.
 //! At 32 MB the file moves to `<path>.1` (one generation kept) and a new one
 //! starts. Failures are logged, not reported per line: a lost transcript
-//! line must never break the session (tauri/agent-pairing.md).
+//! line must never break the session (tauri/integration.md).
 
 use serde_json::{json, Value};
 use std::collections::HashMap;
