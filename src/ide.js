@@ -233,23 +233,39 @@ D.IDE = function IDE(opts = {}) {
   const pfq = []; // pfkey queue
   let pfqtid = 0; // pfkey timeout id
   // pfkeys
+  const pfKeyStep = (w, { text, cmd, silex: expr }) => {
+    if (expr != null) D.runSilex(expr);
+    else if (w && text) w.insert(text);
+    else if (w) w.execCommand(cmd);
+  };
   function pfKeyRun() {
     if (pfq.length && ide.wins[0].promptType && !blk) {
-      const { text, cmd, silex: expr } = pfq.shift();
-      const w = D.ide.focusedWin;
-      if (expr != null) D.runSilex(expr);
-      else if (text) w.insert(text);
-      else w.execCommand(cmd);
+      const step = pfq.shift();
+      pfKeyStep(ide.wins[step.win] || D.ide.focusedWin, step);
     }
     if (pfq.length) pfqtid = setTimeout(pfKeyRun, D.prf.floating() ? 100 : 20);
     else pfqtid = 0;
   }
+  // Queues steps of a pf key pressed in window `win`; they act on that window.
+  ide.pfKeySteps = (steps, win) => {
+    pfq.push(...steps.map((step) => ({ ...step, win })));
+    pfqtid = pfqtid || setTimeout(pfKeyRun, 1);
+  };
+  // A pf key's steps act on the window where it was pressed. When the queue
+  // would run its first step next anyway (the interpreter is ready, the message
+  // queue is not blocked and no earlier steps wait), that step acts at once, so
+  // that keys pressed after the pf key cannot act first. Otherwise every step
+  // waits in the queue as before. A floating editor judges readiness by the
+  // last prompt type it heard; the main window's queue is not visible to it.
   ide.pfKey = (x) => {
-    if (ide.floating) ide.ipc.emit('pfKey', x);
-    else {
-      pfq.push(...D.silexCore.pfKeySteps(D.prf.pfkeys()[x]));
-      pfqtid = pfqtid || setTimeout(pfKeyRun, 1);
-    }
+    const steps = D.silexCore.pfKeySteps(D.prf.pfkeys()[x] || '');
+    const w = ide.focusedWin;
+    const ready = ide.floating ? !!(w && w.promptType)
+      : !pfq.length && !!ide.wins[0].promptType && !blk;
+    if (ready && w && steps.length && steps[0].silex == null) pfKeyStep(w, steps.shift());
+    if (!steps.length) return;
+    if (ide.floating) ide.ipc.emit('pfKeySteps', { steps, win: w && w.id });
+    else ide.pfKeySteps(steps, w && w.id);
   };
   function rd() { // run down the queue
     try {
@@ -987,6 +1003,7 @@ D.IDE = function IDE(opts = {}) {
         tc: ee.debugger,
         entityType: ee.entityType,
         specialWindow: ee.special_window,
+        promptType: ide.promptType,
       };
       !editorOpts.tc && (ide.hadErr = -1);
       ide.block(); // unblock the message queue once monaco ready
