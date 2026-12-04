@@ -36,6 +36,18 @@ async function settledLayout(c, matches = () => true) {
   return result;
 }
 
+// WebDriver's window rect is the outer frame, which the plugin converts to a
+// content size with the frame size it measures at the time of the call. Under
+// a window manager that measurement can be stale just after the app has
+// resized the window, so the content height is set directly.
+async function setContentHeight(c, height) {
+  await c.execute(async (h) => {
+    const w = window.__TAURI__.window.getCurrentWindow();
+    const size = (await w.innerSize()).toLogical(await w.scaleFactor());
+    await w.setSize(new window.__TAURI__.dpi.LogicalSize(size.width, h));
+  }, height);
+}
+
 async function toggle(c, expanded) {
   await (await c.$('#cn_favs .list_sel .cog')).click();
   return settledLayout(c, (result) => result.expanded === expanded);
@@ -54,14 +66,13 @@ test('cn-normal-height-resizes-after-cog-toggles', async (t) => {
       t.is(minimum.height, 400, 'Cog leaves the native minimum content height at 400');
       t.is(minimum.width, expanded ? 885 : 400, 'Cog sets the native minimum content width');
     }
-    const rect = await c.getWindowRect();
-    await c.setWindowRect(null, null, rect.width, 500);
+    await setContentHeight(c, 475);
     const shorter = await settledLayout(c);
-    await c.setWindowRect(null, null, rect.width, 650);
+    await setContentHeight(c, 625);
     const taller = await settledLayout(c);
     t.true(taller.height > shorter.height + 100, 'Native connection window grows vertically');
     t.true(taller.viewportHeight > shorter.viewportHeight + 100, 'Connection viewport grows vertically');
-    await c.setWindowRect(null, null, rect.width, 500);
+    await setContentHeight(c, 475);
     const shrunk = await settledLayout(c);
     t.is(shrunk.height, shorter.height, 'Native connection window shrinks back');
     t.is(shrunk.viewportHeight, shorter.viewportHeight, 'Connection viewport shrinks back');
