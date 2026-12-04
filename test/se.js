@@ -182,3 +182,28 @@ test(
     t.true(await c.execute(() => D.ide.promptType === 1), 'the queued prompt was handled');
   },
 );
+
+test(
+  'a command held while Ride catches up is not sent after a disconnect',
+  async (t) => {
+    const c = t.context.app.client;
+    await c.waitUntil(
+      async () => c.execute(() => D.ide.promptType === 1 && D.ide.quiescent()),
+      { timeout: 10000, timeoutMsg: 'Session was not ready' },
+    );
+    await c.execute(() => {
+      window.sentStack = false;
+      nodeRequire(`${__dirname}/src/cn`).addLogListener((x) => {
+        if (x.includes('send ["GetSIStack"')) window.sentStack = true;
+      });
+      D.ide.handlers.SetPromptType.call(D.ide, { type: 0 });
+      D.ide.block();
+      D.recv('SetPromptType', { type: 1 });
+      D.send('GetSIStack', {});
+      D.ide.die();
+      D.ide.unblock();
+    });
+    await new Promise((resolve) => { setTimeout(resolve, 1000); });
+    t.false(await c.execute(() => window.sentStack), 'GetSIStack was not sent');
+  },
+);
