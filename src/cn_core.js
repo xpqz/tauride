@@ -96,7 +96,25 @@ const newPresets = (interpreters, conns, created) => interpreters
     name: int.name, type: 'start', subtype: 'raw', exe: int.exe, preset: true,
   }));
 
+// The connection screen's cog: shows or hides the configuration pane, sizes the
+// launch window to match and records it. rhsVisible() tells whether the pane
+// is showing; wm is D.wm; toggleMaximize is I.cn.toggleMaximize.
+const createToggleConfig = ({
+  winstate, rhsVisible, wm, toggleMaximize, setTimer = setTimeout,
+}) => (show) => {
+  const expanded = (show === undefined) ? !rhsVisible() : !!show;
+  const newWidth = expanded ? winstate.launchWin.expandedWidth : winstate.launchWin.width;
+  winstate.launchWin.expanded = expanded;
+  const minwidth = expanded ? 885 : 400;
+  const w = wm.main();
+  w.setMinSize(minwidth, 400);
+  w.contentBounds().then(({ height }) => w.setContentSize(newWidth, height));
+  setTimer(() => { toggleMaximize(expanded ? winstate.launchWin.width : 0); }, 10);
+  wm.saveLaunchState(true);
+};
+
 module.exports = {
+  createToggleConfig,
   encode,
   createDecoder,
   subjectMismatch,
