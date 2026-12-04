@@ -5,7 +5,7 @@ on:
     branches: [main]
     # A v* tag publishes a GitHub release with the installers.
     tags: ['v*']
-  # pull_request:
+  pull_request:
   workflow_dispatch:
 
 concurrency:
