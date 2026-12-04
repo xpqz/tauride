@@ -154,8 +154,11 @@ pub fn save_now<R: Runtime>(app: &AppHandle<R>, label: &str) {
     let on_launch = *ws.on_launch_page.lock().unwrap().get(label).unwrap_or(&true);
     let page = if on_launch { "launchWin" } else { "mainWin" };
     // The outer position, as `apply` and the window builder set it; the
-    // content size, as they set that.
+    // content size, as they set that. Window queries wait for the main
+    // thread, which can itself be waiting for `db`, so they are all made
+    // before `db` is locked.
     let (Ok(scale), Ok(pos), Ok(size)) = (w.scale_factor(), w.outer_position(), w.inner_size()) else { return };
+    let maximized = w.is_maximized().unwrap_or(false);
     let pos = pos.to_logical::<f64>(scale);
     let size = size.to_logical::<f64>(scale);
     {
@@ -173,7 +176,7 @@ pub fn save_now<R: Runtime>(app: &AppHandle<R>, label: &str) {
             win["expandedWidth"] = json!(size.width);
         }
         win["height"] = json!(size.height);
-        win["maximized"] = json!(w.is_maximized().unwrap_or(false));
+        win["maximized"] = json!(maximized);
     }
     ws.write();
 }
