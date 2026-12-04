@@ -517,12 +517,14 @@ Two channels connect the webview to Rust:
   Tauri commands and events (`ride-net`, `ride-proc`, `ride-ssh`, `ride-ipc`,
   `ride-menu`, `ride-page-load`). Desktop errors and confirmations use
   asynchronous native dialogs, presented as window-owned sheets on macOS
-  and as GTK boxes owned by the window on Linux. A GTK box is answered from
-  its `response` signal, not a nested `run()` loop, so events keep reaching
-  the page while it is open. On Windows a box with custom buttons is a task
-  dialog owned by the window and run on its own thread, for the same reason;
-  plain OK and two-button boxes come from tauri-plugin-dialog. File pickers and URL/path opening also use
-  asynchronous commands.
+  and as GTK boxes owned by the window on Linux. On Windows a box with
+  custom buttons is a task dialog owned by the window and run on its own
+  thread, so it does not hold up the event loop; plain OK and two-button
+  boxes come from tauri-plugin-dialog. File
+  pickers and URL/path opening also use asynchronous commands; on Linux a
+  picker is a GTK chooser owned by the window, on the main thread. A GTK box
+  or chooser is answered from its `response` signal, not a nested `run()`
+  loop, so events keep reaching the page while it is open.
 
 A second scheme, `ridefile://`, serves local files to windows Ride points at
 a `file://` URL outside the app (3500⌶ writes its HTML to a temp file).

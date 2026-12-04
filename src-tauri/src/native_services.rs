@@ -106,6 +106,7 @@ pub async fn native_message<R: Runtime>(app: AppHandle<R>, options: Value) -> Re
     Ok(json!({ "response": if accepted || labels.len() == 1 { 0 } else { 1 }, "checkboxChecked": false }))
 }
 
+#[cfg_attr(target_os = "linux", allow(dead_code))]
 fn paths(paths: Option<Vec<FilePath>>) -> Result<Value, String> {
     match paths {
         Some(paths) if !paths.is_empty() => paths.into_iter().map(|path| {
@@ -117,18 +118,30 @@ fn paths(paths: Option<Vec<FilePath>>) -> Result<Value, String> {
 
 #[tauri::command]
 pub async fn native_file<R: Runtime>(app: AppHandle<R>, options: Value) -> Result<Value, String> {
-    #[cfg(target_os = "linux")]
-    if options.get("buttonLabel").is_some() || options.get("properties").and_then(Value::as_array)
-        .is_some_and(|properties| properties.iter().any(|property| property == "showHiddenFiles")) {
-        parent(&app, &options)?;
-        let (tx, rx) = oneshot::channel();
-        let handle = app.clone();
-        app.run_on_main_thread(move || {
-            let result = parent(&handle, &options).and_then(|_| crate::dialog::file(&handle, &options).map_err(|error| error.to_string()));
-            let _ = tx.send(result);
-        }).map_err(|error| error.to_string())?;
-        return rx.await.map_err(|_| "Native file picker closed without a response".to_string())?;
-    }
+    pick(app, options).await
+}
+
+// On Linux every picker is Tauride's own GTK chooser, on the main thread
+// and transient for the window that asked: tauri-plugin-dialog's runs GTK
+// on a thread of its own and gives the chooser no parent.
+#[cfg(target_os = "linux")]
+async fn pick<R: Runtime>(app: AppHandle<R>, options: Value) -> Result<Value, String> {
+    parent(&app, &options)?;
+    #[cfg(feature = "ui-tests")]
+    eprintln!("[ui-test-file] opening");
+    let (tx, rx) = oneshot::channel();
+    let handle = app.clone();
+    app.run_on_main_thread(move || match parent(&handle, &options) {
+        Ok(_) => crate::dialog::file_async(&handle, &options, move |result| {
+            let _ = tx.send(result.map_err(|error| error.to_string()));
+        }),
+        Err(error) => { let _ = tx.send(Err(error)); }
+    }).map_err(|error| error.to_string())?;
+    rx.await.map_err(|_| "Native file picker closed without a response".to_string())?
+}
+
+#[cfg(not(target_os = "linux"))]
+async fn pick<R: Runtime>(app: AppHandle<R>, options: Value) -> Result<Value, String> {
     let mut dialog = app.dialog().file().set_title(text(&options, "title"));
     if let Some(window) = parent(&app, &options)? { dialog = dialog.set_parent(&window); }
     let default_path = std::path::Path::new(text(&options, "defaultPath"));

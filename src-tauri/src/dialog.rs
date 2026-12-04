@@ -257,9 +257,9 @@ pub fn message_async<R: Runtime>(app: &AppHandle<R>, a: &Value, reply: impl FnOn
 
 /// showOpenDialog/showSaveDialog options: title, defaultPath, buttonLabel,
 /// properties (openDirectory, multiSelections, showHiddenFiles), filters.
-/// Returns the chosen paths, or null when cancelled.
+/// The chooser is transient for the window that asked.
 #[cfg(target_os = "linux")]
-pub fn file<R: Runtime>(app: &AppHandle<R>, a: &Value) -> sync::Result {
+fn gtk_file<R: Runtime>(app: &AppHandle<R>, a: &Value) -> gtk::FileChooserDialog {
     use gtk::prelude::*;
     let req = FileRequest::parse(a);
     let action = if req.save {
@@ -276,6 +276,13 @@ pub fn file<R: Runtime>(app: &AppHandle<R>, a: &Value) -> sync::Result {
     d.add_button(ok, gtk::ResponseType::Accept);
     d.set_default_response(gtk::ResponseType::Accept);
     d.set_modal(true);
+    d.set_destroy_with_parent(true);
+    // Escape and the close box answer as Cancel does, through `response`,
+    // rather than destroying the chooser unanswered.
+    d.connect_delete_event(|d, _| {
+        d.response(gtk::ResponseType::DeleteEvent);
+        gtk::glib::Propagation::Stop
+    });
     d.set_select_multiple(req.multi);
     d.set_show_hidden(req.hidden);
     d.set_do_overwrite_confirmation(true);
@@ -307,10 +314,44 @@ pub fn file<R: Runtime>(app: &AppHandle<R>, a: &Value) -> sync::Result {
         }
         d.add_filter(filter);
     }
-    let r = d.run();
+    d
+}
+
+/// The chosen paths for a GTK response, or null when the chooser was cancelled.
+#[cfg(target_os = "linux")]
+fn gtk_file_answer(d: &gtk::FileChooserDialog, r: gtk::ResponseType) -> Value {
+    use gtk::prelude::*;
     let paths: Vec<String> = d.filenames().into_iter().map(|p| p.to_string_lossy().into_owned()).collect();
+    if r == gtk::ResponseType::Accept && !paths.is_empty() { json!(paths) } else { Value::Null }
+}
+
+/// showOpenDialogSync/showSaveDialogSync: blocks until the chooser is answered.
+#[cfg(target_os = "linux")]
+pub fn file<R: Runtime>(app: &AppHandle<R>, a: &Value) -> sync::Result {
+    use gtk::prelude::*;
+    let d = gtk_file(app, a);
+    let r = d.run();
+    let answer = gtk_file_answer(&d, r);
     unsafe { d.destroy() };
-    Ok(if r == gtk::ResponseType::Accept && !paths.is_empty() { json!(paths) } else { Value::Null })
+    Ok(answer)
+}
+
+/// showOpenDialog/showSaveDialog: shows the chooser and returns at once;
+/// `reply` gets the chosen paths, or null. It does not run a nested loop, so
+/// the event loop keeps delivering events and scripts to the webviews while
+/// the chooser is open. Call on the main thread.
+#[cfg(target_os = "linux")]
+pub fn file_async<R: Runtime>(app: &AppHandle<R>, a: &Value, reply: impl FnOnce(sync::Result) + 'static) {
+    use gtk::prelude::*;
+    let d = gtk_file(app, a);
+    let reply = std::cell::RefCell::new(Some(reply));
+    d.connect_response(move |d, r| {
+        let Some(reply) = reply.borrow_mut().take() else { return };
+        let answer = gtk_file_answer(d, r);
+        unsafe { d.destroy() };
+        reply(Ok(answer));
+    });
+    d.present();
 }
 
 /// The task dialogs open now, as (owner window, dialog window) handles.

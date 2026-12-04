@@ -10,7 +10,6 @@ const { focusObservable } = require('./_layout_driver');
 // window manager gives it the focus.
 const nativeTest = process.platform === 'darwin'
   || (process.platform === 'linux' && focusObservable()) ? test : test.skip;
-const pickerTest = process.platform === 'darwin' ? test : test.skip;
 test.beforeEach(async (t) => {
   t.context.owned = [];
   t.context.app = new TauriApplication({ src: 'se', interpreter: true });
@@ -114,6 +113,57 @@ for (const [kind, options, closed] of [
   });
 }
 
+const openPicker = async (app) => {
+  const c = app.client; const offset = app.output.length;
+  await c.execute(() => {
+    window.nativeServiceAnswer = null;
+    D.el.dialog.showOpenDialog(D.wm.main().native, { title: 'Native picker QA', properties: ['openFile'] })
+      .then((answer) => { window.nativeServiceAnswer = answer; })
+      .catch((error) => { window.nativeServiceAnswer = String(error); });
+  });
+  await c.waitUntil(() => app.output.slice(offset).includes('[ui-test-file]'), { timeout: 10000 });
+};
+// The hook finds the picker through its transient parent, the window that asked.
+const cancelPicker = (c, close) => c.waitUntil(
+  () => c.execute((x) => window.__TAURI_INTERNALS__.invoke('ui_test_cancel_file_dialog', { close: x })
+    .then(() => true, () => false), close),
+  { timeout: 10000, timeoutMsg: 'The main window has no native file picker' },
+);
+const canceled = async (t, c) => {
+  await c.waitUntil(() => c.execute(() => window.nativeServiceAnswer !== null), { timeout: 10000 });
+  t.deepEqual(await c.execute(() => window.nativeServiceAnswer), { canceled: true, filePaths: [] });
+};
+
+linuxTest('interpreter output keeps arriving while a native file picker is open', async (t) => {
+  const { app } = t.context; const c = app.client;
+  await openPicker(app);
+  await c.execute(() => D.send('Execute', { text: "      'native','252'\n", trace: 0 }));
+  await c.waitUntil(
+    () => c.execute(() => D.ide.wins[0].me.getModel().getLinesContent().includes('native252')),
+    { timeout: 10000, timeoutMsg: 'Interpreter output did not arrive while the picker was open' },
+  );
+  t.is(await c.execute(() => window.nativeServiceAnswer), null, 'the picker is still open');
+  await cancelPicker(c, false);
+  await canceled(t, c);
+});
+
+linuxTest('closing a native file picker answers canceled', async (t) => {
+  const { app } = t.context;
+  await openPicker(app);
+  await cancelPicker(app.client, true);
+  await canceled(t, app.client);
+});
+
+// Escape reaches the picker only when a window manager gives it the focus.
+const linuxFocusTest = process.platform === 'linux' && focusObservable() ? test : test.skip;
+linuxFocusTest('Escape on a native file picker answers canceled', async (t) => {
+  const { app } = t.context; const c = app.client; const offset = app.output.length;
+  await openPicker(app);
+  await shown(t, '[ui-test-file]', offset);
+  await keys(c, Key.Escape);
+  await canceled(t, c);
+});
+
 nativeTest('plain native OK alert leaves JavaScript responsive until Enter', async (t) => {
   const { app } = t.context; const c = app.client; const offset = app.output.length;
   await c.execute(() => {
@@ -147,7 +197,7 @@ nativeTest('simple native confirmation leaves JavaScript responsive until Escape
   t.is(await c.execute(() => window.nativeServiceAnswer.response), 1);
 });
 
-pickerTest('native file picker stays responsive and native Cancel returns no paths', async (t) => {
+nativeTest('native file picker stays responsive and native Cancel returns no paths', async (t) => {
   const { app } = t.context; const c = app.client; const offset = app.output.length;
   await c.execute(() => {
     window.nativeServiceAnswer = null;

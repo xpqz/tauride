@@ -225,12 +225,17 @@ fn special_key(value: char) -> Option<(Key, bool)> {
     })
 }
 
+/// Cancels the native file picker of the target window (the calling window if
+/// none is named): on macOS its focused sheet, on Linux the GTK chooser whose
+/// transient parent it is. With `close` on Linux, the chooser is closed as its
+/// close box closes it. Fails if the window has no such picker.
 #[tauri::command]
-pub async fn ui_test_cancel_file_dialog(app: AppHandle, window: WebviewWindow, target_label: Option<String>) -> Result<(), String> {
+pub async fn ui_test_cancel_file_dialog(app: AppHandle, window: WebviewWindow, target_label: Option<String>, close: Option<bool>) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
         use objc2::ClassType;
         use objc2_foundation::NSObjectProtocol;
+        let _ = close;
         let target = if let Some(label) = target_label {
             app.get_webview_window(&label).ok_or_else(|| format!("no window {label}"))?
         } else { window };
@@ -250,8 +255,26 @@ pub async fn ui_test_cancel_file_dialog(app: AppHandle, window: WebviewWindow, t
             Ok(())
         }).await;
     }
-    #[cfg(not(target_os = "macos"))]
-    { let _ = (app, window, target_label); Err("Native file picker cancellation test is only supported on macOS".into()) }
+    #[cfg(target_os = "linux")]
+    {
+        let target = if let Some(label) = target_label {
+            app.get_webview_window(&label).ok_or_else(|| format!("no window {label}"))?
+        } else { window };
+        let owner = target.clone();
+        on_main_thread(&target, move || {
+            use gtk::prelude::*;
+            let parent = owner.gtk_window().map_err(input_error)?;
+            let parent = parent.upcast_ref::<gtk::Window>();
+            let chooser = gtk::Window::list_toplevels().into_iter()
+                .filter_map(|w| w.downcast::<gtk::FileChooserDialog>().ok())
+                .find(|d| d.is_visible() && d.transient_for().as_ref() == Some(parent))
+                .ok_or("The window has no native file picker")?;
+            if close == Some(true) { chooser.close() } else { chooser.response(gtk::ResponseType::Cancel) }
+            Ok(())
+        }).await
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    { let _ = (app, window, target_label, close); Err("Native file picker cancellation test is only supported on macOS and Linux".into()) }
 }
 
 /// Answers the message box that belongs to the target window (the calling
