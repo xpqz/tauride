@@ -237,9 +237,6 @@ const apply = (model, action) => {
     case 'close': {
       const closing = action.via === 'CAW' ? m.panes : m.panes.filter((p) => p.id === action.id);
       const wasFloating = closing.some((p) => p.floating);
-      // Ride bug #248: a floating window closed while its pane is maximised keeps the maximised
-      // layout, and the next pane opened in it does not fill it.
-      if (closing.some((p) => p.floating && p.id === m.maximised)) m.bugLatch[248] = true;
       // Ride bug #249: in the single floating window, closing an editor beside the tracer stops
       // commands run from the tracer reaching the session.
       if (action.via !== 'CAW' && m.prefs.floatSingle
@@ -549,13 +546,6 @@ const sessionSizeSymptom = (message) => /^window \S+: pane session too small/.te
 const KNOWN_BUGS = [
   // Reproducer: '#222 a docked editor opening beside the docked tracer squeezes the session'.
   { issue: 222, matches: (message, model) => !!model.bugLatch[222] && sessionSizeSymptom(message) },
-  // Reproducer: '#248 a floating editor opened after a maximised one closed does not fill its
-  // window'.
-  {
-    issue: 248,
-    matches: (message, model) => !!model.bugLatch[248]
-      && /^window w\d+: IDE does not fill the viewport/.test(message),
-  },
   // Reproducer: '#249 BXQ from the floating tracer fails after the editor beside it closes'.
   {
     issue: 249,

@@ -492,6 +492,14 @@ D.IDE = function IDE(opts = {}) {
     m.element.height(gl.container.height());
     m.callDownwards('setSize');
   };
+  // GoldenLayout keeps its maximised state when the maximised stack is destroyed: its placeholder
+  // stays in the layout and offsets what is added next, and _maximisedItem points at the removed
+  // stack. A stack is restored before its last pane closes, as it is then removed with it.
+  // `c` is the pane's container; its item's parent is the stack.
+  ide.restoreBeforeClose = (c) => {
+    const s = c && c.parent && c.parent.parent;
+    if (s && s === gl._maximisedItem && s.contentItems.length === 1) s.toggleMaximise();
+  };
   gl.registerComponent('win', Win);
   gl.registerComponent('wse', WSE);
   gl.registerComponent('dbg', DBG);
@@ -962,6 +970,7 @@ D.IDE = function IDE(opts = {}) {
         const model = w.me.getModel();
         w.me.dispose();
         model.dispose();
+        ide.restoreBeforeClose(w.container);
         w.container && w.container.close();
       }
       delete ide.wins[x.win]; ide.focusMRUWin();
