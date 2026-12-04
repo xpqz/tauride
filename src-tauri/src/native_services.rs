@@ -16,6 +16,7 @@ fn text<'a>(options: &'a Value, key: &str) -> &'a str {
     options.get(key).and_then(Value::as_str).unwrap_or("")
 }
 
+#[cfg_attr(target_os = "linux", allow(dead_code))]
 fn simple_buttons(options: &Value) -> Option<Vec<String>> {
     let labels: Vec<String> = options.get("buttons").and_then(Value::as_array)
         .map(|values| values.iter().filter_map(Value::as_str).map(String::from).collect())
@@ -39,7 +40,14 @@ fn simple_buttons(options: &Value) -> Option<Vec<String>> {
 #[tauri::command]
 pub async fn native_message<R: Runtime>(app: AppHandle<R>, options: Value) -> Result<Value, String> {
     let owner = parent(&app, &options)?;
-    let Some(labels) = simple_buttons(&options) else {
+    // On Linux every box is Tauride's own GTK box: tauri-plugin-dialog's has no
+    // parent window, so the window manager places it on the screen, not on
+    // the window that asked.
+    #[cfg(target_os = "linux")]
+    let simple: Option<Vec<String>> = None;
+    #[cfg(not(target_os = "linux"))]
+    let simple = simple_buttons(&options);
+    let Some(labels) = simple else {
         let (tx, rx) = oneshot::channel();
         let handle = app.clone();
         app.run_on_main_thread(move || {
@@ -53,7 +61,16 @@ pub async fn native_message<R: Runtime>(app: AppHandle<R>, options: Value) -> Re
                     Err(error) => { let _ = tx.send(Err(error)); }
                 }
             }
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(target_os = "linux")]
+            {
+                match parent(&handle, &options) {
+                    Ok(_) => crate::dialog::message_async(&handle, &options, move |result| {
+                        let _ = tx.send(result.map_err(|error| error.to_string()));
+                    }),
+                    Err(error) => { let _ = tx.send(Err(error)); }
+                }
+            }
+            #[cfg(not(any(target_os = "macos", target_os = "linux")))]
             {
                 let result = parent(&handle, &options).and_then(|_| crate::dialog::message(&handle, &options).map_err(|error| error.to_string()));
                 let _ = tx.send(result);

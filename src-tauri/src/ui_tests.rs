@@ -179,7 +179,7 @@ fn native_input() -> Result<Enigo, String> {
     }).map_err(input_error)
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 async fn on_main_thread<T: Send + 'static>(
     window: &WebviewWindow,
     action: impl FnOnce() -> Result<T, String> + Send + 'static,
@@ -234,6 +234,33 @@ pub async fn ui_test_cancel_file_dialog(app: AppHandle, window: WebviewWindow, t
     }
     #[cfg(not(target_os = "macos"))]
     { let _ = (app, window, target_label); Err("Native file picker cancellation test is only supported on macOS".into()) }
+}
+
+/// Answers the GTK message box whose transient parent is the target window
+/// (the calling window if none is named) with button `response`, or closes it
+/// when `response` is negative. Fails if the window has no such box. Linux only.
+#[tauri::command]
+pub async fn ui_test_answer_message(app: AppHandle, window: WebviewWindow, response: i32, target_label: Option<String>) -> Result<(), String> {
+    let target = if let Some(label) = target_label {
+        app.get_webview_window(&label).ok_or_else(|| format!("no window {label}"))?
+    } else { window };
+    #[cfg(target_os = "linux")]
+    {
+        let owner = target.clone();
+        on_main_thread(&target, move || {
+            use gtk::prelude::*;
+            let parent = owner.gtk_window().map_err(input_error)?;
+            let parent = parent.upcast_ref::<gtk::Window>();
+            let dialog = gtk::Window::list_toplevels().into_iter()
+                .filter_map(|w| w.downcast::<gtk::MessageDialog>().ok())
+                .find(|d| d.is_visible() && d.transient_for().as_ref() == Some(parent))
+                .ok_or("The window has no native message box")?;
+            dialog.response(if response < 0 { gtk::ResponseType::DeleteEvent } else { gtk::ResponseType::Other(response as u16) });
+            Ok(())
+        }).await
+    }
+    #[cfg(not(target_os = "linux"))]
+    { let _ = (target, response); Err("Answering a native message box is only supported on Linux".into()) }
 }
 
 #[tauri::command]
