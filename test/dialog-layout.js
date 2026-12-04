@@ -184,21 +184,30 @@ test('New item asks for a name and a kind and opens the editor on the new item',
   );
 });
 
-// Content bounds, in logical pixels, of the window this page is in.
+// Content bounds, in logical pixels, of the window this page is in, whether it is shown, or
+// null where window positions cannot be read (Wayland).
 const contentBounds = async () => {
   const w = window.__TAURI__.window.getCurrentWindow();
-  const f = await w.scaleFactor();
-  const p = (await w.innerPosition()).toLogical(f);
-  const s = (await w.innerSize()).toLogical(f);
-  return {
-    x: p.x, y: p.y, width: s.width, height: s.height,
-  };
+  try {
+    const f = await w.scaleFactor();
+    const p = (await w.innerPosition()).toLogical(f);
+    const s = (await w.innerSize()).toLogical(f);
+    return {
+      x: p.x, y: p.y, width: s.width, height: s.height, visible: await w.isVisible(),
+    };
+  } catch {
+    return null;
+  }
 };
 
 test('string dialog opens centred over its session window', async (t) => {
   const c = t.context.app.client;
   const main = await c.getWindowHandle();
   const owner = await c.execute(contentBounds);
+  if (!owner) {
+    t.pass('window positions cannot be read here');
+    return;
+  }
   await c.execute(() => {
     D.send = () => undefined;
     D.ide.handlers.StringDialog({
@@ -206,17 +215,21 @@ test('string dialog opens centred over its session window', async (t) => {
     });
   });
   await c.switchToWindow(await dialogWindow(c));
-  await c.waitUntil(
-    () => c.execute(() => window.__TAURI__.window.getCurrentWindow().isVisible()),
-    { timeout: 10000, timeoutMsg: 'the dialog was not shown' },
-  );
-  const dialog = await c.execute(contentBounds);
   const centre = (r) => [r.x + r.width / 2, r.y + r.height / 2];
-  const [dx, dy] = centre(dialog);
   const [ox, oy] = centre(owner);
+  // On Linux the dialog moves after it is shown, and an X11 move is asynchronous.
+  let dialog;
+  const centred = () => {
+    const [dx, dy] = centre(dialog);
+    return Math.abs(dx - ox) <= 2 && Math.abs(dy - oy) <= 2;
+  };
+  await c.waitUntil(async () => {
+    dialog = await c.execute(contentBounds);
+    return dialog && dialog.visible && centred();
+  }, { timeout: 10000 }).catch(() => {});
   t.true(
-    Math.abs(dx - ox) <= 2 && Math.abs(dy - oy) <= 2,
-    `dialog ${JSON.stringify(dialog)} is centred over ${JSON.stringify(owner)}`,
+    !!dialog && dialog.visible && centred(),
+    `dialog ${JSON.stringify(dialog)} is shown centred over ${JSON.stringify(owner)}`,
   );
   await c.execute(() => document.querySelectorAll('#gd_btns button')[1].click());
   await c.switchToWindow(main);

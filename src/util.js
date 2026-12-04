@@ -235,7 +235,12 @@
       D.ensureHelper('dialog').then((helper) => helper.win.settled().then(() => helper)).then(async (helper) => {
         // Tauri does not centre a window created without a position; the dialog
         // centres itself over these bounds.
-        const owner = window.__RIDE__ && await D.wm.main().contentBounds().catch(() => null);
+        let owner = null;
+        try {
+          owner = window.__RIDE__ && D.wm && await D.wm.main().contentBounds();
+        } catch {
+          // Without the bounds the dialog opens where the platform puts it.
+        }
         if (activeHelperDialog !== request) return;
         if (request.owner && (request.owner.dead || D.ide !== request.owner)) {
           activeHelperDialog = null;

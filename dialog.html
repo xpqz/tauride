@@ -45,6 +45,20 @@
     const contentHeight = () => Math.ceil(gd.getBoundingClientRect().height);
     // The content height the window was last sized to.
     let sized = 0;
+    // The bounds (logical, content) of the window to centre the next shown dialog over.
+    let centreOn = null;
+    // Places the content of size `size` at the centre of `owner`; Tauri positions the frame.
+    const centre = async (cw, owner, size) => {
+      try {
+        const [inner, outer, f] = await Promise.all([cw.innerPosition(), cw.outerPosition(), cw.scaleFactor()]);
+        await cw.setPosition(new T.dpi.LogicalPosition(
+          Math.round(owner.x + (owner.width - size.width) / 2 - (inner.x - outer.x) / f),
+          Math.round(owner.y + (owner.height - size.height) / 2 - (inner.y - outer.y) / f),
+        ));
+      } catch {
+        // No positions (Wayland): the compositor places the window.
+      }
+    };
     const setContentSize = async () => {
       if (!T) return bw.setContentSize(bw.getContentSize()[0], contentHeight());
       const cw = T.window.getCurrentWindow();
@@ -66,20 +80,6 @@
       await cw.show();
       if (owner && linux) await centre(cw, owner, size);
       return cw.setFocus();
-    };
-    // The bounds (logical, content) of the window to centre the next shown dialog over.
-    let centreOn = null;
-    // Places the content of size `size` at the centre of `owner`; Tauri positions the frame.
-    const centre = async (cw, owner, size) => {
-      try {
-        const [inner, outer, f] = await Promise.all([cw.innerPosition(), cw.outerPosition(), cw.scaleFactor()]);
-        await cw.setPosition(new T.dpi.LogicalPosition(
-          Math.round(owner.x + (owner.width - size.width) / 2 - (inner.x - outer.x) / f),
-          Math.round(owner.y + (owner.height - size.height) / 2 - (inner.y - outer.y) / f),
-        ));
-      } catch {
-        // No positions (Wayland): the compositor places the window.
-      }
     };
     // The content can grow after the window is sized, as when Font Awesome
     // swaps in the task buttons' icons, so the window follows it.
