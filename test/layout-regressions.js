@@ -136,21 +136,19 @@ test('#248 a floating editor opened after a maximised one closed fills its windo
 test('#248 in the single floating window, an editor opened after a maximised one closed by CAW fills it', maximisedClose({ floating: 1, floatSingle: 1 }, 'CAW'));
 test('#248 a docked editor opened after a maximised one closed fills the layout', maximisedClose({}, 'EP'));
 
-test.failing('#249 BXQ from the floating tracer fails after the editor beside it closes', async (t) => {
-  await reproduce(t, async () => {
-    const ctx = await start(t, { floating: 1, floatSingle: 1 });
-    await act(ctx, { type: 'openEditor', name: 'Bx1' });
-    await act(ctx, { type: 'openTracer' });
-    await act(ctx, { type: 'close', id: ctx.model.panes[0].id, via: 'EP' });
-    must(ctx.model.panes.length === 1 && ctx.model.panes[0].kind === 'tracer', 'only the floating tracer is open');
-    return ctx;
-  }, async (ctx) => {
-    const bxq = 'session check: BXQ from a floating window did not print in the session';
-    const messages = await sessionCheck(ctx.app, ctx.model);
-    must(messages.every((x) => x === bxq), `only the BXQ check fails: ${messages}`);
-    t.deepEqual(messages, [], 'BXQ from the tracer prints in the session');
-  });
-});
+// A pane opened second in the single floating window gets its own window proxy, so commands from
+// it still reach the session after the first pane closes.
+const tracerAfterEditorCloses = (via) => async (t) => {
+  const ctx = await start(t, { floating: 1, floatSingle: 1 });
+  await act(ctx, { type: 'openEditor', name: 'Bx1' });
+  await act(ctx, { type: 'openTracer' });
+  await act(ctx, { type: 'close', id: ctx.model.panes[0].id, via });
+  t.deepEqual(ctx.model.panes.map((p) => p.kind), ['tracer'], 'only the floating tracer is open');
+  t.deepEqual(await sessionCheck(ctx.app, ctx.model), [], '1+1 and BXQ from the tracer print in the session');
+};
+
+test('#249 BXQ from the floating tracer prints after the editor beside it closes', tracerAfterEditorCloses('EP'));
+test('#249 BXQ from the floating tracer prints after the editor beside it closes by its button', tracerAfterEditorCloses('button'));
 
 const floatingTracerFocus = (withEditor) => async (t) => {
   const { app, c, model } = await start(t, { floating: 1, floatSingle: 1 }).then(async (ctx) => {

@@ -325,7 +325,9 @@
       D.IPC_CreateWindow(pe.editorOpts.id);
       return;
     }
-    if (wp.id > 0) wp = Object.assign(new D.IPC_WindowProxy(), wp, { pendingClearStops: null });
+    // Another pane in the single floating window gets a proxy of its own for that window. Its `me`
+    // names the new proxy: commands find their pane through me.dyalogCmds.
+    if (wp.id > 0) wp = new D.IPC_WindowProxy(wp.bwId, wp.socket);
     const w = D.wm.get(wp.bwId);
     // Size and place the window before showing it, so the editor is laid out once.
     let shown;
