@@ -149,7 +149,8 @@ const floatingTracerFocus = (withEditor) => async (t) => {
   t.false(state.tracer, 'the floating tracer window does not keep the OS focus');
 };
 
-// Without a window manager (Xvfb) the OS focus cannot be observed; the #208 fix refocuses only a document that has the OS focus.
+// Without a window manager (Xvfb) the OS focus cannot be observed; the #208
+// fix refocuses only a document that has the OS focus.
 const focusTest = focusObservable() ? test : test.skip;
 focusTest('#207 a tracer joining the floating window with an editor leaves the OS focus on the main window', floatingTracerFocus(true));
 focusTest('#207 a tracer alone in a new floating window leaves the OS focus on the main window', floatingTracerFocus(false));
