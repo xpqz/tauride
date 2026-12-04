@@ -65,7 +65,11 @@ D.IDE = function IDE(opts = {}) {
       if (name === 'SaveChanges') ide.saveRequests.set(payload.win, { explained: false });
       send(name, payload);
     };
-    ide.sendHeld = () => { held.splice(0).forEach(([name, payload]) => sendToIde(name, payload)); };
+    // Commands held before a disconnect are not sent to a later session.
+    ide.sendHeld = () => {
+      const pending = held.splice(0);
+      if (!ide.dead) pending.forEach(([name, payload]) => sendToIde(name, payload));
+    };
     D.send = sendToIde;
     D.send.sessionSend = send;
   }
