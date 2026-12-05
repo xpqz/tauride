@@ -6,6 +6,7 @@ const { spawn, execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { StringDecoder } = require('node:string_decoder');
 const processes = require('./_processes');
+const { DesktopLock } = require('./_desktop_lock');
 
 const root = path.resolve(__dirname, '..');
 const delay = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -357,9 +358,7 @@ class TauriApplication {
       + `\nStartup diagnostics: ${this.diagnosticDirectory}`;
   }
 
-  async start() {
-    this.startupStartedAt = Date.now();
-    this.markStartupPhase('profile setup');
+  setupProfile() {
     this.userData = fs.mkdtempSync(path.join(os.tmpdir(), 'tauride-test-'));
     const prefs = path.join(this.userData, 'Ride-4.8');
     fs.mkdirSync(prefs);
@@ -368,16 +367,46 @@ class TauriApplication {
     const stored = this.options.prefs === undefined ? { sqp: '0' } : this.options.prefs;
     if (stored) fs.writeFileSync(path.join(prefs, 'prefs.json'), JSON.stringify(stored));
     if (this.options.connections) fs.writeFileSync(path.join(prefs, 'connections.json'), JSON.stringify(this.options.connections));
+  }
+
+  // Stopping while start() has not yet spawned the app makes start() reject
+  // without spawning; stop() waits until that can no longer change.
+  async start() {
+    this.spawnSettled = new Promise((resolve) => { this.markSpawned = resolve; });
+    try {
+      return await this.startApp();
+    } finally { this.markSpawned(); }
+  }
+
+  stoppedBeforeSpawn() {
+    if (!this.stopRequested) return false;
+    TauriApplication.desktopLock.release(this);
+    return true;
+  }
+
+  async startApp() {
+    await TauriApplication.desktopLock.acquire(this);
+    if (this.stoppedBeforeSpawn()) throw new Error('The app was stopped before it started');
+    this.startupStartedAt = Date.now();
+    this.markStartupPhase('profile setup');
+    // Nothing is running yet, so a failure here frees the lock at once.
+    try { this.setupProfile(); } catch (error) {
+      if (this.userData) fs.rmSync(this.userData, { recursive: true, force: true });
+      TauriApplication.desktopLock.release(this);
+      throw error;
+    }
     active.add(this);
     try {
       this.markStartupPhase('spawn app');
       const port = await freePort();
+      if (this.stoppedBeforeSpawn()) throw new Error('The app was stopped before it started');
       this.driverPort = port;
       this.child = spawn(binaryPath(), binaryArgs(), {
         cwd: root,
         env: isolatedEnv(this.userData, port, this.options),
         stdio: ['pipe', 'pipe', 'pipe'],
       });
+      this.markSpawned();
       let spawnError;
       this.child.once('error', (error) => { spawnError = error; });
       for (const stream of [this.child.stdout, this.child.stderr]) {
@@ -433,6 +462,7 @@ class TauriApplication {
       this.markStartupPhase('ready');
       return this;
     } catch (cause) {
+      this.markSpawned(); // the stop() below must not wait for a spawn
       const originalMessage = String(cause.message || cause);
       const error = new Error(originalMessage, { cause });
       error.name = cause.name || 'Error';
@@ -486,7 +516,11 @@ class TauriApplication {
 
   async stop() {
     if (this.stopping) return this.stopping;
-    this.stopping = this.cleanup();
+    this.stopRequested = true;
+    const spawned = this.spawnSettled || Promise.resolve();
+    this.stopping = spawned.then(() => this.cleanup()).finally(() => {
+      if (!this.isRunning()) TauriApplication.desktopLock.release(this);
+    });
     return this.stopping;
   }
 
@@ -529,6 +563,9 @@ class TauriApplication {
     await this.verifyOwnedExited();
   }
 }
+
+// One app at a time on this desktop, across every harness process.
+TauriApplication.desktopLock = new DesktopLock();
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.once(signal, async () => {

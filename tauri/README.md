@@ -95,6 +95,15 @@ with `RIDE_TEST_WM=1`:
 
     xvfb-run --auto-servernum -s "-screen 0 1920x1200x24" dbus-run-session -- tools/with-wm.sh npm test
 
+UI test apps on one desktop take the OS focus from each other, so the harness
+runs one at a time. `npm test` passes AVA `--serial --concurrency=1`. Each
+app holds a loopback TCP port while it runs (47613; on Linux one per X or
+Wayland display). The OS lets one listener at a time have the port and frees
+it when the holder ends, so starting a second app, from any process or AVA
+worker, fails at once with an error that names `npm test -- <files>`, and a
+bare `npx ava` on UI files fails clearly instead of failing on focus.
+`TAURIDE_UI_APP_LOCK_PORT` names another port; unit fixtures set it to 0.
+
 The UI runner stages the frontend and builds with Cargo's `ui-tests` feature into
 `src-tauri/target/ui-tests`. This enables a loopback WebDriver server and test-only
 native input commands, and disables single-instance redirection. Ordinary builds
