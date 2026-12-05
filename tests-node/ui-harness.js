@@ -8,11 +8,9 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 // Fixture apps show no windows, so they and the fixture workers this file
-// starts take a lock of their own rather than the desktop's, and run while a
+// starts take any free port rather than the desktop's lock, and run while a
 // UI suite does. It is set before the harness loads, which reads it.
-const lockDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tauride-ui-harness-'));
-process.env.TAURIDE_UI_APP_LOCK = path.join(lockDir, 'ui-app.pid');
-test.after(() => fs.rmSync(lockDir, { recursive: true, force: true }));
+process.env.TAURIDE_UI_APP_LOCK_PORT = '0';
 
 const {
   TauriApplication, isolatedEnv, waitForStatus, binaryPath, binaryArgs,
@@ -189,6 +187,8 @@ test('AVA timeout runs process cleanup before its test worker exits', { skip: pr
     test('hung native startup', async () => {
       const app = new TauriApplication({ src: 'cn' });
       const starting = app.start();
+      // The profile is made once the desktop lock is taken.
+      while (!app.userData) await new Promise((resolve) => { setImmediate(resolve); });
       fs.writeFileSync(${JSON.stringify(profile)}, app.userData);
       await starting;
     });
@@ -224,7 +224,10 @@ test('abrupt worker termination closes its app ownership pipe', { skip: process.
     const { TauriApplication } = require(${JSON.stringify(require.resolve('../test/_tauri'))});
     const app = new TauriApplication({ src: 'cn' });
     app.start().catch(() => process.exit(1));
-    require('fs').writeFileSync(${JSON.stringify(profile)}, app.userData);
+    (async () => {
+      while (!app.userData) await new Promise((resolve) => { setImmediate(resolve); });
+      require('fs').writeFileSync(${JSON.stringify(profile)}, app.userData);
+    })();
   `], { env: { ...process.env, ...fixtureEnv(binary) }, stdio: 'ignore' });
   const waitUntil = async (condition) => {
     const deadline = Date.now() + 5000;

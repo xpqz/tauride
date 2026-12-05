@@ -370,7 +370,7 @@ class TauriApplication {
   }
 
   async start() {
-    TauriApplication.desktopLock.acquire(this);
+    await TauriApplication.desktopLock.acquire(this);
     this.startupStartedAt = Date.now();
     this.markStartupPhase('profile setup');
     // Nothing is running yet, so a failure here frees the lock at once.

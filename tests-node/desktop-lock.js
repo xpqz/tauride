@@ -1,193 +1,140 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
+const net = require('node:net');
 const path = require('node:path');
-const { spawn, spawnSync } = require('node:child_process');
+const { spawn } = require('node:child_process');
 const test = require('node:test');
 const { Worker } = require('node:worker_threads');
-const { DesktopLock, lockFile } = require('../test/_desktop_lock');
+const { DesktopLock, lockPort, BASE_PORT } = require('../test/_desktop_lock');
 const { TauriApplication } = require('../test/_tauri');
 
 const RUN_SERIALLY = /npm test -- <files>/;
+const LOCK = path.resolve(__dirname, '../test/_desktop_lock');
 
-function scratch(t) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tauride-desktop-lock-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  return path.join(dir, 'ui-app.pid');
-}
-
-// A live process that is not this one, ended when the test ends.
-function otherProcess(t) {
-  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
-  t.after(() => child.kill('SIGKILL'));
-  return child.pid;
-}
-
-function deadPid() {
-  return Number(spawnSync(process.execPath, ['-e', 'process.stdout.write(String(process.pid))']).stdout.toString());
-}
-
-test('the lock file is per display on Linux and per desktop elsewhere', () => {
-  assert.equal(lockFile({ DISPLAY: ':99' }, 'linux', '/t'), path.join('/t', 'tauride-ui-app-_99.pid'));
-  assert.equal(lockFile({ WAYLAND_DISPLAY: 'wayland-1', DISPLAY: ':0' }, 'linux', '/t'), path.join('/t', 'tauride-ui-app-wayland-1.pid'));
-  assert.equal(lockFile({ DISPLAY: ':99' }, 'darwin', '/t'), path.join('/t', 'tauride-ui-app.pid'));
-  assert.equal(lockFile({}, 'win32', '/t'), path.join('/t', 'tauride-ui-app.pid'));
-  assert.equal(lockFile({ TAURIDE_UI_APP_LOCK: '/x/own.pid', DISPLAY: ':99' }, 'linux', '/t'), '/x/own.pid');
-});
-
-test('one app at a time holds the lock within a process', (t) => {
-  const file = scratch(t);
-  const lock = new DesktopLock(file);
-  const first = {};
-  const second = {};
-  lock.acquire(first);
-  lock.acquire(first);
-  assert.equal(fs.readFileSync(file, 'utf8'), `${process.pid}:0`);
-  assert.throws(() => lock.acquire(second), RUN_SERIALLY);
-  lock.release(second);
-  assert.ok(fs.existsSync(file), 'an app that does not hold the lock cannot free it');
-  lock.release(first);
-  assert.equal(fs.existsSync(file), false);
-  lock.acquire(second);
-  lock.release(second);
-});
-
-test('a live process holding the lock refuses the app and names it', (t) => {
-  const file = scratch(t);
-  const other = otherProcess(t);
-  fs.writeFileSync(file, String(other));
-  const lock = new DesktopLock(file);
-  assert.throws(() => lock.acquire({}), (error) => {
-    assert.match(error.message, new RegExp(`^Process ${other} is already running a Tauride UI test app`));
-    assert.match(error.message, RUN_SERIALLY);
-    return true;
+// A loopback port that nothing listens on now.
+function freePort() {
+  return new Promise((resolve) => {
+    const s = net.createServer();
+    s.listen({ host: '127.0.0.1', port: 0 }, () => {
+      const { port } = s.address();
+      s.close(() => resolve(port));
+    });
   });
-  assert.equal(fs.readFileSync(file, 'utf8'), String(other), 'the holder keeps its lock');
-});
+}
 
-test('another thread of this process holding the lock refuses the app', (t) => {
-  const file = scratch(t);
-  const other = new DesktopLock(file, process.pid, 7);
-  const app = {};
-  other.acquire(app);
-  assert.equal(fs.readFileSync(file, 'utf8'), `${process.pid}:7`);
-  assert.throws(() => new DesktopLock(file).acquire({}), (error) => {
-    assert.match(error.message, new RegExp(`^Process ${process.pid} in another thread of this process`));
-    assert.match(error.message, RUN_SERIALLY);
-    return true;
-  });
-  other.release(app);
-  assert.equal(fs.existsSync(file), false);
-});
-
-test('of two worker threads taking the lock at once, exactly one gets it', async (t) => {
-  const file = scratch(t);
+// A child process that takes the lock on `port`, prints held or refused, and
+// keeps whatever it got until killed.
+function contender(t, port) {
   const script = `
-    const { parentPort, workerData } = require('node:worker_threads');
-    const { DesktopLock } = require(${JSON.stringify(path.resolve(__dirname, '../test/_desktop_lock'))});
-    let held = false;
-    try { new DesktopLock(workerData).acquire({}); held = true; } catch (_) { /* Refused. */ }
-    parentPort.postMessage(held ? 'held' : 'refused');
-    parentPort.once('message', () => process.exit(0));
+    const { DesktopLock } = require(${JSON.stringify(LOCK)});
+    new DesktopLock(Number(process.argv[1])).acquire({}).then(
+      () => process.stdout.write('held'),
+      (e) => process.stdout.write(/npm test -- <files>/.test(e.message) ? 'refused' : e.message),
+    );
+    setInterval(() => {}, 1000);
   `;
-  const workers = [0, 1].map(() => new Worker(script, { eval: true, workerData: file }));
-  t.after(() => Promise.all(workers.map((w) => w.terminate())));
-  const outcomes = await Promise.all(workers.map((w) => new Promise((resolve) => { w.once('message', resolve); })));
-  assert.deepEqual(outcomes.sort(), ['held', 'refused']);
-  await Promise.all(workers.map((w) => new Promise((resolve) => { w.once('exit', resolve); w.postMessage('end'); })));
-  assert.equal(fs.existsSync(file), false, 'the holding thread freed the lock as it exited');
+  const child = spawn(process.execPath, ['-e', script, String(port)], { stdio: ['ignore', 'pipe', 'inherit'] });
+  t.after(() => child.kill('SIGKILL'));
+  const outcome = new Promise((resolve) => { child.stdout.once('data', (d) => resolve(String(d))); });
+  return { child, outcome };
+}
+
+test('the lock port is per display on Linux and per desktop elsewhere', () => {
+  assert.equal(lockPort({}, 'darwin'), BASE_PORT);
+  assert.equal(lockPort({ DISPLAY: ':0' }, 'darwin'), BASE_PORT);
+  assert.equal(lockPort({}, 'linux'), BASE_PORT);
+  assert.notEqual(lockPort({ DISPLAY: ':0' }, 'linux'), lockPort({ DISPLAY: ':1' }, 'linux'));
+  const wayland = lockPort({ WAYLAND_DISPLAY: 'wayland-1' }, 'linux');
+  assert.equal(lockPort({ WAYLAND_DISPLAY: 'wayland-1', DISPLAY: ':0' }, 'linux'), wayland);
+  assert.equal(lockPort({ TAURIDE_UI_APP_LOCK_PORT: '0' }, 'linux'), 0);
 });
 
-test('a lock left by a process that has ended is taken over', (t) => {
-  const file = scratch(t);
-  const lock = new DesktopLock(file);
-  for (const stale of [String(deadPid()), '', 'not a pid']) {
-    fs.writeFileSync(file, stale);
-    const app = {};
-    lock.acquire(app);
-    assert.equal(fs.readFileSync(file, 'utf8'), `${process.pid}:0`);
-    lock.release(app);
-  }
+test('one app at a time holds the lock within a process', async () => {
+  const lock = new DesktopLock(await freePort());
+  await lock.acquire('a');
+  await lock.acquire('a');
+  await assert.rejects(lock.acquire('b'), RUN_SERIALLY);
+  lock.release('b');
+  await assert.rejects(new DesktopLock(lock.port).acquire('c'), RUN_SERIALLY);
+  lock.release('a');
+  await new Promise((resolve) => { setImmediate(resolve); });
+  await lock.acquire('b');
+  lock.release('b');
 });
 
-test('a contender that read a stale holder does not remove a lock taken since', (t) => {
-  const file = scratch(t);
-  fs.writeFileSync(file, 'not a pid');
-  const late = new DesktopLock(file, process.pid, 1);
-  const early = new DesktopLock(file, process.pid, 2);
-  const read = late.owner.bind(late);
-  let paused = false;
-  late.owner = () => {
-    const holder = read();
-    if (!paused) { paused = true; early.acquire('early'); }
-    return holder;
-  };
-  assert.throws(() => late.acquire('late'), /in another thread of this process/);
-  assert.equal(early.holder, 'early');
-  assert.equal(late.holder, null);
-  assert.equal(fs.readFileSync(file, 'utf8'), `${process.pid}:2`);
-  early.release('early');
+test('another process holding the lock refuses the app and names npm test', async (t) => {
+  const port = await freePort();
+  assert.equal(await contender(t, port).outcome, 'held');
+  await assert.rejects(new DesktopLock(port).acquire('app'), RUN_SERIALLY);
 });
 
-test('a recovery file left by a thread that died while recovering ages out', (t) => {
-  const file = scratch(t);
-  fs.writeFileSync(file, `${deadPid()}:0`);
-  fs.writeFileSync(`${file}.recover`, `${deadPid()}:0`);
-  const old = new Date(Date.now() - 60000);
-  fs.utimesSync(`${file}.recover`, old, old);
-  const lock = new DesktopLock(file);
-  lock.acquire('app');
-  assert.equal(fs.readFileSync(file, 'utf8'), `${process.pid}:0`);
-  assert.equal(fs.existsSync(`${file}.recover`), false);
-  lock.release('app');
+test('another thread of this process holding the lock refuses the app', async (t) => {
+  const port = await freePort();
+  const worker = new Worker(`
+    const { parentPort, workerData } = require('node:worker_threads');
+    const { DesktopLock } = require(workerData.lock);
+    new DesktopLock(workerData.port).acquire({}).then(() => parentPort.postMessage('held'));
+    setInterval(() => {}, 1000); // an AVA worker stays alive while its tests run
+  `, { eval: true, workerData: { lock: LOCK, port } });
+  t.after(() => worker.terminate());
+  assert.equal(await new Promise((resolve) => { worker.once('message', resolve); }), 'held');
+  await assert.rejects(new DesktopLock(port).acquire('app'), RUN_SERIALLY);
 });
 
 test('of two processes taking the lock at once, exactly one gets it', async (t) => {
-  const file = scratch(t);
-  const script = `
-    const { DesktopLock } = require(${JSON.stringify(path.resolve(__dirname, '../test/_desktop_lock'))});
-    const lock = new DesktopLock(process.argv[1]);
-    let held = false;
-    try { lock.acquire({}); held = true; } catch (_) { /* Refused. */ }
-    process.stdout.write(held ? 'held' : 'refused');
-    process.stdin.resume();
-    process.stdin.on('end', () => process.exit(0));
-  `;
-  const children = [0, 1].map(() => spawn(process.execPath, ['-e', script, file], { stdio: ['pipe', 'pipe', 'inherit'] }));
-  t.after(() => children.forEach((child) => child.kill('SIGKILL')));
-  const outcomes = await Promise.all(children.map((child) => new Promise((resolve) => {
-    child.stdout.once('data', (data) => resolve(String(data)));
-  })));
+  const port = await freePort();
+  const both = [contender(t, port), contender(t, port)];
+  const outcomes = await Promise.all(both.map((c) => c.outcome));
   assert.deepEqual(outcomes.sort(), ['held', 'refused']);
-  children.forEach((child) => child.stdin.end());
 });
 
-test('starting an app while another process holds the lock fails before any profile is made', async (t) => {
-  const file = scratch(t);
-  const other = otherProcess(t);
-  fs.writeFileSync(file, String(other));
+test('a holder that is killed frees the lock at once', async (t) => {
+  const port = await freePort();
+  const { child, outcome } = contender(t, port);
+  assert.equal(await outcome, 'held');
+  child.kill('SIGKILL');
+  await new Promise((resolve) => { child.once('exit', resolve); });
+  const lock = new DesktopLock(port);
+  await lock.acquire('app');
+  lock.release('app');
+});
+
+test('an app released while its claim is pending leaves the lock free', async () => {
+  const lock = new DesktopLock(await freePort());
+  const pending = lock.acquire('a');
+  lock.release('a');
+  await pending;
+  await new Promise((resolve) => { setImmediate(resolve); });
+  const other = new DesktopLock(lock.port);
+  await other.acquire('b');
+  other.release('b');
+});
+
+test('starting an app while another process holds the lock makes no profile', async (t) => {
+  const port = await freePort();
+  assert.equal(await contender(t, port).outcome, 'held');
   const previous = TauriApplication.desktopLock;
-  TauriApplication.desktopLock = new DesktopLock(file);
+  TauriApplication.desktopLock = new DesktopLock(port);
   t.after(() => { TauriApplication.desktopLock = previous; });
   const app = new TauriApplication({ src: 'cn' });
   await assert.rejects(app.start(), RUN_SERIALLY);
   assert.equal(app.userData, undefined);
   assert.equal(app.child, null);
   await app.stop();
-  assert.equal(fs.readFileSync(file, 'utf8'), String(other));
 });
 
 test('a profile setup failure frees the lock and removes the profile', async (t) => {
   const previous = TauriApplication.desktopLock;
-  TauriApplication.desktopLock = new DesktopLock(scratch(t));
+  TauriApplication.desktopLock = new DesktopLock(await freePort());
   t.after(() => { TauriApplication.desktopLock = previous; });
   const circular = {};
   circular.self = circular;
   const failed = new TauriApplication({ src: 'cn', prefs: circular });
   await assert.rejects(failed.start(), /circular/i);
-  assert.equal(fs.existsSync(failed.userData), false);
   assert.equal(failed.child, null);
-  const next = {};
-  TauriApplication.desktopLock.acquire(next);
-  TauriApplication.desktopLock.release(next);
+  assert.equal(failed.userData === undefined || !fs.existsSync(failed.userData), true);
+  await new Promise((resolve) => { setImmediate(resolve); });
+  const next = new DesktopLock(TauriApplication.desktopLock.port);
+  await next.acquire('next');
+  next.release('next');
 });
