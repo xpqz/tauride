@@ -324,7 +324,7 @@ pub fn run() {
         .register_uri_scheme_protocol("ridesync", |ctx, req| ridesync(ctx.app_handle(), &req))
         .manage(winstate::WinState::load())
         .manage(net::Net::default())
-        .manage(proc::Procs::default())
+        .manage(proc::Procs::new())
         .manage(ssh::Ssh::<tauri::Wry>::default())
         .manage(integration::Agent::default())
         .manage(transcript::Transcript::default())

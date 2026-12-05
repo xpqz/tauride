@@ -115,9 +115,15 @@ function of the test that returns the options). Normal teardown quits that
 process and removes its profile. AVA uses
 child processes with a 60-second inactivity timeout. A test-only stdin pipe also
 quits the app and its owned interpreters if a worker terminates abruptly. The
-harness records the interpreters the app spawned (`ui_test_spawned_pids`, with
-descendants) and teardown fails if any of them outlives the app; interpreters it
-did not record are never inspected or killed. Inherited
+harness records the interpreters the app spawned and teardown fails if any of
+them outlives the app; interpreters it did not record are never inspected or
+killed. It learns them from the page (`ui_test_spawned_pids`, with descendants)
+and from `spawned.json` in the test's profile directory (`TAURI_UI_TEST_SPAWNED`),
+where the ui-tests build keeps the running spawned pids and process groups; the
+harness reads that file while the app runs and adds each group's members, so a
+page that does not answer still leaves its interpreters known. Teardown takes a
+page that does not answer within 3 seconds to be hung and ends the app through
+its stdin. Inherited
 `RIDE_*` startup settings are cleared. Existing Ride preferences and sessions are
 not used.
 
@@ -394,6 +400,19 @@ the webview still receives one script; the core publishes itself as
 | `dialog.*Sync` | `dialog.rs`: GTK dialogs on Linux; task dialogs and the common item dialogs (rfd) on Windows |
 | `Menu.popup()` | `menu.rs`: native popup menus |
 | APL font list (Preferences > Style) | `fonts.rs`: installed fonts with a glyph, all of one width, for every language-bar character |
+
+Spawned interpreters end with Tauride. On a normal exit, and on a caught
+SIGTERM, SIGINT or SIGHUP, `proc::kill_all` ends every spawned process and
+what it started. On Windows every spawned process is also in a kill-on-close
+job object. On macOS and Linux a detached spawn (an interpreter) leads its own
+process group, and each such group has a reaper: a `/bin/sh` in a process
+group of its own, started with SIGHUP, SIGINT and SIGTERM ignored, reading a
+pipe whose write end only Tauride holds. When Tauride ends by any means, even
+SIGKILL or a crash, the pipe reaches end of input and the reaper sends SIGKILL
+to the group. When a group empties while Tauride runs, Tauride writes a
+newline and the reaper exits without signalling, so a group id the system
+reuses is never signalled. Processes Tauride did not spawn, including an
+interpreter it connected to, have no reaper.
 
 Sessions: unlike Electron Ride, which starts another process for each
 session, Tauride runs every session in one process, each in its own window,
