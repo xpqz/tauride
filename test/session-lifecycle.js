@@ -157,7 +157,13 @@ wrapperTest('an interpreter whose wrapper was killed is reaped when Tauride quit
   const { app } = t.context;
   const c = app.client;
   const wrapper = Number(execFileSync('ps', ['-p', String(session.owned.pid), '-o', 'ppid=']).toString().trim());
-  t.true(wrapper > 1, 'the interpreter runs under its launch wrapper');
+  // A launcher that ends in `exec` leaves Tauride as the interpreter's parent;
+  // there is no wrapper to kill, and the signal would go to Tauride.
+  if (wrapper <= 1 || wrapper === app.child.pid) {
+    t.fail(`the interpreter's parent is ${wrapper === app.child.pid ? 'Tauride' : `pid ${wrapper}`}, `
+      + `not a launcher; ${resolveDyalog()} must run the interpreter as its child without exec`);
+    return;
+  }
   const wrapperProcess = await processes.track(wrapper);
   process.kill(wrapper, 'SIGTERM');
   await processes.waitForExit(wrapperProcess, 5000);
