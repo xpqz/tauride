@@ -54,6 +54,7 @@ test('test app environment isolates preferences and interpreter logs without cha
       TRACE_ON_ERROR: '1',
       TAURI_WEBDRIVER_PORT: '4567',
       TAURI_UI_TEST_STDIN: '1',
+      TAURI_UI_TEST_SPAWNED: path.join('/tmp/test-profile', 'spawned.json'),
     });
   }
 });
@@ -208,6 +209,55 @@ test('AVA timeout runs process cleanup before its test worker exits', { skip: pr
   } finally {
     if (!pid && fs.existsSync(marker)) pid = Number(fs.readFileSync(marker, 'utf8'));
     if (pid) { try { process.kill(pid, 'SIGKILL'); } catch (_) { /* Already cleaned up. */ } }
+    fs.rmSync(fixture, { recursive: true, force: true });
+  }
+});
+
+// The fixture app records a process group it spawned, as the ui-tests build does,
+// then ends on end of input without ending the group, while its page never answers.
+test('teardown ends recorded interpreters when the page hangs and the app leaves them', { skip: process.platform === 'win32' }, async () => {
+  const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'tauride-hung-fixture-'));
+  const binary = path.join(fixture, 'hung-app');
+  const ready = path.join(fixture, 'ready');
+  fs.writeFileSync(binary, `
+    const fs = require('fs');
+    const { spawn } = require('child_process');
+    const leader = spawn('/bin/sh', ['-c', "trap '' TERM; sleep 600 & echo $!; wait"], { detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    leader.stdout.once('data', (data) => {
+      const member = Number(String(data).trim());
+      fs.writeFileSync(process.env.TAURI_UI_TEST_SPAWNED, JSON.stringify({ pids: [leader.pid], groups: [leader.pid] }));
+      fs.writeFileSync(${JSON.stringify(ready)}, JSON.stringify([leader.pid, member]));
+      leader.stdout.destroy();
+      leader.unref();
+    });
+    process.stdin.resume();
+    process.stdin.on('end', () => process.exit(0));
+  `);
+  const app = new TauriApplication({ src: 'cn' });
+  app.exitTimeout = 500;
+  app.userData = fs.mkdtempSync(path.join(os.tmpdir(), 'tauride-test-'));
+  app.child = spawn(process.execPath, [binary], { env: isolatedEnv(app.userData, 1), stdio: ['pipe', 'ignore', 'ignore'] });
+  app.client = { execute: () => new Promise(() => {}), deleteSession: async () => {} };
+  const gone = (pid) => { try { process.kill(pid, 0); return false; } catch (error) { return error.code === 'ESRCH'; } };
+  let pids = [];
+  try {
+    const deadline = Date.now() + 5000;
+    while (!fs.existsSync(ready) && Date.now() < deadline) {
+      await new Promise((resolve) => { setTimeout(resolve, 25); });
+    }
+    pids = JSON.parse(fs.readFileSync(ready, 'utf8'));
+    assert.ok(pids.every((pid) => !gone(pid)));
+    await assert.rejects(app.stop(), (error) => {
+      assert.match(error.message, /^Interpreters \d+, \d+ outlived the app$/);
+      assert.deepEqual(error.message.match(/\d+/g).map(Number).sort(), [...pids].sort());
+      return true;
+    });
+    assert.equal(app.isRunning(), false);
+    assert.ok(pids.every(gone), 'teardown ended the recorded group');
+  } finally {
+    for (const pid of pids) { try { process.kill(pid, 'SIGKILL'); } catch (_) { /* Already ended. */ } }
+    if (app.child) app.child.kill('SIGKILL');
+    fs.rmSync(app.userData, { recursive: true, force: true });
     fs.rmSync(fixture, { recursive: true, force: true });
   }
 });

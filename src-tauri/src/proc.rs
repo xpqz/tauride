@@ -6,8 +6,6 @@
 use serde::Deserialize;
 use serde_json::json;
 use std::collections::HashMap;
-#[cfg(unix)]
-use std::collections::HashSet;
 use std::process::Stdio;
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
@@ -29,9 +27,64 @@ pub struct Procs {
     /// Process groups of detached spawns, kept until they are empty: a member
     /// can outlive its leader, and must still end when Tauride does. Only
     /// groups Tauride created are recorded, so an interpreter it merely
-    /// connected to is never signalled.
+    /// connected to is never signalled. Each has a reaper that ends it if
+    /// Tauride ends without releasing it.
     #[cfg(unix)]
-    groups: Mutex<HashSet<i32>>,
+    groups: Mutex<HashMap<i32, Option<Reaper>>>,
+    /// Where the ui-tests build keeps the spawned pids and groups, for a test
+    /// harness that cannot ask the page.
+    #[cfg(feature = "ui-tests")]
+    record: Option<std::path::PathBuf>,
+}
+
+/// Ends one process group with SIGKILL once Tauride has ended, however it
+/// ends. The reaper is a shell reading a pipe whose write end only Tauride
+/// holds (Rust creates pipes close-on-exec, so no spawned program inherits
+/// it): end of input means Tauride has gone, while a newline releases the
+/// group without a signal. The reaper leads its own process group and starts
+/// with SIGHUP, SIGINT and SIGTERM ignored, which a shell cannot undo, so a
+/// signal to Tauride's group or terminal does not end it before Tauride.
+#[cfg(unix)]
+struct Reaper {
+    child: std::process::Child,
+}
+
+#[cfg(unix)]
+const REAPER: &str = "read -r _ || kill -KILL -\"$1\"";
+
+#[cfg(unix)]
+impl Reaper {
+    fn arm(group: i32) -> std::io::Result<Reaper> {
+        use std::os::unix::process::CommandExt;
+        let mut cmd = std::process::Command::new("/bin/sh");
+        cmd.args(["-c", REAPER, "tauride-reaper", &group.to_string()])
+            .current_dir("/")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .process_group(0);
+        // Only async-signal-safe calls run between fork and exec.
+        unsafe {
+            cmd.pre_exec(|| {
+                for sig in [libc::SIGHUP, libc::SIGINT, libc::SIGTERM] {
+                    if libc::signal(sig, libc::SIG_IGN) == libc::SIG_ERR {
+                        return Err(std::io::Error::last_os_error());
+                    }
+                }
+                Ok(())
+            });
+        }
+        Ok(Reaper { child: cmd.spawn()? })
+    }
+
+    /// Lets the reaper exit without signalling its group.
+    fn release(mut self) {
+        use std::io::Write;
+        if let Some(mut stdin) = self.child.stdin.take() {
+            let _ = stdin.write_all(b"\n");
+        }
+        std::thread::spawn(move || self.child.wait());
+    }
 }
 
 /// `pid` and every process descended from it, found by parent.
@@ -47,6 +100,36 @@ fn tree(pid: u32, out: &mut Vec<i32>) {
 }
 
 impl Procs {
+    /// The app's process table; the ui-tests build records it in the file
+    /// named by TAURI_UI_TEST_SPAWNED.
+    pub fn new() -> Procs {
+        Procs {
+            #[cfg(feature = "ui-tests")]
+            record: std::env::var_os("TAURI_UI_TEST_SPAWNED").map(Into::into),
+            ..Procs::default()
+        }
+    }
+
+    /// Writes the running spawned pids and the tracked groups to the record
+    /// file, replacing it whole so that a reader never sees part of it.
+    #[cfg(feature = "ui-tests")]
+    fn record(&self) {
+        let Some(path) = &self.record else { return };
+        let pids: Vec<u32> = self.running.lock().unwrap().values().map(|s| s.pid).collect();
+        #[cfg(unix)]
+        let groups: Vec<i32> = self.groups.lock().unwrap().keys().copied().collect();
+        #[cfg(not(unix))]
+        let groups: Vec<i32> = Vec::new();
+        let partial = path.with_extension("partial");
+        let body = json!({ "pids": pids, "groups": groups }).to_string();
+        if let Err(e) = std::fs::write(&partial, body).and_then(|_| std::fs::rename(&partial, path)) {
+            eprintln!("tauride: cannot record spawned processes in {}: {e}", path.display());
+        }
+    }
+
+    #[cfg(not(feature = "ui-tests"))]
+    fn record(&self) {}
+
     /// Every running spawned process and what it started. Windows reports the
     /// spawned PIDs alone, as `taskkill /T` covers their descendants.
     #[cfg(feature = "ui-tests")]
@@ -71,16 +154,37 @@ impl Procs {
             self.track_group(group);
         }
         self.running.lock().unwrap().insert(id.into(), Spawned { pid, group, _stdin: stdin });
+        self.record();
     }
 
+    fn remove(&self, id: &str) {
+        self.running.lock().unwrap().remove(id);
+        self.record();
+    }
+
+    /// Records a group and arms its reaper. A group whose reaper cannot start
+    /// still ends on a normal exit.
     #[cfg(unix)]
     fn track_group(&self, group: i32) {
-        self.groups.lock().unwrap().insert(group);
+        let reaper = Reaper::arm(group)
+            .map_err(|e| eprintln!("tauride: cannot watch process group {group}: {e}"))
+            .ok();
+        self.groups.lock().unwrap().insert(group, reaper);
+    }
+
+    /// Forgets a group and releases its reaper.
+    #[cfg(unix)]
+    fn forget_group(&self, group: i32) {
+        let reaper = self.groups.lock().unwrap().remove(&group).flatten();
+        if let Some(reaper) = reaper {
+            reaper.release();
+        }
+        self.record();
     }
 
     #[cfg(all(test, unix))]
     fn tracked_groups(&self) -> Vec<i32> {
-        self.groups.lock().unwrap().iter().copied().collect()
+        self.groups.lock().unwrap().keys().copied().collect()
     }
 
     /// Signals a detached spawn's whole group, otherwise the process alone.
@@ -106,7 +210,7 @@ impl Procs {
         while unsafe { libc::kill(-group, 0) } == 0 {
             tokio::time::sleep(std::time::Duration::from_secs(1)).await;
         }
-        self.groups.lock().unwrap().remove(&group);
+        self.forget_group(group);
     }
 
     /// App exit: end every process RIDE spawned, with what its wrapper script
@@ -128,7 +232,7 @@ impl Procs {
             self.groups
                 .lock()
                 .unwrap()
-                .iter()
+                .keys()
                 .filter(|&&g| unsafe { libc::kill(-g, 0) } == 0)
                 .map(|&g| -g),
         );
@@ -295,7 +399,7 @@ pub async fn proc_spawn<R: Runtime>(
     let app2 = app.clone();
     tauri::async_runtime::spawn(async move {
         let status = child.wait().await;
-        app2.state::<Procs>().running.lock().unwrap().remove(&id);
+        app2.state::<Procs>().remove(&id);
         #[cfg(unix)]
         if let Some(group) = group {
             let app3 = app2.clone();
@@ -546,6 +650,111 @@ mod tests {
         tokio::time::timeout(Duration::from_secs(5), released).await.unwrap().unwrap();
         assert!(procs.tracked_groups().is_empty());
     }
+
+    fn reaper_pid(procs: &Procs, group: i32) -> i32 {
+        procs.groups.lock().unwrap()[&group].as_ref().expect("the group has a reaper").child.id() as i32
+    }
+
+    /// How long the holder test waits for the holder's report, and how long the
+    /// holder lives if nobody kills it.
+    const HOLDER_LIMIT: Duration = Duration::from_secs(10);
+
+    /// Run as its own process by `a_killed_holder_ends_every_group_it_spawned`:
+    /// tracks two groups, writes `leader member leader member` to the file named
+    /// by TAURIDE_REAPER_HOLDER, and waits to be killed. It exits by itself after
+    /// HOLDER_LIMIT, which also ends its groups through their reapers.
+    #[test]
+    fn reaper_holder() {
+        let Some(report) = std::env::var_os("TAURIDE_REAPER_HOLDER") else { return };
+        let report = std::path::PathBuf::from(report);
+        let procs = Procs::default();
+        let mut ids = Vec::new();
+        for _ in 0..2 {
+            let (leader, member, cleanup) = group("wait", IGNORES_TERM);
+            std::mem::forget(cleanup);
+            procs.track_group(leader.id() as i32);
+            ids.push(format!("{} {member}", leader.id()));
+        }
+        let partial = report.with_extension("partial");
+        std::fs::write(&partial, ids.join(" ")).unwrap();
+        std::fs::rename(&partial, &report).unwrap();
+        std::thread::sleep(HOLDER_LIMIT);
+        std::process::exit(1);
+    }
+
+    /// Kills the holder process when the test ends, whether or not it passed.
+    struct KillOnDrop(std::process::Child);
+
+    impl Drop for KillOnDrop {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    #[test]
+    fn a_killed_holder_ends_every_group_it_spawned() {
+        let d = crate::testutil::TempDir::new("reaper");
+        let report = d.path().join("holder");
+        let mut holder = KillOnDrop(
+            std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "proc::tests::reaper_holder", "--test-threads=1"])
+                .env("TAURIDE_REAPER_HOLDER", &report)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap(),
+        );
+        let deadline = Instant::now() + HOLDER_LIMIT;
+        let ids: Vec<i32> = loop {
+            if let Ok(text) = std::fs::read_to_string(&report) {
+                break text.split(' ').map(|n| n.parse().unwrap()).collect();
+            }
+            if let Some(status) = holder.0.try_wait().unwrap() {
+                panic!("the holder exited ({status}) without reporting its groups");
+            }
+            assert!(Instant::now() < deadline, "the holder did not report its groups within {HOLDER_LIMIT:?}");
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        assert_eq!(ids.len(), 4, "the holder reports two groups");
+        let _cleanup: Vec<Cleanup> = [ids[0], ids[2]].into_iter().map(Cleanup).collect();
+        assert!(alive(ids[1]) && alive(ids[3]));
+        holder.0.kill().unwrap();
+        holder.0.wait().unwrap();
+        for member in [ids[1], ids[3]] {
+            assert!(gone_within(member, Duration::from_secs(5)), "member {member} outlived the killed holder");
+        }
+    }
+
+    #[test]
+    fn a_dropped_reaper_ends_its_group() {
+        let procs = Procs::default();
+        let (_leader, member, _cleanup) = group("wait", IGNORES_TERM);
+        let pgid = _leader.id() as i32;
+        procs.track_group(pgid);
+        let reaper = reaper_pid(&procs, pgid);
+        assert_eq!(unsafe { libc::getpgid(reaper) }, reaper, "the reaper leads its own group");
+        for sig in [libc::SIGTERM, libc::SIGHUP, libc::SIGINT] {
+            unsafe { libc::kill(reaper, sig) };
+        }
+        drop(procs);
+        assert!(gone_within(member, Duration::from_secs(5)), "the reaper outlives the signals Tauride's group may get");
+    }
+
+    #[test]
+    fn a_released_group_is_not_signalled() {
+        let procs = Procs::default();
+        let (_leader, member, _cleanup) = group("wait", "sleep 600");
+        let pgid = _leader.id() as i32;
+        procs.track_group(pgid);
+        let reaper = reaper_pid(&procs, pgid);
+        procs.forget_group(pgid);
+        assert!(procs.tracked_groups().is_empty());
+        assert!(gone_within(reaper, Duration::from_secs(5)), "a released reaper exits");
+        drop(procs);
+        assert!(alive(member), "the released group was not signalled");
+    }
 }
 
 #[cfg(test)]
@@ -570,8 +779,12 @@ mod command_tests {
 
     impl Harness {
         fn new() -> Harness {
+            Harness::with(Procs::default())
+        }
+
+        fn with(procs: Procs) -> Harness {
             let app = mock_app();
-            app.manage(Procs::default());
+            app.manage(procs);
             let (tx, rx) = mpsc::unbounded_channel();
             app.listen("ride-proc", move |e| {
                 let _ = tx.send(serde_json::from_str(e.payload()).unwrap());
@@ -905,6 +1118,27 @@ mod command_tests {
         proc_kill(h.handle(), "p1".into(), Some("SIGKILL".into())).unwrap();
         h.exit_of("p1").await;
         assert!(h.procs().spawned_pids().is_empty());
+    }
+
+    #[cfg(all(unix, feature = "ui-tests"))]
+    #[tokio::test]
+    async fn the_record_lists_running_spawns_and_their_groups() {
+        let d = TempDir::new("proc");
+        let file = d.join("spawned.json");
+        let mut h = Harness::with(Procs { record: Some(file.clone().into()), ..Procs::default() });
+        let read = || serde_json::from_str::<Value>(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        let pid = h.spawn("p1", "sleep", &["600"], json!({ "detached": true })).await.unwrap();
+        assert_eq!(read(), json!({ "pids": [pid], "groups": [pid] }));
+        proc_kill(h.handle(), "p1".into(), Some("SIGKILL".into())).unwrap();
+        h.exit_of("p1").await;
+        // The group is dropped from the record once it is empty.
+        tokio::time::timeout(WAIT, async {
+            while read() != json!({ "pids": [], "groups": [] }) {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .unwrap_or_else(|_| panic!("the record still lists the ended spawn: {}", read()));
     }
 
     fn exec(args: Value) -> crate::sync::Result {

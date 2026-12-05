@@ -45,6 +45,10 @@ function binaryArgs(env = process.env) {
   return args;
 }
 
+// The file in which the ui-tests build records what it spawned:
+// {"pids": [...], "groups": [...]}, the groups being process groups it created.
+function spawnedRecord(userData) { return path.join(userData, 'spawned.json'); }
+
 function isolatedEnv(userData, port, options = {}, inherited = process.env) {
   const env = Object.fromEntries(Object.entries(inherited).filter(([key]) => !key.startsWith('RIDE_')));
   Object.assign(env, {
@@ -58,12 +62,32 @@ function isolatedEnv(userData, port, options = {}, inherited = process.env) {
     TRACE_ON_ERROR: '1',
     TAURI_WEBDRIVER_PORT: String(port),
     TAURI_UI_TEST_STDIN: '1',
+    TAURI_UI_TEST_SPAWNED: spawnedRecord(userData),
   });
   if (options.interpreter || options.RIDE_SPAWN) env.RIDE_SPAWN = resolveDyalog(inherited);
   ['RIDE_CONNECT', 'RIDE_LISTEN', 'RIDE_CONNECT_TIMEOUT']
     .filter((key) => options[key] !== undefined)
     .forEach((key) => { env[key] = String(options[key]); });
   return env;
+}
+
+// The pids in a spawned record, with every member of its recorded groups.
+async function recordedPids(file, run = promisify(execFile)) {
+  let record;
+  try { record = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  }
+  const pids = new Set(record.pids || []);
+  const groups = new Set(record.groups || []);
+  if (groups.size && process.platform !== 'win32') {
+    const { stdout } = await run('ps', ['-A', '-o', 'pid=', '-o', 'pgid=']);
+    for (const line of stdout.split('\n')) {
+      const [pid, pgid] = line.trim().split(/\s+/).map(Number);
+      if (groups.has(pgid)) pids.add(pid);
+    }
+  }
+  return [...pids].filter((pid) => Number.isSafeInteger(pid) && pid > 1 && pid !== process.pid);
 }
 
 async function freePort() {
@@ -481,10 +505,27 @@ class TauriApplication {
 
   // Records the interpreters the app has spawned, so teardown checks exactly
   // those. Already-tracked processes stay tracked after they exit; one that
-  // has exited before it can be recorded is skipped.
+  // has exited before it can be recorded is skipped. The app's record file is
+  // read without the page, so a hung page still leaves its interpreters known;
+  // it is read only while the app runs, so its groups are still the app's.
   async refreshOwned() {
-    if (!this.client || !this.isRunning()) return;
-    const pids = await this.client.execute(async () => window.__TAURI_INTERNALS__.invoke('ui_test_spawned_pids'));
+    await this.refreshRecorded();
+    await this.refreshFromPage();
+  }
+
+  async refreshRecorded() {
+    if (!this.isRunning() || !this.userData) return;
+    await this.track(await recordedPids(spawnedRecord(this.userData)));
+  }
+
+  async refreshFromPage() {
+    if (!this.isRunning() || !this.client) return;
+    await this.track(await this.client.execute(
+      async () => window.__TAURI_INTERNALS__.invoke('ui_test_spawned_pids'),
+    ));
+  }
+
+  async track(pids) {
     for (const pid of pids.filter((id) => !this.owned.some((owned) => owned.pid === id))) {
       try { this.owned.push(await processes.track(pid)); } catch (error) {
         if (!/exited before it could be tracked/.test(error.message)) throw error;
@@ -525,24 +566,30 @@ class TauriApplication {
   }
 
   async cleanup() {
+    // A page that does not answer within the limit is taken to be hung; the
+    // app is then ended through its stdin.
+    let pageHung = false;
+    try { await this.refreshRecorded(); } catch (_) { /* The page may still answer. */ }
     if (this.isRunning() && this.client && !this.nativeDialog) {
       let timer;
       try {
-        await Promise.race([this.refreshOwned(), new Promise((resolve) => {
-          timer = setTimeout(resolve, 3000);
-        })]);
+        pageHung = await Promise.race([
+          this.refreshFromPage().then(() => false),
+          new Promise((resolve) => { timer = setTimeout(() => resolve(true), 3000); }),
+        ]);
       } catch (_) { /* Teardown still checks what was recorded earlier. */ }
       clearTimeout(timer);
     }
-    if (this.isRunning() && this.nativeDialog && this.child.stdin) this.child.stdin.end();
-    if (this.isRunning() && this.client && !this.nativeDialog) {
+    const pageUnusable = this.nativeDialog || pageHung;
+    if (this.isRunning() && pageUnusable && this.child.stdin) this.child.stdin.end();
+    if (this.isRunning() && this.client && !pageUnusable) {
       try { await this.client.execute(() => window.__TAURI_INTERNALS__.invoke('quit_all')); } catch (_) { /* Closing the webview can end the command. */ }
     }
     const wait = async (ms) => {
       const deadline = Date.now() + ms;
       while (this.isRunning() && Date.now() < deadline) await delay(50);
     };
-    if (this.client) await wait(this.nativeDialog ? 2000 : 5000);
+    if (this.client) await wait(pageUnusable ? 2000 : 5000);
     if (this.isRunning() && this.child.stdin) {
       this.child.stdin.end();
       await wait(2000);
@@ -588,6 +635,7 @@ module.exports = {
   binaryPath,
   binaryArgs,
   isolatedEnv,
+  recordedPids,
   waitForStatus,
   readClipboard,
   sampleNativeProcess,
