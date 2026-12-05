@@ -5,11 +5,27 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { Key } = require('webdriverio');
 const processes = require('./_processes');
-const { TauriApplication } = require('./_tauri');
+const { TauriApplication, resolveDyalog } = require('./_tauri');
+const { focusObservable } = require('./_layout_driver');
 
 // The process-group probe spawns /bin/sh and relies on POSIX process groups.
 const posixTest = process.platform === 'win32' ? test.skip : test;
 const macTest = process.platform === 'darwin' ? test : test.skip;
+// Quit is a physical Cmd-Q or Ctrl-Q, so the window must hold the OS focus.
+const quitTest = process.platform === 'darwin'
+  || (process.platform === 'linux' && focusObservable()) ? test : test.skip;
+const quitChord = [process.platform === 'darwin' ? Key.Command : Key.Control, 'q'];
+// The wrapper test needs a launcher that runs the interpreter as its child,
+// as mapl does; RIDE_TEST_DYALOG may name the interpreter itself.
+const launched = (() => {
+  try {
+    const head = Buffer.alloc(2);
+    const fd = fs.openSync(resolveDyalog(), 'r');
+    try { fs.readSync(fd, head, 0, 2, 0); } finally { fs.closeSync(fd); }
+    return head.toString() === '#!';
+  } catch (_) { return false; }
+})();
+const wrapperTest = launched ? quitTest : test.skip;
 const wait = (c, predicate, ...args) => c.waitUntil(
   () => c.execute(predicate, ...args),
   { timeout: 10000 },
@@ -136,12 +152,18 @@ macTest('Mac Cmd-Q reaps multiple local interpreters including a busy Session', 
   t.pass('app and all recorded interpreters exited before harness teardown');
 });
 
-macTest('an interpreter whose wrapper was killed is reaped when Tauride quits', async (t) => {
+wrapperTest('an interpreter whose wrapper was killed is reaped when Tauride quits', async (t) => {
   const session = await track(t);
   const { app } = t.context;
   const c = app.client;
   const wrapper = Number(execFileSync('ps', ['-p', String(session.owned.pid), '-o', 'ppid=']).toString().trim());
-  t.true(wrapper > 1, 'the interpreter runs under its launch wrapper');
+  // A launcher that ends in `exec` leaves Tauride as the interpreter's parent;
+  // there is no wrapper to kill, and the signal would go to Tauride.
+  if (wrapper <= 1 || wrapper === app.child.pid) {
+    t.fail(`the interpreter's parent is ${wrapper === app.child.pid ? 'Tauride' : `pid ${wrapper}`}, `
+      + `not a launcher; ${resolveDyalog()} must run the interpreter as its child without exec`);
+    return;
+  }
   const wrapperProcess = await processes.track(wrapper);
   process.kill(wrapper, 'SIGTERM');
   await processes.waitForExit(wrapperProcess, 5000);
@@ -157,11 +179,11 @@ macTest('an interpreter whose wrapper was killed is reaped when Tauride quits', 
     return (await window.__TAURI_INTERNALS__.invoke('ui_test_window_state', { label: win.label })).focused;
   });
   try {
-    await c.execute((chord) => window.__TAURI_INTERNALS__.invoke('ui_test_keys', { keys: chord }), [Key.Command, 'q']);
+    await c.execute((chord) => window.__TAURI_INTERNALS__.invoke('ui_test_keys', { keys: chord }), quitChord);
   } catch (_) { /* App quit can end the RPC; bounded exit checks below must still pass. */ }
   await processes.waitForExit(session.owned, 15000);
   await c.waitUntil(() => !app.isRunning(), { timeout: 15000, timeoutMsg: 'Tauride did not exit after Quit' });
-  t.is(app.child.exitCode, 0, 'Cmd-Q exits Tauride successfully');
+  t.is(app.child.exitCode, 0, 'Quit exits Tauride successfully');
 });
 
 posixTest('killing a detached spawn ends its whole process group', async (t) => {
