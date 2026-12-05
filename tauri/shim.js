@@ -259,7 +259,7 @@
   const ipcListen = (cb) => tev().listen(IPC_EVENT, ({ payload }) => cb(payload), {
     target: { kind: 'WebviewWindow', label: myLabel() },
   });
-  const ipcSend = (label, msg) => tev().emitTo({ kind: 'WebviewWindow', label }, IPC_EVENT, msg);
+  const ipcSend = core.createOrderedSend((label, msg) => tev().emitTo({ kind: 'WebviewWindow', label }, IPC_EVENT, msg));
   class IpcServer extends EventEmitter {
     start() {
       this.clients = new Set();

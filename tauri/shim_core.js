@@ -1,9 +1,10 @@
 // The part of tauri/shim.js that needs neither the page nor Tauri: the
 // path, querystring and EventEmitter built-ins, the translation of a sync
-// bridge failure and of a socket failure into a Node-style Error, and the
-// small naming helpers. It is injected as its own script ahead of shim.js
-// (src-tauri/src/lib.rs concatenates the two) and publishes itself as
-// window.__rideShimCore; node loads it with require for `npm run test:unit`.
+// bridge failure and of a socket failure into a Node-style Error, the
+// per-window ordering of IPC sends, and the small naming helpers. It is
+// injected as its own script ahead of shim.js (src-tauri/src/lib.rs
+// concatenates the two) and publishes itself as window.__rideShimCore; node
+// loads it with require for `npm run test:unit`.
 /* eslint-disable max-classes-per-file -- the Node classes the shim re-implements */
 (function shimCoreModule(root) {
   // Text for a log line.
@@ -280,6 +281,42 @@
     return Socket;
   };
 
+  // JSON text for a message as Tauri 2's IPC serializes an object payload
+  // (process-ipc-message-fn.js): maps become objects, byte arrays and buffers
+  // become arrays of numbers, and an object with __TAURI_TO_IPC_KEY__ is
+  // replaced by what that method returns.
+  const TO_IPC_KEY = '__TAURI_TO_IPC_KEY__';
+  const toIpcJson = (message) => JSON.stringify(message, (_k, val) => {
+    if (val instanceof Map) return Object.fromEntries(val.entries());
+    if (val instanceof Uint8Array) return Array.from(val);
+    if (val instanceof ArrayBuffer) return Array.from(new Uint8Array(val));
+    if (typeof val === 'object' && val !== null && TO_IPC_KEY in val) return val[TO_IPC_KEY]();
+    return val;
+  });
+
+  // send(label, message) chained per label: a message to a window starts only
+  // once the one before it has been handed over, because separate Tauri
+  // invokes are not handled in the order they were made. The message is
+  // copied when the call is made, so a caller that changes its object
+  // afterwards does not change what is sent. The copy goes through the same
+  // JSON conversion as Tauri's IPC (toIpcJson), so it carries what Tauri would
+  // have carried. Each call returns its own send's promise; a failed send
+  // does not hold back the next one.
+  const createOrderedSend = (send) => {
+    const tails = new Map();
+    return (label, message) => {
+      let payload;
+      try {
+        payload = message === undefined ? undefined : JSON.parse(toIpcJson(message));
+      } catch (e) { return Promise.reject(e); }
+      const run = (tails.get(label) || Promise.resolve()).then(() => send(label, payload));
+      const tail = run.then(() => {}, () => {});
+      tails.set(label, tail);
+      tail.then(() => { if (tails.get(label) === tail) tails.delete(label); });
+      return run;
+    };
+  };
+
   const api = {
     schemeUrl,
     SESSION_SPAN,
@@ -299,6 +336,7 @@
     createWinstate,
     installCopyGuard,
     createSocketClass,
+    createOrderedSend,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.__rideShimCore = api;
