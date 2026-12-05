@@ -7,7 +7,8 @@ const { focusObservable } = require('./_layout_driver');
 tfw.init({ src: 'se', interpreter: true });
 
 // Pointer commands run everywhere; only the frame test needs a window manager (a title bar).
-const frameTest = ['darwin', 'win32'].includes(process.platform) ? test : test.skip;
+const frameTest = ['darwin', 'win32'].includes(process.platform) || process.env.RIDE_TEST_WM
+  ? test : test.skip;
 
 async function ready(c) {
   await c.waitUntil(() => c.execute(() => !!(window.D && D.ide && D.ide.promptReceived

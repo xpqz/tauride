@@ -13,7 +13,9 @@ const {
 // Gestures change the layout outside the model's actions. After each one the expected model is
 // built here, and the snapshot has to pass the same check() as the walks.
 
-const nativeTest = ['darwin', 'win32'].includes(process.platform) ? test : test.skip;
+// Title bars and frame borders come from the window manager: on Linux only under RIDE_TEST_WM.
+const nativeTest = ['darwin', 'win32'].includes(process.platform) || process.env.RIDE_TEST_WM
+  ? test : test.skip;
 const DEFAULT_PREFS = {
   wse: 0, dbg: 0, lbar: 1, sbar: 1, showEditorToolbar: 1, floating: 0, floatSingle: 0,
 };

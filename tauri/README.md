@@ -88,7 +88,8 @@ the interpreter suite only where Dyalog is installed.
 
 Without a window manager, an X11 display gives no window focus and does not
 maximise or make windows fullscreen, so the tests that check those skip their
-checks unless `RIDE_TEST_WM` is set. `tools/with-wm.sh <command>` starts openbox
+checks unless `RIDE_TEST_WM` is set. The tests that need a title bar or a window
+frame (the title-bar and edge drags, and the native-pointer frame test) skip. `tools/with-wm.sh <command>` starts openbox
 in the current display, waits until it manages the display, and runs the command
 with `RIDE_TEST_WM=1`:
 
@@ -253,8 +254,8 @@ restores the defaults. To rerun one row:
 
 `layout-gestures.js` drives real pointer gestures: tab drags, splitter drags,
 maximise and restore, and the close button. The title-bar drag and the window-edge
-resize use native window decorations and run only on macOS and Windows; they are
-skipped on Linux. The other gesture tests run on every platform. With two displays,
+resize use native window decorations, which on Linux the window manager draws, so
+there they run only with `RIDE_TEST_WM` set. The other gesture tests run on every platform. With two displays,
 two more title-bar tests drag a floating editor on another display than the main
 window: one moves the main window there first, the other moves the editor. With
 one display they pass without dragging.
