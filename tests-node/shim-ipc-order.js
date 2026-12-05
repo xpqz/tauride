@@ -99,3 +99,27 @@ test('a queued message keeps the values Tauri\'s IPC converts: maps, byte arrays
     },
   }]]);
 });
+
+test('a send made while a message is converted goes after that message', async () => {
+  const { send, sent, pending } = deferredSend();
+  const ordered = core.createOrderedSend(send);
+  ordered('w2', {
+    event: 'add',
+    data: { __TAURI_TO_IPC_KEY__: () => { ordered('w2', { event: 'add', data: 'inner' }); return 'outer'; } },
+  });
+  await settle();
+  pending[0].resolve();
+  await settle();
+  assert.deepEqual(sent.map(([, m]) => m.data), ['outer', 'inner']);
+});
+
+test('a serializer that throws fails its own send and frees its place', async () => {
+  const { send, sent, pending } = deferredSend();
+  const ordered = core.createOrderedSend(send);
+  const failed = ordered('w2', { event: 'add', data: { __TAURI_TO_IPC_KEY__: () => { throw new Error('no'); } } });
+  ordered('w2', { event: 'add', data: 2 });
+  await assert.rejects(failed, /no/);
+  await settle();
+  assert.deepEqual(sent.map(([, m]) => m.data), [2]);
+  pending[0].resolve();
+});
