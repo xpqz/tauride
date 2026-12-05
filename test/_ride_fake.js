@@ -73,12 +73,21 @@ const chunking = {
   // The first `frames` frames of a connection, one byte per write; the rest whole.
   bytewise: (frames, { sent = 0, first = Infinity } = {}) => frames.flatMap((f, i) => (
     sent + i < first ? Array.from(f, (byte) => Buffer.from([byte])) : [f])),
-  // The batch's bytes cut every `size` bytes.
-  every: (size) => (frames) => {
+  // The batch's bytes cut at every multiple of `size` that lies less than
+  // `near` bytes from the start of a frame. The app emits one webview event
+  // per read; on WebView2 a flood of them makes the WebDriver plugin miss the
+  // result of a script it ran, so a large payload is cut only around
+  // its header.
+  every: (size, near = Infinity) => (frames) => {
     const all = Buffer.concat(frames);
-    const out = [];
-    for (let i = 0; i < all.length; i += size) out.push(all.subarray(i, i + size));
-    return out;
+    const starts = [];
+    frames.reduce((offset, f) => { starts.push(offset); return offset + f.length; }, 0);
+    const cuts = [0];
+    for (let i = size; i < all.length; i += size) {
+      if (starts.some((s) => Math.abs(i - s) < near)) cuts.push(i);
+    }
+    cuts.push(all.length);
+    return cuts.slice(1).map((end, i) => all.subarray(cuts[i], end)).filter((c) => c.length);
   },
   // The batch's bytes cut once at each of `offsets`.
   at: (...offsets) => (frames) => {

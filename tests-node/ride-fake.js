@@ -75,6 +75,7 @@ test('every chunking policy delivers exactly the bytes of the frames', () => {
     bytewise: chunking.bytewise,
     every3: chunking.every(3),
     every1: chunking.every(1),
+    every2near4: chunking.every(2, 4),
     at2: chunking.at(2),
     at0and99: chunking.at(0, 99, 11),
   };
@@ -89,6 +90,14 @@ test('every chunking policy delivers exactly the bytes of the frames', () => {
   assert.deepEqual(chunking.at(2)(frames).map((c) => c.length), [2, all.length - 2]);
   assert.deepEqual(chunking.at(20, 5, 5)(frames).map((c) => c.length), [5, 15, all.length - 20]);
   assert.deepEqual(chunking.at(3)([]), []);
+});
+
+test('every with a window cuts only near the start of each frame', () => {
+  const frames = ['x'.repeat(40), 'y'.repeat(40)].map(frame);
+  // Frames start at 0 and 48; cuts at multiples of 5 less than 12 bytes away.
+  let offset = 0;
+  const ends = chunking.every(5, 12)(frames).map((c) => { offset += c.length; return offset; });
+  assert.deepEqual(ends, [5, 10, 40, 45, 50, 55, 96]);
 });
 
 test('bytewise splits only the first frames of a connection', () => {
