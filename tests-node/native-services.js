@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const ideCore = require('../src/ide_core');
 
 const source = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 const plain = (value) => JSON.parse(JSON.stringify(value));
@@ -328,8 +329,9 @@ test('interpreter dialog responses cannot cross Session or input-operation bound
         },
       };
       const text = source('src/ide.js');
-      const end = method === 'OptionsDialog' ? '    StringDialog(x) {' : '    ReplyClearTraceStopMonitor(x) {';
-      const handler = vm.runInNewContext(`({${text.slice(text.indexOf(`    ${method}(x) {`), text.indexOf(end))}}).${method}`, { ide, D });
+      const handler = method === 'OptionsDialog'
+        ? ideCore.dialogHandlers({ ide, D }).OptionsDialog
+        : vm.runInNewContext(`({${text.slice(text.indexOf('    TaskDialog(x) {'), text.indexOf('    ReplyGetSIStack(x) {'))}}).TaskDialog`, { ide, D });
       handler({
         text: 'INPUT LIMIT', type: 4, options: ['OK'], token: 19,
       });

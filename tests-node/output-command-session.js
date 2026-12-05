@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const ideCore = require('../src/ide_core');
 
 const root = process.env.TAURIDE_TEST_ROOT || path.resolve(__dirname, '..');
 const source = (file) => fs.readFileSync(path.join(root, file), 'utf8');
@@ -170,13 +171,10 @@ function setupSend(api) {
 }
 
 function promptHandler(api, se) {
-  const text = source('src/ide.js');
-  const start = text.indexOf('    SetPromptType(');
-  const end = text.indexOf('    HadError(', start);
   api.ide.updateInputState = () => {};
-  return vm.runInNewContext(`({${text.slice(start, end)}}).SetPromptType`, {
+  return ideCore.sessionHandlers({
     ide: api.ide, D: api.D, eachWin: (f) => f(se), monaco: { Range: api.Range }, setTimeout() {},
-  });
+  }).SetPromptType;
 }
 
 function server(api) {
@@ -249,7 +247,7 @@ for (const echo of ['EchoInput', 'AppendSessionOutput']) {
     api.ide.runOutputCommand('BXQ', se.me);
     const prompt = promptHandler(api, se);
     prompt({ type: 0 });
-    if (echo === 'EchoInput') api.handler('EchoInput', 'SetPromptType')({ input: ']box ?\n' });
+    if (echo === 'EchoInput') api.handler('EchoInput', 'GotoWindow')({ input: ']box ?\n' });
     else se.add([{ text: ']box ?\n', type: 14 }]);
     se.add([{ text: 'Boxing is ', type: 1 }]);
     se.add([{ text: 'on\n', type: 1 }]);
@@ -317,7 +315,7 @@ test('generic preservation releases on ready or unexpected input prompts without
     se.preserveDraft = true;
     const prompt = promptHandler(api, se);
     prompt({ type: 0 });
-    api.handler('EchoInput', 'SetPromptType')({ input: ']rows ?\n' });
+    api.handler('EchoInput', 'GotoWindow')({ input: ']rows ?\n' });
     prompt({ type });
     assert.ok(!se.preserveDraft, `prompt ${type} releases the preservation scope`);
     assert.equal(se.me.getValue().split('\n').at(-1), '      ⍝ unsent draft');
@@ -331,7 +329,7 @@ test('output command failure retains canonical error output and releases preserv
   const prompt = promptHandler(api, se);
   prompt({ type: 0 });
   se.add([{ text: 'command unavailable\n', type: 5 }]);
-  api.handler('HadError', 'GotoWindow')();
+  ideCore.sessionHandlers({ ide: api.ide, D: api.D }).HadError();
   prompt({ type: 1 });
   assert.ok(se.me.getValue().includes('command unavailable'));
   assert.equal(se.me.getValue().split('\n').at(-1), '      ⍝ unsent draft');

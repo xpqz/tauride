@@ -163,7 +163,9 @@ Logic that needs neither the DOM nor Tauri lives in modules that load as plain
 scripts in the page (publishing on `D`, or `window` for the shim) and as node
 modules, so `npm run test:unit` runs the code the app runs: `src/cn_core.js` (Ride
 message framing, TLS name check, favourites file), `src/wm_core.js` (window ids,
-`ridefile://` translation, saved-rectangle placement), `src/prf_core.js`
+`ridefile://` translation, saved-rectangle placement), `src/ide_core.js` (the
+Ride protocol handlers that need only the IDE's state, spread into the handler
+table in `src/ide.js`), `src/prf_core.js`
 (preference coercion and the preferences file), `src/menu_dsl.js` (the menu
 language and the default-menu fallback), `src/prf_shc_core.js` (shortcut
 duplicates and overrides) and `tauri/shim_core.js` (path, querystring, event

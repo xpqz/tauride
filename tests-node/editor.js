@@ -52,9 +52,9 @@ function load(timers = {}) {
   const km = source('src/km.js');
   D.commands = vm.runInContext(`({${km.slice(km.indexOf('    CAM()'), km.indexOf('    CAW()'))}})`, context);
   D.ide = { wins: {}, promptType: 1 };
-  const ideSource = source('src/ide.js');
-  context.ide = D.ide;
-  const clearReply = vm.runInContext(`({${ideSource.slice(ideSource.indexOf('    ReplyClearTraceStopMonitor('), ideSource.indexOf('    ReplyGetSIStack('))}})`, context).ReplyClearTraceStopMonitor;
+  const { ReplyClearTraceStopMonitor: clearReply } = ideCore.windowHandlers({
+    ide: D.ide, $: context.$,
+  });
   const { UnknownCommand: unknown } = ideCore.statusHandlers({
     ide: D.ide, D, I: {}, toggleStats() {}, updMenu() {}, toastr: context.toastr,
   });

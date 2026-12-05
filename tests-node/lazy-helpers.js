@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const ideCore = require('../src/ide_core');
 
 const source = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 const tick = () => new Promise((resolve) => { setImmediate(resolve); });
@@ -162,11 +163,9 @@ test('status output waits for the helper and retains the first message with auto
   };
   const ide = { dead: false };
   D.ide = ide;
-  const text = source('src/ide.js');
-  const start = text.indexOf('    StatusOutput(x) {');
-  const end = text.indexOf('    ReplyGetLog(x) {', start);
-  const context = vm.createContext({ D, ide, $: { err: (error) => { throw new Error(error); } } });
-  const handler = vm.runInContext(`({${text.slice(start, end)}}).StatusOutput`, context);
+  const handler = ideCore.statusOutputHandlers({
+    ide, D, $: { err: (error) => { throw new Error(error); } },
+  }).StatusOutput;
   const output = { text: 'first output', flags: 1 };
   handler(output);
   handler({ text: 'second output', flags: 2 });
