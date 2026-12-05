@@ -51,6 +51,10 @@ function isolatedEnv(userData, port, options = {}, inherited = process.env) {
     APPDATA: userData,
     ENABLE_CEF: inherited.ENABLE_CEF === undefined ? '0' : inherited.ENABLE_CEF,
     LOG_FILE: path.join(userData, 'dyalog*.dlf'),
+    // The tracer tests suspend with ⎕STOP and expect a tracer window, which
+    // the interpreter opens only with TRACE_ON_ERROR set. The environment
+    // overrides the user's dyalog.dcfg, which may not set it.
+    TRACE_ON_ERROR: '1',
     TAURI_WEBDRIVER_PORT: String(port),
     TAURI_UI_TEST_STDIN: '1',
   });

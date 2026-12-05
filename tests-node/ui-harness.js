@@ -45,6 +45,7 @@ test('test app environment isolates preferences and interpreter logs without cha
       APPDATA: '/tmp/test-profile',
       ENABLE_CEF: '0',
       LOG_FILE: path.join('/tmp/test-profile', 'dyalog*.dlf'),
+      TRACE_ON_ERROR: '1',
       TAURI_WEBDRIVER_PORT: '4567',
       TAURI_UI_TEST_STDIN: '1',
     });
@@ -681,6 +682,11 @@ test('CEF defaults off in test children and preserves explicit interpreter overr
   assert.equal(isolatedEnv('/tmp/profile', 4567, {}, {}).ENABLE_CEF, '0');
   assert.equal(isolatedEnv('/tmp/profile', 4567, {}, { ENABLE_CEF: '1' }).ENABLE_CEF, '1');
   assert.equal(isolatedEnv('/tmp/profile', 4567, {}, { ENABLE_CEF: '0' }).ENABLE_CEF, '0');
+});
+
+test('test interpreters trace on a stop whatever the user configured', () => {
+  assert.equal(isolatedEnv('/tmp/profile', 4567, {}, {}).TRACE_ON_ERROR, '1');
+  assert.equal(isolatedEnv('/tmp/profile', 4567, {}, { TRACE_ON_ERROR: '0' }).TRACE_ON_ERROR, '1');
 });
 
 test('startup alert survives coalesced large stderr chunks while unfinished lines stay bounded', () => {
