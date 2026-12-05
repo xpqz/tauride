@@ -47,3 +47,34 @@ test('a failed send reports its failure and does not hold back the next', async 
   await settle();
   assert.deepEqual(sent.map(([, m]) => m), ['first', 'second']);
 });
+
+test('a message is sent as it was when queued, not as its caller later changed it', async () => {
+  const { send, sent, pending } = deferredSend();
+  const ordered = core.createOrderedSend(send);
+  ordered('w2', { event: 'add', data: { text: 'busy' } });
+  const message = { event: 'add', data: { text: 'first', lines: ['a'] } };
+  ordered('w2', message);
+  message.data.text = 'second';
+  message.data.lines.push('b');
+  ordered('w2', message);
+  for (let i = 0; i < 3; i += 1) {
+    await settle();
+    pending[i].resolve();
+  }
+  await settle();
+  assert.deepEqual(sent.slice(1).map(([, m]) => m.data), [
+    { text: 'first', lines: ['a'] },
+    { text: 'second', lines: ['a', 'b'] },
+  ]);
+});
+
+test('a message that cannot be serialized fails its own send only', async () => {
+  const { send, sent } = deferredSend();
+  const ordered = core.createOrderedSend(send);
+  const cyclic = { event: 'add' };
+  cyclic.data = cyclic;
+  await assert.rejects(ordered('w2', cyclic), TypeError);
+  ordered('w2', { event: 'add', data: 1 });
+  await settle();
+  assert.deepEqual(sent, [['w2', { event: 'add', data: 1 }]]);
+});
