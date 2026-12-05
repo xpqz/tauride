@@ -5,7 +5,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { Key } = require('webdriverio');
 const processes = require('./_processes');
-const { TauriApplication } = require('./_tauri');
+const { TauriApplication, resolveDyalog } = require('./_tauri');
 const { focusObservable } = require('./_layout_driver');
 
 // The process-group probe spawns /bin/sh and relies on POSIX process groups.
@@ -15,6 +15,17 @@ const macTest = process.platform === 'darwin' ? test : test.skip;
 const quitTest = process.platform === 'darwin'
   || (process.platform === 'linux' && focusObservable()) ? test : test.skip;
 const quitChord = [process.platform === 'darwin' ? Key.Command : Key.Control, 'q'];
+// The wrapper test needs a launcher that runs the interpreter as its child,
+// as mapl does; RIDE_TEST_DYALOG may name the interpreter itself.
+const launched = (() => {
+  try {
+    const head = Buffer.alloc(2);
+    const fd = fs.openSync(resolveDyalog(), 'r');
+    try { fs.readSync(fd, head, 0, 2, 0); } finally { fs.closeSync(fd); }
+    return head.toString() === '#!';
+  } catch (_) { return false; }
+})();
+const wrapperTest = launched ? quitTest : test.skip;
 const wait = (c, predicate, ...args) => c.waitUntil(
   () => c.execute(predicate, ...args),
   { timeout: 10000 },
@@ -141,16 +152,11 @@ macTest('Mac Cmd-Q reaps multiple local interpreters including a busy Session', 
   t.pass('app and all recorded interpreters exited before harness teardown');
 });
 
-quitTest('an interpreter whose wrapper was killed is reaped when Tauride quits', async (t) => {
+wrapperTest('an interpreter whose wrapper was killed is reaped when Tauride quits', async (t) => {
   const session = await track(t);
   const { app } = t.context;
   const c = app.client;
   const wrapper = Number(execFileSync('ps', ['-p', String(session.owned.pid), '-o', 'ppid=']).toString().trim());
-  if (wrapper === app.child.pid) {
-    t.log('RIDE_TEST_DYALOG starts the interpreter without a launcher such as mapl');
-    t.pass();
-    return;
-  }
   t.true(wrapper > 1, 'the interpreter runs under its launch wrapper');
   const wrapperProcess = await processes.track(wrapper);
   process.kill(wrapper, 'SIGTERM');
