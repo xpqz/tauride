@@ -48,8 +48,33 @@ async function setContentHeight(c, height) {
   }, height);
 }
 
+// The cog shows or hides #cn_rhs at once, but queues the native resize
+// (setContentSize, a 'setSize' step in the main window's sizing queue) only
+// once a contentBounds() round trip returns. A layout sampled before that step
+// has run can be stable at the old width, so a toggle counts the queued resizes
+// and waits for the cog's to be queued and the queue to drain.
+async function queuedResizes(c) {
+  return c.execute(() => {
+    const w = D.wm.main();
+    if (w.queuedResizes === undefined) {
+      const queued = w.queued.bind(w);
+      w.queuedResizes = 0;
+      w.queued = (what, f) => {
+        if (what === 'setSize') w.queuedResizes += 1;
+        return queued(what, f);
+      };
+    }
+    return w.queuedResizes;
+  });
+}
+
 async function toggle(c, expanded) {
+  const before = await queuedResizes(c);
   await (await c.$('#cn_favs .list_sel .cog')).click();
+  await c.waitUntil(async () => (await queuedResizes(c)) > before, {
+    timeout: 10000, interval: 50, timeoutMsg: 'The cog did not queue its native resize',
+  });
+  await c.execute(() => D.wm.main().settled());
   return settledLayout(c, (result) => result.expanded === expanded);
 }
 
