@@ -373,7 +373,7 @@ the webview still receives one script; the core publishes itself as
 | `net`, `tls` | `net.rs`: tokio sockets and servers; rustls (ring) for TLS |
 | `child_process.spawn` | `proc.rs`: tokio processes |
 | `ssh2` | `ssh.rs`: russh (ring) |
-| `node-ipc` | Tauri events addressed to window labels (`emitTo`); the main window serves, the others are its clients; no handshake polling |
+| `node-ipc` | Tauri events addressed to window labels (`emitTo`); the main window serves, the others are its clients; no handshake polling. Sends to one window are chained, so they arrive in the order they were made |
 | Desktop windows and monitors | `src/wm.js` uses Tauri's window API (below) |
 | `@electron/remote`: `getGlobal`, `app`, `shell`, `clipboard` | `winstate.rs` (persistent window geometry), `open_url` |
 | `@electron/remote`: `nativeTheme` | `theme.rs` (below) |
