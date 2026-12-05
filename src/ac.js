@@ -93,6 +93,9 @@
           // With autocompletion off, edits must never raise the popup (Backspace re-triggers it
           // below).
           if (D.prf.autocompletion() === 'off') return;
+          // A Tab completion asked for after this edit owns the widget: its list may still be
+          // loading, and closing or re-requesting it here would lose it.
+          if (me.tabComplete > 0) return;
           const swc = me.getContribution('editor.contrib.suggestController');
           const sw = swc && swc.widget && swc.widget.value; // swc: null once the editor is disposed
           if (!sw) return;
