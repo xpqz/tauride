@@ -6,6 +6,7 @@ const { spawn, execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { StringDecoder } = require('node:string_decoder');
 const processes = require('./_processes');
+const { DesktopLock } = require('./_desktop_lock');
 
 const root = path.resolve(__dirname, '..');
 const delay = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -358,6 +359,7 @@ class TauriApplication {
   }
 
   async start() {
+    TauriApplication.desktopLock.acquire(this);
     this.startupStartedAt = Date.now();
     this.markStartupPhase('profile setup');
     this.userData = fs.mkdtempSync(path.join(os.tmpdir(), 'tauride-test-'));
@@ -486,7 +488,9 @@ class TauriApplication {
 
   async stop() {
     if (this.stopping) return this.stopping;
-    this.stopping = this.cleanup();
+    this.stopping = this.cleanup().finally(() => {
+      if (!this.isRunning()) TauriApplication.desktopLock.release(this);
+    });
     return this.stopping;
   }
 
@@ -529,6 +533,9 @@ class TauriApplication {
     await this.verifyOwnedExited();
   }
 }
+
+// One app at a time on this desktop, across every harness process.
+TauriApplication.desktopLock = new DesktopLock();
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.once(signal, async () => {

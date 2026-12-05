@@ -6,6 +6,14 @@ const http = require('node:http');
 const { spawn, spawnSync } = require('node:child_process');
 const test = require('node:test');
 const vm = require('node:vm');
+
+// Fixture apps show no windows, so they and the fixture workers this file
+// starts take a lock of their own rather than the desktop's, and run while a
+// UI suite does. It is set before the harness loads, which reads it.
+const lockDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tauride-ui-harness-'));
+process.env.TAURIDE_UI_APP_LOCK = path.join(lockDir, 'ui-app.pid');
+test.after(() => fs.rmSync(lockDir, { recursive: true, force: true }));
+
 const {
   TauriApplication, isolatedEnv, waitForStatus, binaryPath, binaryArgs,
   sampleNativeProcess, frontendSnapshot, readStartupProbe,

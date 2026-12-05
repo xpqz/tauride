@@ -95,6 +95,15 @@ with `RIDE_TEST_WM=1`:
 
     xvfb-run --auto-servernum -s "-screen 0 1920x1200x24" dbus-run-session -- tools/with-wm.sh npm test
 
+UI test apps on one desktop take the OS focus from each other, so the harness
+runs one at a time. `npm test` passes AVA `--serial --concurrency=1`. Each
+app takes a lock file in the temp directory naming its process and thread
+(`tauride-ui-app.pid`; on Linux one per X or Wayland display). Starting a
+second app while a live process holds the lock fails at once with an error
+that names `npm test -- <files>`, so a bare `npx ava` on UI files fails
+clearly instead of failing on focus. A lock whose process has ended is taken
+over. Unit fixtures use a lock of their own (`TAURIDE_UI_APP_LOCK`).
+
 The UI runner stages the frontend and builds with Cargo's `ui-tests` feature into
 `src-tauri/target/ui-tests`. This enables a loopback WebDriver server and test-only
 native input commands, and disables single-instance redirection. Ordinary builds
