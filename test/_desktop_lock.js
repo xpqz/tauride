@@ -21,6 +21,13 @@ function lockFile(env = process.env, platform = process.platform, dir = os.tmpdi
   return path.join(dir, `tauride-ui-app${name}.pid`);
 }
 
+const ATTEMPTS = 100;
+const RECOVERY_LIMIT_MS = 10000;
+
+function pause(ms) {
+  global.Atomics.wait(new Int32Array(new global.SharedArrayBuffer(4)), 0, 0, ms);
+}
+
 function alive(pid) {
   try {
     process.kill(pid, 0);
@@ -43,8 +50,8 @@ class DesktopLock {
     if (this.holder) {
       throw new Error(`A Tauride UI test app is already running in this process. ${RUN_SERIALLY}`);
     }
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      if (this.claim()) {
+    for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
+      if (this.link(this.file)) {
         this.hold(app);
         return;
       }
@@ -57,9 +64,31 @@ class DesktopLock {
         const thread = owner.pid === this.pid ? ' in another thread of this process' : '';
         throw new Error(`Process ${owner.pid}${thread} is already running a Tauride UI test app on this desktop (${this.file}). ${RUN_SERIALLY}`);
       }
-      try { fs.unlinkSync(this.file); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+      if (!this.removeStale()) pause(10);
     }
     throw new Error(`Could not take the UI test app lock ${this.file}`);
+  }
+
+  // Removes the lock file if its holder has ended, and says whether it could
+  // look. One thread at a time does this, while it holds the recovery file,
+  // and reads the holder again there. A contender that read the same stale
+  // holder earlier therefore never removes a lock taken since. A recovery
+  // file older than RECOVERY_LIMIT_MS was left by a thread that died in this
+  // step and is removed.
+  removeStale() {
+    const recovery = `${this.file}.recover`;
+    if (!this.link(recovery)) {
+      try {
+        const age = Date.now() - fs.statSync(recovery).mtimeMs;
+        if (age > RECOVERY_LIMIT_MS) fs.rmSync(recovery, { force: true });
+      } catch (error) { if (error.code !== 'ENOENT') throw error; }
+      return false;
+    }
+    try {
+      const owner = this.owner();
+      if (!owner || !alive(owner.pid)) fs.rmSync(this.file, { force: true });
+    } finally { fs.rmSync(recovery, { force: true }); }
+    return true;
   }
 
   // A thread that ends with its app unreleased frees the lock as it exits.
@@ -70,14 +99,14 @@ class DesktopLock {
     process.once('exit', () => { if (this.holder) this.release(this.holder); });
   }
 
-  // Creates the lock file naming this thread, or returns false if it exists.
-  // The file appears with its content already written, so a reader never
-  // takes a half-written file for a stale one.
-  claim() {
-    const draft = `${this.file}.${this.id.replace(':', '-')}`;
+  // Creates `target` naming this thread, or returns false if it exists. The
+  // file appears with its content already written, so a reader never takes a
+  // half-written file for a stale one.
+  link(target) {
+    const draft = `${target}.${this.id.replace(':', '-')}`;
     fs.writeFileSync(draft, this.id);
     try {
-      fs.linkSync(draft, this.file);
+      fs.linkSync(draft, target);
       return true;
     } catch (error) {
       if (error.code !== 'EEXIST') throw error;

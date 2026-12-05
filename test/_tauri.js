@@ -358,10 +358,7 @@ class TauriApplication {
       + `\nStartup diagnostics: ${this.diagnosticDirectory}`;
   }
 
-  async start() {
-    TauriApplication.desktopLock.acquire(this);
-    this.startupStartedAt = Date.now();
-    this.markStartupPhase('profile setup');
+  setupProfile() {
     this.userData = fs.mkdtempSync(path.join(os.tmpdir(), 'tauride-test-'));
     const prefs = path.join(this.userData, 'Ride-4.8');
     fs.mkdirSync(prefs);
@@ -370,6 +367,18 @@ class TauriApplication {
     const stored = this.options.prefs === undefined ? { sqp: '0' } : this.options.prefs;
     if (stored) fs.writeFileSync(path.join(prefs, 'prefs.json'), JSON.stringify(stored));
     if (this.options.connections) fs.writeFileSync(path.join(prefs, 'connections.json'), JSON.stringify(this.options.connections));
+  }
+
+  async start() {
+    TauriApplication.desktopLock.acquire(this);
+    this.startupStartedAt = Date.now();
+    this.markStartupPhase('profile setup');
+    // Nothing is running yet, so a failure here frees the lock at once.
+    try { this.setupProfile(); } catch (error) {
+      if (this.userData) fs.rmSync(this.userData, { recursive: true, force: true });
+      TauriApplication.desktopLock.release(this);
+      throw error;
+    }
     active.add(this);
     try {
       this.markStartupPhase('spawn app');

@@ -110,6 +110,38 @@ test('a lock left by a process that has ended is taken over', (t) => {
   }
 });
 
+test('a contender that read a stale holder does not remove a lock taken since', (t) => {
+  const file = scratch(t);
+  fs.writeFileSync(file, 'not a pid');
+  const late = new DesktopLock(file, process.pid, 1);
+  const early = new DesktopLock(file, process.pid, 2);
+  const read = late.owner.bind(late);
+  let paused = false;
+  late.owner = () => {
+    const holder = read();
+    if (!paused) { paused = true; early.acquire('early'); }
+    return holder;
+  };
+  assert.throws(() => late.acquire('late'), /in another thread of this process/);
+  assert.equal(early.holder, 'early');
+  assert.equal(late.holder, null);
+  assert.equal(fs.readFileSync(file, 'utf8'), `${process.pid}:2`);
+  early.release('early');
+});
+
+test('a recovery file left by a thread that died while recovering ages out', (t) => {
+  const file = scratch(t);
+  fs.writeFileSync(file, `${deadPid()}:0`);
+  fs.writeFileSync(`${file}.recover`, `${deadPid()}:0`);
+  const old = new Date(Date.now() - 60000);
+  fs.utimesSync(`${file}.recover`, old, old);
+  const lock = new DesktopLock(file);
+  lock.acquire('app');
+  assert.equal(fs.readFileSync(file, 'utf8'), `${process.pid}:0`);
+  assert.equal(fs.existsSync(`${file}.recover`), false);
+  lock.release('app');
+});
+
 test('of two processes taking the lock at once, exactly one gets it', async (t) => {
   const file = scratch(t);
   const script = `
@@ -143,4 +175,19 @@ test('starting an app while another process holds the lock fails before any prof
   assert.equal(app.child, null);
   await app.stop();
   assert.equal(fs.readFileSync(file, 'utf8'), String(other));
+});
+
+test('a profile setup failure frees the lock and removes the profile', async (t) => {
+  const previous = TauriApplication.desktopLock;
+  TauriApplication.desktopLock = new DesktopLock(scratch(t));
+  t.after(() => { TauriApplication.desktopLock = previous; });
+  const circular = {};
+  circular.self = circular;
+  const failed = new TauriApplication({ src: 'cn', prefs: circular });
+  await assert.rejects(failed.start(), /circular/i);
+  assert.equal(fs.existsSync(failed.userData), false);
+  assert.equal(failed.child, null);
+  const next = {};
+  TauriApplication.desktopLock.acquire(next);
+  TauriApplication.desktopLock.release(next);
 });
