@@ -369,8 +369,24 @@ class TauriApplication {
     if (this.options.connections) fs.writeFileSync(path.join(prefs, 'connections.json'), JSON.stringify(this.options.connections));
   }
 
+  // Stopping while start() has not yet spawned the app makes start() reject
+  // without spawning; stop() waits until that can no longer change.
   async start() {
+    this.spawnSettled = new Promise((resolve) => { this.markSpawned = resolve; });
+    try {
+      return await this.startApp();
+    } finally { this.markSpawned(); }
+  }
+
+  stoppedBeforeSpawn() {
+    if (!this.stopRequested) return false;
+    TauriApplication.desktopLock.release(this);
+    return true;
+  }
+
+  async startApp() {
     await TauriApplication.desktopLock.acquire(this);
+    if (this.stoppedBeforeSpawn()) throw new Error('The app was stopped before it started');
     this.startupStartedAt = Date.now();
     this.markStartupPhase('profile setup');
     // Nothing is running yet, so a failure here frees the lock at once.
@@ -383,12 +399,14 @@ class TauriApplication {
     try {
       this.markStartupPhase('spawn app');
       const port = await freePort();
+      if (this.stoppedBeforeSpawn()) throw new Error('The app was stopped before it started');
       this.driverPort = port;
       this.child = spawn(binaryPath(), binaryArgs(), {
         cwd: root,
         env: isolatedEnv(this.userData, port, this.options),
         stdio: ['pipe', 'pipe', 'pipe'],
       });
+      this.markSpawned();
       let spawnError;
       this.child.once('error', (error) => { spawnError = error; });
       for (const stream of [this.child.stdout, this.child.stderr]) {
@@ -444,6 +462,7 @@ class TauriApplication {
       this.markStartupPhase('ready');
       return this;
     } catch (cause) {
+      this.markSpawned(); // the stop() below must not wait for a spawn
       const originalMessage = String(cause.message || cause);
       const error = new Error(originalMessage, { cause });
       error.name = cause.name || 'Error';
@@ -497,7 +516,9 @@ class TauriApplication {
 
   async stop() {
     if (this.stopping) return this.stopping;
-    this.stopping = this.cleanup().finally(() => {
+    this.stopRequested = true;
+    const spawned = this.spawnSettled || Promise.resolve();
+    this.stopping = spawned.then(() => this.cleanup()).finally(() => {
       if (!this.isRunning()) TauriApplication.desktopLock.release(this);
     });
     return this.stopping;

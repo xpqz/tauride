@@ -30,33 +30,35 @@ class DesktopLock {
     this.server = null;
   }
 
-  // Takes the lock for `app`, or rejects if another app holds it.
-  async acquire(app) {
-    if (this.holder === app) return;
+  // Takes the lock for `app`, or rejects if another app holds it. A repeated
+  // call for `app` while its claim is pending shares that claim's outcome;
+  // releasing `app` before the claim completes rejects it.
+  acquire(app) {
+    if (this.holder === app) return this.claim;
     if (this.holder) {
-      throw new Error(`A Tauride UI test app is already running in this process. ${RUN_SERIALLY}`);
+      return Promise.reject(new Error(`A Tauride UI test app is already running in this process. ${RUN_SERIALLY}`));
     }
     this.holder = app;
     const server = net.createServer();
-    try {
-      await new Promise((resolve, reject) => {
-        server.once('error', reject);
-        server.listen({ host: '127.0.0.1', port: this.port, exclusive: true }, resolve);
-      });
-    } catch (error) {
+    this.claim = new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen({ host: '127.0.0.1', port: this.port, exclusive: true }, resolve);
+    }).then(() => {
+      server.unref();
+      if (this.holder !== app) {
+        server.close();
+        throw new Error('The UI test app lock was released before it was taken');
+      }
+      this.server = server;
+    }, (error) => {
       if (this.holder === app) this.holder = null;
       if (error.code !== 'EADDRINUSE') throw error;
       throw new Error(`Another Tauride UI test app is already running on this desktop (port ${this.port} is in use). ${RUN_SERIALLY}`);
-    }
-    server.unref();
-    if (this.holder !== app) { // released while listening
-      server.close();
-      return;
-    }
-    this.server = server;
+    });
+    return this.claim;
   }
 
-  // Frees the lock if `app` holds it.
+  // Frees the lock if `app` holds it or is claiming it.
   release(app) {
     if (this.holder !== app) return;
     this.holder = null;

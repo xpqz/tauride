@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const net = require('node:net');
+const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const test = require('node:test');
@@ -99,11 +100,11 @@ test('a holder that is killed frees the lock at once', async (t) => {
   lock.release('app');
 });
 
-test('an app released while its claim is pending leaves the lock free', async () => {
+test('an app released while its claim is pending is refused and leaves the lock free', async () => {
   const lock = new DesktopLock(await freePort());
   const pending = lock.acquire('a');
   lock.release('a');
-  await pending;
+  await assert.rejects(pending, /released before it was taken/);
   await new Promise((resolve) => { setImmediate(resolve); });
   const other = new DesktopLock(lock.port);
   await other.acquire('b');
@@ -137,4 +138,46 @@ test('a profile setup failure frees the lock and removes the profile', async (t)
   const next = new DesktopLock(TauriApplication.desktopLock.port);
   await next.acquire('next');
   next.release('next');
+});
+
+test('overlapping claims for one app against a taken port both fail', async (t) => {
+  const port = await freePort();
+  assert.equal(await contender(t, port).outcome, 'held');
+  const lock = new DesktopLock(port);
+  const app = {};
+  const results = await Promise.allSettled([lock.acquire(app), lock.acquire(app)]);
+  assert.deepEqual(results.map((r) => r.status), ['rejected', 'rejected']);
+  assert.equal(lock.holder, null);
+});
+
+test('stopping an app while it starts spawns nothing and frees the lock', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tauride-stop-start-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const marker = path.join(dir, 'spawned');
+  const script = path.join(dir, 'app.js');
+  fs.writeFileSync(script, `require('fs').writeFileSync(${JSON.stringify(marker)}, String(process.pid)); setInterval(() => {}, 1000);\n`);
+  const saved = [process.env.RIDE_TEST_BINARY, process.env.RIDE_TEST_BINARY_ARGS];
+  process.env.RIDE_TEST_BINARY = process.execPath;
+  process.env.RIDE_TEST_BINARY_ARGS = JSON.stringify([script]);
+  const previous = TauriApplication.desktopLock;
+  TauriApplication.desktopLock = new DesktopLock(await freePort());
+  t.after(() => {
+    TauriApplication.desktopLock = previous;
+    ['RIDE_TEST_BINARY', 'RIDE_TEST_BINARY_ARGS'].forEach((key, i) => {
+      if (saved[i] === undefined) delete process.env[key]; else process.env[key] = saved[i];
+    });
+    if (fs.existsSync(marker)) {
+      try { process.kill(Number(fs.readFileSync(marker, 'utf8')), 'SIGKILL'); } catch (_) { /* ended */ }
+    }
+  });
+  const a = new TauriApplication({ src: 'cn', timeout: 2000 });
+  const starting = a.start();
+  await a.stop();
+  await assert.rejects(starting, /stopped before it started/);
+  await new Promise((resolve) => { setTimeout(resolve, 300); });
+  assert.equal(fs.existsSync(marker), false, 'no app was spawned after stop()');
+  assert.equal(a.child, null);
+  const b = new DesktopLock(TauriApplication.desktopLock.port);
+  await b.acquire('b');
+  b.release('b');
 });
