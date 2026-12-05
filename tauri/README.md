@@ -98,7 +98,8 @@ with `RIDE_TEST_WM=1`:
 UI test apps on one desktop take the OS focus from each other, so the harness
 runs one at a time. `npm test` passes AVA `--serial --concurrency=1`. Each
 app holds a loopback TCP port while it runs (47613; on Linux one per X or
-Wayland display). The OS lets one listener at a time have the port and frees
+Wayland display: the Wayland one when `WAYLAND_DISPLAY` is set, unless
+`GDK_BACKEND=x11` sends the app to `DISPLAY`). The OS lets one listener at a time have the port and frees
 it when the holder ends, so starting a second app, from any process or AVA
 worker, fails at once with an error that names `npm test -- <files>`, and a
 bare `npx ava` on UI files fails clearly instead of failing on focus.

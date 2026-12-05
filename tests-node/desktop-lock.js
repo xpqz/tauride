@@ -50,6 +50,16 @@ test('the lock port is per display on Linux and per desktop elsewhere', () => {
   assert.equal(lockPort({ TAURIDE_UI_APP_LOCK_PORT: '0' }, 'linux'), 0);
 });
 
+test('with GDK_BACKEND=x11 the lock port follows the X display, not Wayland', () => {
+  const env = (display) => ({ WAYLAND_DISPLAY: 'wayland-1', DISPLAY: display, GDK_BACKEND: 'x11' });
+  assert.equal(lockPort(env(':91'), 'linux'), lockPort({ DISPLAY: ':91' }, 'linux'));
+  assert.notEqual(lockPort(env(':91'), 'linux'), lockPort(env(':92'), 'linux'));
+  assert.equal(
+    lockPort({ WAYLAND_DISPLAY: 'wayland-1', DISPLAY: ':91', GDK_BACKEND: 'wayland' }, 'linux'),
+    lockPort({ WAYLAND_DISPLAY: 'wayland-1' }, 'linux'),
+  );
+});
+
 test('one app at a time holds the lock within a process', async () => {
   const lock = new DesktopLock(await freePort());
   await lock.acquire('a');
