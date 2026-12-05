@@ -119,7 +119,8 @@ them outlives the app; interpreters it did not record are never inspected or
 killed. It learns them from the page (`ui_test_spawned_pids`, with descendants)
 and from `spawned.json` in the test's profile directory (`TAURI_UI_TEST_SPAWNED`),
 where the ui-tests build keeps the running spawned pids and process groups; the
-harness reads that file while the app runs and adds each group's members, so a
+harness reads that file while the app runs and adds each group's members (the
+supervisor among them), so a
 page that does not answer still leaves its interpreters known. Teardown takes a
 page that does not answer within 3 seconds to be hung and ends the app through
 its stdin. Inherited
@@ -403,15 +404,24 @@ the webview still receives one script; the core publishes itself as
 Spawned interpreters end with Tauride. On a normal exit, and on a caught
 SIGTERM, SIGINT or SIGHUP, `proc::kill_all` ends every spawned process and
 what it started. On Windows every spawned process is also in a kill-on-close
-job object. On macOS and Linux a detached spawn (an interpreter) leads its own
-process group, and each such group has a reaper: a `/bin/sh` in a process
-group of its own, started with SIGHUP, SIGINT and SIGTERM ignored, reading a
-pipe whose write end only Tauride holds. When Tauride ends by any means, even
-SIGKILL or a crash, the pipe reaches end of input and the reaper sends SIGKILL
-to the group. When a group empties while Tauride runs, Tauride writes a
-newline and the reaper exits without signalling, so a group id the system
-reuses is never signalled. Processes Tauride did not spawn, including an
-interpreter it connected to, have no reaper.
+job object. On macOS and Linux a detached spawn (an interpreter) runs in a
+process group led by a supervisor: a `/bin/sh`, started with SIGHUP, SIGINT
+and SIGTERM ignored, reading a pipe whose write end only Tauride holds.
+Tauride starts the supervisor first and spawns the interpreter straight into
+its group (`setpgid` before exec), so the interpreter is still Tauride's own
+child with its pid, exit status, stdio, environment and working directory,
+and never runs unwatched; if the supervisor cannot start, or has ended by the
+time the interpreter runs, the spawn fails and the group is killed. When
+Tauride ends by any means, even SIGKILL or a crash, the pipe reaches end of
+input and the supervisor runs `kill -KILL 0`, which ends its own group. That
+names no group id, and the id cannot be given to another group while the
+supervisor lives, so only the group Tauride created is signalled. A child
+caught between fork and exec when Tauride dies holds a close-on-exec copy of
+the write end, so the supervisor fires only after that child has joined the
+group and exec'd. Once no member but the supervisor is left (`pgrep -g`),
+Tauride writes a newline and the supervisor exits without signalling.
+Processes Tauride did not spawn, including an interpreter it connected to,
+have no supervisor.
 
 Sessions: unlike Electron Ride, which starts another process for each
 session, Tauride runs every session in one process, each in its own window,
