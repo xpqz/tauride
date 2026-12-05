@@ -527,21 +527,3 @@ test('a gesture sets the expected focus', () => {
   assert.equal(L.apply(m, { type: 'gesture', focus: id }).focus, id);
   assert.equal(L.apply(m, { type: 'gesture' }).focus, null);
 });
-
-test('the model latches the trigger of bug 249 and the filter drops only the floating BXQ check', () => {
-  const single = L.initialModel({ floating: true, floatSingle: true });
-  const both = L.apply(L.apply(single, { type: 'openEditor', name: 'e' }), { type: 'openTracer' });
-  for (const via of ['EP', 'QT', 'button']) {
-    assert.deepEqual(L.apply(both, { type: 'close', id: 'ed0', via }).bugLatch, { 249: true }, via);
-  }
-  assert.deepEqual(L.apply(both, { type: 'close', via: 'CAW' }).bugLatch, {}, 'CAW');
-  const many = L.apply(L.apply(L.initialModel({ floating: true }), { type: 'openEditor', name: 'e' }), { type: 'openTracer' });
-  assert.deepEqual(L.apply(many, { type: 'close', id: 'ed0', via: 'EP' }).bugLatch, {}, 'one window per pane');
-  const alone = L.apply(single, { type: 'openEditor', name: 'e' });
-  assert.deepEqual(L.apply(alone, { type: 'close', id: 'ed0', via: 'EP' }).bugLatch, {}, 'no tracer');
-  const latched = L.apply(both, { type: 'close', id: 'ed0', via: 'EP' });
-  const bxq = 'session check: BXQ from a floating window did not print in the session';
-  const sum = 'session check: 1+1 did not print 2 in the session';
-  assert.deepEqual(L.withoutKnownBugs([bxq, sum], latched), [sum]);
-  assert.deepEqual(L.withoutKnownBugs([bxq], both), [bxq]);
-});

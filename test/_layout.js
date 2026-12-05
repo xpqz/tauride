@@ -232,11 +232,6 @@ const apply = (model, action) => {
     case 'close': {
       const closing = action.via === 'CAW' ? m.panes : m.panes.filter((p) => p.id === action.id);
       const wasFloating = closing.some((p) => p.floating);
-      // Ride bug #249: in the single floating window, closing an editor beside the tracer stops
-      // commands run from the tracer reaching the session.
-      if (action.via !== 'CAW' && m.prefs.floatSingle
-        && closing.some((p) => p.floating && p.kind === 'editor')
-        && m.panes.some((p) => p.floating && p.kind === 'tracer')) m.bugLatch[249] = true;
       const ids = new Set(closing.map((p) => p.id));
       m.panes = m.panes.filter((p) => !ids.has(p.id));
       if (ids.has(m.maximised)) m.maximised = null;
@@ -534,14 +529,7 @@ const check = (snapshot, model, previous) => {
 // Messages caused by Ride bugs that have an issue and a reproducer in test/layout-regressions.js.
 // Each predicate matches only that bug's symptom, once the model has recorded its trigger
 // (`bugLatch`) where the symptom outlasts the action that caused it.
-const KNOWN_BUGS = [
-  // Reproducer: '#249 BXQ from the floating tracer fails after the editor beside it closes'.
-  {
-    issue: 249,
-    matches: (message, model) => !!model.bugLatch[249]
-      && message === 'session check: BXQ from a floating window did not print in the session',
-  },
-];
+const KNOWN_BUGS = [];
 const withoutKnownBugs = (messages, model) => messages.filter(
   (x) => !KNOWN_BUGS.some((b) => b.matches(x, model)),
 );
