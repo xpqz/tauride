@@ -50,6 +50,9 @@ Electron Ride's (`~/.config/Ride-4.8` on Linux), so the two share them.
 `npm test` builds the Tauri app and runs the AVA UI suite against its native
 webviews. It requires Node.js 22 or later, the build prerequisites above, and
 Dyalog on PATH. Set `RIDE_TEST_DYALOG` to use a specific interpreter executable.
+The interpreter must honour an interrupt during `⎕DL`; Homebrew's `dyalogtty`
+21.0.53247 does not, and on macOS it comes first on PATH under `/opt/homebrew/bin`.
+There, set `RIDE_TEST_DYALOG=/usr/local/bin/dyalog` to use the Dyalog app's interpreter.
 
     npm test
     npm test -- test/se.js
