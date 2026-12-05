@@ -148,6 +148,7 @@ function frontendSnapshot() {
   const layout = session && session.me && typeof session.me.getLayoutInfo === 'function' && session.me.getLayoutInfo();
   return {
     documentReady: document.readyState,
+    timeOrigin: performance.timeOrigin,
     ride: !!window.__RIDE__,
     windowManager: !!(window.D && window.D.wm),
     splashVisible: visible(document.getElementById('splash')),
@@ -190,9 +191,14 @@ async function directEval(port, script, scriptTimeoutMs, requestTimeoutMs) {
   return result.value;
 }
 
+// The probe also lists the execute results still on the page's window: one
+// that is settled was never collected by the plugin's polling, and none at all
+// means the script never ran in this document or never settled.
 function snapshotScript() {
   return `const done = arguments[arguments.length - 1];
-    try { done({ ok: true, value: { ...(${frontendSnapshot.toString()})() } }); }
+    const wdioResults = Object.keys(window).filter((key) => key.startsWith('__wdio_exec_')).slice(0, 10)
+      .map((key) => ({ key, settled: !!window[key] && '__wd_success' in window[key] }));
+    try { done({ ok: true, value: { ...(${frontendSnapshot.toString()})(), wdioResults } }); }
     catch (error) { done({ ok: false, error: error.message || String(error) }); }`;
 }
 
@@ -210,11 +216,14 @@ function validateStartupSnapshot(snapshot) {
 
 async function readStartupProbe(port) {
   if (!Number.isInteger(port) || port < 1 || port > 65535) return { status: 'skipped', reason: 'no owned driver port' };
+  const started = Date.now();
   try {
     const snapshot = await directEval(port, snapshotScript(), 1500, 2000);
     if (!snapshot) throw new Error('DirectEval returned no diagnostic snapshot');
-    return { status: 'captured', snapshot };
-  } catch (error) { return { status: 'failed', error: String(error.message).slice(0, 1000) }; }
+    return { status: 'captured', durationMs: Date.now() - started, snapshot };
+  } catch (error) {
+    return { status: 'failed', durationMs: Date.now() - started, error: String(error.message).slice(0, 1000) };
+  }
 }
 
 class TauriApplication {
@@ -227,6 +236,7 @@ class TauriApplication {
     this.exitTimeout = 10000;
     this.startupStartedAt = Date.now();
     this.startupStderr = '';
+    this.snapshotTimeouts = [];
     this.startupStderrDecoder = new StringDecoder('utf8');
     this.nativeDialogSignal = new Promise((resolve) => { this.reportNativeDialog = resolve; });
     this.markStartupPhase('not started');
@@ -256,6 +266,7 @@ class TauriApplication {
       nativeDialog: this.nativeDialog || null,
       lastFrontendAtMs: this.lastFrontendAtMs ?? null,
       lastFrontend: this.lastFrontend || null,
+      snapshotTimeouts: this.snapshotTimeouts,
     };
   }
 
@@ -331,15 +342,36 @@ class TauriApplication {
     return snapshot;
   }
 
+  // A snapshot request that times out while the app is still running is
+  // retried until the deadline. Each one is probed through DirectEval,
+  // recorded in the startup state and reported on stderr, so it is counted
+  // rather than hidden.
   async waitForFrontend(predicate, message, timeout = 30000) {
     const deadline = Date.now() + timeout;
     while (Date.now() < deadline) {
       this.checkStartupDialog();
-      const snapshot = await this.readFrontendSnapshot();
-      if (Date.now() < deadline && predicate(snapshot)) return;
-      await delay(Math.max(0, Math.min(100, deadline - Date.now())));
+      const snapshot = await this.readFrontendSnapshot()
+        .catch((error) => this.snapshotTimedOut(error, deadline));
+      if (snapshot) {
+        if (Date.now() < deadline && predicate(snapshot)) return;
+        await delay(Math.max(0, Math.min(100, deadline - Date.now())));
+      }
     }
     throw new Error(message);
+  }
+
+  // Rethrows anything but a request timeout of a running app before the
+  // deadline; returns null so that the caller reads again.
+  async snapshotTimedOut(error, deadline) {
+    if (!/Request timed out/.test(error.message) || !this.isRunning() || Date.now() >= deadline) throw error;
+    const timedOut = {
+      phase: this.startupPhase,
+      atMs: Date.now() - this.startupStartedAt,
+      probe: await readStartupProbe(this.driverPort),
+    };
+    this.snapshotTimeouts.push(timedOut);
+    process.stderr.write(`[ui-harness] startup snapshot request timed out; retrying: ${JSON.stringify(timedOut)}\n`);
+    return null;
   }
 
   sampleNativeProcess(directory) { return sampleNativeProcess(this.child, directory); }
@@ -433,7 +465,7 @@ class TauriApplication {
         path: '/',
         capabilities: { browserName: 'wry', 'wdio:tauriServiceOptions': { windowLabel: 'main' } },
         connectionRetryCount: 0,
-        connectionRetryTimeout: 10000,
+        connectionRetryTimeout: this.options.requestTimeout || 10000,
         waitforTimeout: 10000,
         logLevel: 'silent',
       }));
