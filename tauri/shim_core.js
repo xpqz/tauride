@@ -284,7 +284,8 @@
   // JSON text for a message as Tauri 2's IPC serializes an object payload
   // (process-ipc-message-fn.js): maps become objects, byte arrays and buffers
   // become arrays of numbers, and an object with __TAURI_TO_IPC_KEY__ is
-  // replaced by what that method returns.
+  // replaced by what that method returns. Tauri converts the copy again, so
+  // a map key named __TAURI_TO_IPC_KEY__ is not supported in a queued message.
   const TO_IPC_KEY = '__TAURI_TO_IPC_KEY__';
   const toIpcJson = (message) => JSON.stringify(message, (_k, val) => {
     if (val instanceof Map) return Object.fromEntries(val.entries());
@@ -305,14 +306,23 @@
   const createOrderedSend = (send) => {
     const tails = new Map();
     return (label, message) => {
+      // The place in the queue is taken before the message is converted, so
+      // a send made by a __TAURI_TO_IPC_KEY__ method goes after this one.
       let payload;
-      try {
-        payload = message === undefined ? undefined : JSON.parse(toIpcJson(message));
-      } catch (e) { return Promise.reject(e); }
-      const run = (tails.get(label) || Promise.resolve()).then(() => send(label, payload));
+      let failure;
+      let converted;
+      const ready = new Promise((resolve) => { converted = resolve; });
+      const run = (tails.get(label) || Promise.resolve()).then(() => ready).then(() => {
+        if (failure) throw failure;
+        return send(label, payload);
+      });
       const tail = run.then(() => {}, () => {});
       tails.set(label, tail);
       tail.then(() => { if (tails.get(label) === tail) tails.delete(label); });
+      try {
+        payload = message === undefined ? undefined : JSON.parse(toIpcJson(message));
+      } catch (e) { failure = e; }
+      converted();
       return run;
     };
   };
