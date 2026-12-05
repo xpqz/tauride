@@ -207,11 +207,6 @@ const apply = (model, action) => {
   m.focus = null;
   switch (action.type) {
     case 'openEditor':
-      // Ride bug #222: the first docked editor beside a docked tracer, with both panels open,
-      // wraps the layout in a root row that squeezes the session.
-      if (!m.prefs.floating && m.prefs.wse && m.prefs.dbg
-        && m.panes.some((p) => p.kind === 'tracer' && !p.floating)
-        && !m.panes.some((p) => p.kind === 'editor' && !p.floating)) m.bugLatch[222] = true;
       m.panes.push({
         id, kind: 'editor', name: action.name, floating: !!m.prefs.floating,
       });
@@ -539,13 +534,7 @@ const check = (snapshot, model, previous) => {
 // Messages caused by Ride bugs that have an issue and a reproducer in test/layout-regressions.js.
 // Each predicate matches only that bug's symptom, once the model has recorded its trigger
 // (`bugLatch`) where the symptom outlasts the action that caused it.
-// The session pane's size, the viewport it should fill, and overlaps with it.
-const sessionSizeSymptom = (message) => /^window \S+: pane session too small/.test(message)
-  || /does not fill the viewport/.test(message)
-  || /panes (session and \S+|\S+ and session) overlap/.test(message);
 const KNOWN_BUGS = [
-  // Reproducer: '#222 a docked editor opening beside the docked tracer squeezes the session'.
-  { issue: 222, matches: (message, model) => !!model.bugLatch[222] && sessionSizeSymptom(message) },
   // Reproducer: '#249 BXQ from the floating tracer fails after the editor beside it closes'.
   {
     issue: 249,

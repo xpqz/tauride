@@ -107,19 +107,44 @@ test('#205 closing the docked tracer while the session is maximised leaves the s
   t.true(Math.abs(session.width - width) <= 5, `session is ${session.width} wide in a ${width} px viewport`);
 });
 
-test.failing('#222 a docked editor opening beside the docked tracer squeezes the session', async (t) => {
-  await reproduce(t, async () => {
-    const ctx = await start(t, { wse: 1, dbg: 1 });
-    await act(ctx, { type: 'openTracer' });
-    must(ctx.model.panes.some((p) => p.kind === 'tracer' && !p.floating), 'a docked tracer is open');
-    await act(ctx, { type: 'openEditor', name: 'Sq1' });
-    return ctx;
-  }, async (ctx) => {
-    const main = (await settle(ctx.app)).windows[0];
-    const session = main.ide.panes.find((p) => p.id === 'session');
-    t.true(session.rect.width >= 100, `session is ${session.rect.width} wide in a ${main.width} px window`);
-  });
-});
+// The editor joins the row that holds the session and the fixed panels, so the session and the
+// editor share the width the panels leave. A row wrapped around the tracer's column instead put
+// the editor left of the Workspace Explorer and squeezed the session at narrow widths.
+// A maximised session is restored first, as opening an editor reveals it.
+const sharesPanelRow = async (t, { maximise, ...size }) => {
+  const ctx = await start(t, { wse: 1, dbg: 1 });
+  await act(ctx, { type: 'resize', target: 'main', ...size });
+  // GoldenLayout has taken the new size before anything opens.
+  const sized = (await settle(ctx.app)).windows[0];
+  t.log(`window ${sized.width}x${sized.height}`);
+  await act(ctx, { type: 'openTracer' });
+  t.true(ctx.model.panes.some((p) => p.kind === 'tracer' && !p.floating), 'a docked tracer is open');
+  if (maximise) {
+    await act(ctx, { type: 'maximise', id: 'session' });
+    t.true((await maximised(ctx.c)).item, 'the session is maximised');
+  }
+  await act(ctx, { type: 'openEditor', name: 'Sq1' });
+  const snap = await settle(ctx.app);
+  t.deepEqual(check(snap, ctx.model), [], 'the layout checks pass');
+  t.deepEqual(await maximised(ctx.c), { item: false, marked: 0 }, 'nothing is maximised');
+  const main = snap.windows[0];
+  const of = (kind) => main.ide.panes.find((p) => p.kind === kind).rect;
+  const [wse, session, editor, dbg, tracer] = ['wse', 'session', 'editor', 'dbg', 'tracer'].map(of);
+  const at = `in a ${main.width} px window`;
+  const right = (r) => r.left + r.width;
+  t.true(right(wse) <= session.left + 1, `the session is right of the Workspace Explorer ${at}`);
+  t.true(right(session) <= editor.left + 1, `the editor is right of the session ${at}`);
+  t.true(right(editor) <= dbg.left + 1, `the editor is left of the Debug panel ${at}`);
+  t.true(editor.top + editor.height <= tracer.top + 1, `the editor is above the tracer ${at}`);
+  // The session and the editor share what the panels leave, give or take the splitters.
+  const free = main.width - wse.width - dbg.width;
+  t.true(session.width + editor.width >= free - 30, `session ${session.width} + editor ${editor.width} of ${free} px ${at}`);
+  t.true(session.width >= 100, `session is ${session.width} wide ${at}`);
+};
+
+test('#222 a docked editor beside the docked tracer shares the panels row at 811x616', sharesPanelRow, { width: 811, height: 616 });
+test('#222 a docked editor beside the docked tracer shares the panels row at 1920x1200', sharesPanelRow, { width: 1920, height: 1200 });
+test('#222 a docked editor beside the docked tracer restores the maximised session', sharesPanelRow, { width: 811, height: 616, maximise: true });
 
 // Closing a maximised editor that is alone in its stack leaves the layout ready for the next one:
 // for a floating editor, its pooled window.
