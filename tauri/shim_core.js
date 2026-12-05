@@ -281,19 +281,33 @@
     return Socket;
   };
 
+  // JSON text for a message as Tauri 2's IPC serializes an object payload
+  // (process-ipc-message-fn.js): maps become objects, byte arrays and buffers
+  // become arrays of numbers, and an object with __TAURI_TO_IPC_KEY__ is
+  // replaced by what that method returns.
+  const TO_IPC_KEY = '__TAURI_TO_IPC_KEY__';
+  const toIpcJson = (message) => JSON.stringify(message, (_k, val) => {
+    if (val instanceof Map) return Object.fromEntries(val.entries());
+    if (val instanceof Uint8Array) return Array.from(val);
+    if (val instanceof ArrayBuffer) return Array.from(new Uint8Array(val));
+    if (typeof val === 'object' && val !== null && TO_IPC_KEY in val) return val[TO_IPC_KEY]();
+    return val;
+  });
+
   // send(label, message) chained per label: a message to a window starts only
   // once the one before it has been handed over, because separate Tauri
   // invokes are not handled in the order they were made. The message is
-  // copied as JSON, which is how Tauri's IPC carries it, when the call is
-  // made, so a caller that changes its object afterwards does not change
-  // what is sent. Each call returns its own send's promise; a failed send
+  // copied when the call is made, so a caller that changes its object
+  // afterwards does not change what is sent. The copy goes through the same
+  // JSON conversion as Tauri's IPC (toIpcJson), so it carries what Tauri would
+  // have carried. Each call returns its own send's promise; a failed send
   // does not hold back the next one.
   const createOrderedSend = (send) => {
     const tails = new Map();
     return (label, message) => {
       let payload;
       try {
-        payload = message === undefined ? undefined : JSON.parse(JSON.stringify(message));
+        payload = message === undefined ? undefined : JSON.parse(toIpcJson(message));
       } catch (e) { return Promise.reject(e); }
       const run = (tails.get(label) || Promise.resolve()).then(() => send(label, payload));
       const tail = run.then(() => {}, () => {});

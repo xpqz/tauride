@@ -78,3 +78,24 @@ test('a message that cannot be serialized fails its own send only', async () => 
   await settle();
   assert.deepEqual(sent, [['w2', { event: 'add', data: 1 }]]);
 });
+
+test('a queued message keeps the values Tauri\'s IPC converts: maps, byte arrays, buffers, custom', async () => {
+  const { send, sent } = deferredSend();
+  const ordered = core.createOrderedSend(send);
+  ordered('w2', {
+    event: 'add',
+    data: {
+      map: new Map([['entry', 42]]),
+      bytes: new Uint8Array([2, 3]),
+      buf: new Uint8Array([4]).buffer,
+      custom: { __TAURI_TO_IPC_KEY__: () => 7 },
+    },
+  });
+  await settle();
+  assert.deepEqual(sent, [['w2', {
+    event: 'add',
+    data: {
+      map: { entry: 42 }, bytes: [2, 3], buf: [4], custom: 7,
+    },
+  }]]);
+});
