@@ -367,12 +367,24 @@ result, opens an editor with Shift+Enter, saves an edit with Escape (the
 preference, checking it in `localStorage` and after a reload. Every wait
 polls a DOM or protocol condition with a timeout. CI runs both smokes in the
 `zf` job. To cover another exchange, add a rule to the script and a step to
-the driver. The interpreter-served check needs a real copy of
-a Dyalog installation (`rsync -a --exclude RIDEapp`), since `[DYALOG]` is
-resolved from the real path of the binary and a symlinked installation does
-not work: symlink `RIDEapp` in the copy to `_/zf`, start `<copy>/mapl +s -q`
-with `ENABLE_CEF=0` and `RIDE_INIT='HTTP:*:<port>'` in its environment, and
-open `http://localhost:<port>` in a browser.
+the driver. Both smokes share `tools/zf-chrome.js`, which starts headless
+Chrome and speaks the DevTools protocol.
+
+`node tools/zf-real-smoke.js _/zf` checks the tree served by a real
+interpreter (`RIDE_TEST_DYALOG`, else `dyalog` on PATH). `[DYALOG]` is
+resolved from the real path of the binary, so the script copies the
+installation without `RIDEapp` into a temporary directory and points
+`RIDEapp` there at the tree. It starts the copy with `ENABLE_CEF=0` and
+`RIDE_INIT=HTTP:127.0.0.1:<port>` (loopback only), then in headless Chrome:
+- connects;
+- executes a line;
+- reports an error;
+- runs a system command;
+- creates, saves and runs a function in the editor;
+- opens the tracer on a `⎕STOP`, closes it and resets.
+CI's ui-linux job runs it against the Dyalog it installs. To look at the
+page by hand, do the same setup and open `http://localhost:<port>` in a
+browser.
 
 In this mode only the serving interpreter is available (no New Session),
 preferences live in browser storage, window captions cannot be set, and
