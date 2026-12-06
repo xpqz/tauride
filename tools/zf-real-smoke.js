@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /* eslint-disable max-len */
 // Drives the zero-footprint bundle (node mk zf) in headless Chrome against a
-// real Dyalog interpreter that serves it over HTTP (RIDE_INIT=HTTP:*:<port>).
+// real Dyalog interpreter that serves it over HTTP on loopback
+// (RIDE_INIT=HTTP:127.0.0.1:<port>).
 // The interpreter serves [DYALOG]/RIDEapp and resolves [DYALOG] from the real
 // path of its binary, so the installation is copied without RIDEapp into a
 // temporary directory and RIDEapp there points at the bundle.
@@ -35,54 +36,82 @@ const freePort = () => new Promise((resolve) => {
   });
 });
 
-const main = async () => {
-  const real = launcher();
-  const install = path.dirname(real);
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'zf-real-'));
-  const copy = path.join(tmp, 'dyalog');
-  fs.cpSync(install, copy, { recursive: true, filter: (src) => src !== path.join(install, 'RIDEapp') });
-  fs.symlinkSync(dir, path.join(copy, 'RIDEapp'));
-  const port = await freePort();
-  const base = `http://127.0.0.1:${port}/`;
-  console.log(`serving ${dir} from a copy of ${install} at ${base}`);
-  const apl = spawn(path.join(copy, path.basename(real)), ['+s', '-q'], {
-    env: {
-      ...process.env, ENABLE_CEF: '0', RIDE_INIT: `HTTP:*:${port}`, TRACE_ON_ERROR: '1',
-    },
-    detached: true,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  let aplOut = '';
-  apl.stdout.on('data', (d) => { aplOut += d; });
-  apl.stderr.on('data', (d) => { aplOut += d; });
-  // The launcher and the interpreter share the group the detached spawn leads.
-  const endApl = () => { try { process.kill(-apl.pid, 'SIGKILL'); } catch (_) { /* ended */ } };
-  process.once('exit', endApl);
+// One cleanup owns everything the run creates, from the moment it exists:
+// the browser, the interpreter's process group and the installation copy. It
+// runs on success, on failure and on SIGINT or SIGTERM, and only once.
+const owned = { browser: null, apl: null, tmp: null };
+let cleaned;
+const cleanup = () => {
+  if (!cleaned) {
+    cleaned = (async () => {
+      if (owned.browser) await owned.browser.close().catch(() => {});
+      // The launcher and the interpreter share the group the detached spawn leads.
+      if (owned.apl) { try { process.kill(-owned.apl.pid, 'SIGKILL'); } catch (_) { /* ended */ } }
+      if (owned.tmp) {
+        fs.rmSync(owned.tmp, {
+          recursive: true, force: true, maxRetries: 10, retryDelay: 100,
+        });
+      }
+    })();
+  }
+  return cleaned;
+};
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => { cleanup().then(() => process.exit(130)); });
+}
 
+const main = async () => {
   const problems = [];
   const failed = [];
-  let browser;
   try {
+    const real = launcher();
+    const install = path.dirname(real);
+    owned.tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'zf-real-'));
+    const copy = path.join(owned.tmp, 'dyalog');
+    fs.cpSync(install, copy, { recursive: true, filter: (src) => src !== path.join(install, 'RIDEapp') });
+    fs.symlinkSync(dir, path.join(copy, 'RIDEapp'));
+    const port = await freePort();
+    const base = `http://127.0.0.1:${port}/`;
+    console.log(`serving ${dir} from a copy of ${install} at ${base}`);
+    owned.apl = spawn(path.join(copy, path.basename(real)), ['+s', '-q'], {
+      env: {
+        ...process.env, ENABLE_CEF: '0', RIDE_INIT: `HTTP:127.0.0.1:${port}`, TRACE_ON_ERROR: '1',
+      },
+      detached: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let aplOut = '';
+    owned.apl.stdout.on('data', (d) => { aplOut += d; });
+    owned.apl.stderr.on('data', (d) => { aplOut += d; });
     for (let end = Date.now() + WAIT_MS; ; await sleep(200)) {
       try { if ((await fetch(base)).ok) break; } catch (_) { /* not serving yet */ }
       if (Date.now() > end) throw new Error(`the interpreter did not serve ${base}\n${aplOut}`);
     }
-    browser = await launch();
+    owned.browser = await launch();
     const {
       cdp, evaluate, until, enter, escape,
-    } = browser;
+    } = owned.browser;
     cdp.on((method, p) => {
       if (method === 'Network.responseReceived' && p.response.status >= 400) failed.push(`${p.response.status} ${p.response.url}`);
     });
     await cdp.send('Network.enable');
     const se = '(D.ide.wins[0].me.getValue())';
-    const ready = 'D.ide && D.ide.connected && D.ide.promptType === 1';
+    // Ready for input: the prompt has arrived for the line before and nothing is pending.
+    const ready = 'D.ide && D.ide.connected && D.ide.promptReceived && D.ide.promptType === 1 && !D.ide.inputOperation && D.ide.quiescent()';
     const step = (s) => { console.log(`ok: ${s}`); };
-    const type = async (text) => {
+    // Submits `line` and waits until the Session shows its echo followed by
+    // output matching `reply`, in what was added after the line was sent.
+    const run = async (line, reply, what) => {
       await until('the session prompt', ready);
+      const from = await evaluate(`${se}.length`);
       await evaluate('D.ide.wins[0].me.focus()');
-      await cdp.send('Input.insertText', { text });
+      await cdp.send('Input.insertText', { text: line });
       await enter();
+      // The prompt's indent is already on screen when the line is typed.
+      const echo = JSON.stringify(`${line}\n`);
+      const after = `${se}.slice(${from})`;
+      await until(what, `${after}.includes(${echo}) && new RegExp(${JSON.stringify(reply)}).test(${after}.slice(${after}.indexOf(${echo}) + ${echo}.length))`);
+      await until('the session prompt', ready);
     };
     const win = (tracer) => `Object.keys(D.ide.wins).find((k) => +k > 0 && D.ide.wins[k] && !!D.ide.wins[k].tc === ${tracer})`;
 
@@ -91,19 +120,19 @@ const main = async () => {
     await until('the banner', `/Dyalog APL/.test(${se})`);
     step('connected and showed the banner');
 
-    await type('⍳5');
-    await until('the result of ⍳5', `${se}.includes("1 2 3 4 5")`);
+    await run('⍳5', '^1 2 3 4 5\\n', 'the result of ⍳5');
     step('executed a line');
 
-    await type('÷0');
-    await until('DOMAIN ERROR', `${se}.includes("DOMAIN ERROR")`);
+    await run('÷0', '^DOMAIN ERROR', 'DOMAIN ERROR');
     step('reported an error');
 
-    await type(')wsid');
-    await until('the workspace name', `/CLEAR WS/.test(${se})`);
+    await run(')wsid', '^is CLEAR WS\\n', 'the workspace name');
     step('ran a system command');
 
-    await type(')ed foo');
+    await until('the session prompt', ready);
+    await evaluate('D.ide.wins[0].me.focus()');
+    await cdp.send('Input.insertText', { text: ')ed foo' });
+    await enter();
     const ed = await until('an editor', win(false));
     await until('the editor text', `D.ide.wins[${ed}].me.getValue().includes("foo")`);
     // Ride sets an editor's text again shortly after it opens; edit only once
@@ -117,44 +146,38 @@ const main = async () => {
     await evaluate(`D.ide.wins[${ed}].me.focus()`);
     await escape();
     await until('the editor to close', `!D.ide.wins[${ed}]`);
-    await type('foo 1');
-    await until('foo 1 to give 42', `/\\n42\\n/.test(${se})`);
+    await run('foo 1', '^42\\n', 'foo 1 to give 42');
     step('created, saved and ran a function in the editor');
 
-    await type("1 ⎕STOP 'foo'");
-    await type('foo 1');
+    await run("1 ⎕STOP 'foo'", '', 'the stop to be set');
+    await evaluate('D.ide.wins[0].me.focus()');
+    await cdp.send('Input.insertText', { text: 'foo 1' });
+    await enter();
     const tr = await until('the tracer', win(true));
     await evaluate(`D.ide.wins[${tr}].me.focus()`);
     await escape();
     await until('the tracer to close', `!D.ide.wins[${tr}]`);
-    await type(')reset');
-    await type("0 ⎕STOP 'foo'");
-    await type('foo 2');
-    await until('foo 2 to give 43', `/\\n43\\n/.test(${se})`);
+    await run(')reset', '', 'the reset');
+    await run("⍬ ⎕STOP 'foo'", '', 'the stop to be cleared');
+    await run('foo 2', '^43\\n', 'foo 2 to give 43');
     step('opened the tracer on a stop, closed it and reset');
   } catch (e) {
     problems.push(e.message);
-    if (browser) {
+    if (owned.browser) {
       try {
-        problems.push(`page state: ${await browser.evaluate(`JSON.stringify({
+        problems.push(`page state: ${await owned.browser.evaluate(`JSON.stringify({
           connected: D.ide && D.ide.connected, promptType: D.ide && D.ide.promptType,
           wins: D.ide ? Object.keys(D.ide.wins).map((k) => [k, !!(D.ide.wins[k] || {}).tc]) : null,
           session: D.ide && D.ide.wins[0] ? D.ide.wins[0].me.getValue().slice(-300) : null })`)}`);
       } catch (x) { problems.push(`no page state: ${x.message}`); }
     }
   }
-  if (browser) {
-    problems.unshift(...browser.problems);
-    await browser.close();
-  }
+  if (owned.browser) problems.unshift(...owned.browser.problems);
   failed.forEach((f) => { problems.push(`not served: ${f}`); });
-  endApl();
-  fs.rmSync(tmp, {
-    recursive: true, force: true, maxRetries: 10, retryDelay: 100,
-  });
+  await cleanup();
   problems.forEach((p) => { console.error(p); });
   console.log(problems.length ? 'FAIL' : 'ok');
   process.exit(problems.length ? 1 : 0);
 };
 
-main().catch((e) => { console.error(e.message); process.exit(1); });
+main().catch(async (e) => { console.error(e.message); await cleanup(); process.exit(1); });
