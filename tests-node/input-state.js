@@ -7,7 +7,7 @@ const vm = require('node:vm');
 
 const root = process.env.TAURIDE_TEST_ROOT || path.resolve(__dirname, '..');
 // eslint-disable-next-line import/no-dynamic-require -- the root comes from the environment
-const ideCore = require(path.join(root, 'src', 'ide_core.js'));
+const ideCore = require(path.resolve(root, 'src', 'ide_core.js'));
 const source = fs.readFileSync(path.join(root, 'src/ide.js'), 'utf8');
 
 function load() {
