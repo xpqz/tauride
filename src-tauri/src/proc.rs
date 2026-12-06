@@ -31,6 +31,9 @@ pub struct Procs {
     /// an interpreter it merely connected to is never signalled.
     #[cfg(unix)]
     groups: Mutex<HashMap<i32, Supervisor>>,
+    /// Sessions whose window has closed (`end_orphans_of`).
+    #[cfg(unix)]
+    closed: Mutex<std::collections::HashSet<u32>>,
     /// Where the ui-tests build keeps the spawned pids and groups, for a test
     /// harness that cannot ask the page.
     #[cfg(feature = "ui-tests")]
@@ -278,24 +281,41 @@ impl Procs {
     }
 
     /// A session window has closed: kills the groups that session spawned
-    /// whose spawned process has exited. Their members, such as an
-    /// interpreter whose launcher was killed, were reachable only through that
-    /// session, which sends no Exit once its connection has died. A group
-    /// whose spawned process still runs is left to end through its session's
-    /// Exit, which can still be in progress.
+    /// whose spawned process has exited, and records the session so that a
+    /// spawn of it that exits later has its group killed then (`exited`).
+    /// Such a group's members, such as an interpreter whose launcher was
+    /// killed, were reachable only through that session, which sends no Exit
+    /// once its connection has died. A group whose spawned process still runs
+    /// is left to end through its session's Exit, which can still be in
+    /// progress. The session is recorded before the table of running spawns
+    /// is read, and `exited` removes a spawn before it reads the record, so
+    /// whichever of the two comes second kills the group. The launch lock
+    /// keeps out a launch whose group is tracked but whose spawn is not yet
+    /// in the table: `launch` enters the spawn before letting the lock go.
     #[cfg(unix)]
     pub fn end_orphans_of(&self, session: u32) {
+        let _launching = LAUNCH.lock().unwrap_or_else(|e| e.into_inner());
+        self.closed.lock().unwrap().insert(session);
         let live: Vec<i32> = self.running.lock().unwrap().values().filter_map(|s| s.group).collect();
-        let orphans: Vec<i32> = self
-            .groups
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|(g, s)| s.session == Some(session) && !live.contains(g))
-            .map(|(&g, _)| g)
-            .collect();
-        // Each group is still tracked, so its supervisor keeps the id this group's.
-        for group in orphans {
+        let groups = self.groups.lock().unwrap();
+        for (&group, _) in groups.iter().filter(|(g, s)| s.session == Some(session) && !live.contains(g)) {
+            // Signalled while the table holds its supervisor, which keeps the id this group's.
+            unsafe { libc::kill(-group, libc::SIGKILL) };
+        }
+    }
+
+    /// A spawn has exited: removes it, and if its session has closed, kills
+    /// its group (see `end_orphans_of`).
+    #[cfg(unix)]
+    fn exited(&self, id: &str, session: Option<u32>, group: Option<i32>) {
+        self.remove(id);
+        let (Some(session), Some(group)) = (session, group) else { return };
+        if !self.closed.lock().unwrap().contains(&session) {
+            return;
+        }
+        let groups = self.groups.lock().unwrap();
+        if groups.contains_key(&group) {
+            // Signalled while the table holds its supervisor, which keeps the id this group's.
             unsafe { libc::kill(-group, libc::SIGKILL) };
         }
     }
@@ -483,37 +503,52 @@ pub async fn proc_spawn<R: Runtime>(
     let io = opts.stdio.unwrap_or_default();
     cmd.stdin(stdio(io.first())).stdout(stdio(io.get(1))).stderr(stdio(io.get(2)));
     // A detached spawn runs in a new process group led by its supervisor.
+    // The webview's id starts with the label of the window that spawned it.
+    #[cfg_attr(not(unix), allow(unused_variables))]
+    let session = id.split_once(':').map(|(label, _)| crate::win::session_of(crate::win::id_of(label)));
+    // A detached spawn runs in a new process group led by its supervisor, and
+    // is entered in the table before the launch lock is let go.
     #[cfg(unix)]
     let (mut child, group) = if opts.detached.unwrap_or(false) {
-        // The webview's id starts with the label of the window that spawned it.
-        let session = id.split_once(':').map(|(label, _)| crate::win::session_of(crate::win::id_of(label)));
-        let launched = app.state::<Procs>().launch(session, |group| {
+        let procs = app.state::<Procs>();
+        let launched = procs.launch(session, |group| {
             cmd.process_group(group);
-            cmd.spawn()
+            let mut child = cmd.spawn()?;
+            procs.insert(&id, child.id().unwrap_or(0), Some(group), child.stdin.take());
+            Ok(child)
         });
         match launched {
             Ok((child, group)) => (child, Some(group)),
             Err(LaunchError::Spawn(e)) => return Err(spawn_err(&e, &exe)),
             Err(LaunchError::Supervisor(e)) => {
+                procs.remove(&id);
                 return Err(json!({ "code": "EIO", "message": format!("spawn {exe} EIO: cannot start its process-group supervisor: {e}") }))
             }
         }
     } else {
-        (cmd.spawn().map_err(|e| spawn_err(&e, &exe))?, None)
+        let mut child = cmd.spawn().map_err(|e| spawn_err(&e, &exe))?;
+        app.state::<Procs>().insert(&id, child.id().unwrap_or(0), None, child.stdin.take());
+        (child, None)
     };
     #[cfg(not(unix))]
-    let (mut child, group) = (cmd.spawn().map_err(|e| spawn_err(&e, &exe))?, None);
+    let (mut child, group) = {
+        let mut child = cmd.spawn().map_err(|e| spawn_err(&e, &exe))?;
+        let pid = child.id().unwrap_or(0);
+        #[cfg(windows)]
+        if let Some(process) = child.raw_handle() {
+            job::adopt(process as _, pid);
+        }
+        app.state::<Procs>().insert(&id, pid, None, child.stdin.take());
+        (child, None::<i32>)
+    };
     let pid = child.id().unwrap_or(0);
-    #[cfg(windows)]
-    if let Some(process) = child.raw_handle() {
-        job::adopt(process as _, pid);
-    }
-    let stdin = child.stdin.take();
-    app.state::<Procs>().insert(&id, pid, group, stdin);
 
     let app2 = app.clone();
     tauri::async_runtime::spawn(async move {
         let status = child.wait().await;
+        #[cfg(unix)]
+        app2.state::<Procs>().exited(&id, session, group);
+        #[cfg(not(unix))]
         app2.state::<Procs>().remove(&id);
         #[cfg(unix)]
         if let Some(group) = group {
@@ -771,6 +806,20 @@ mod tests {
         assert!(gone_within(orphan, Duration::from_secs(3)), "the closed session's orphan ends");
         assert!(alive(live_member), "a group whose spawn still runs is left to its session's Exit");
         assert!(alive(other_member), "another session's orphan is left alone");
+    }
+
+    #[test]
+    fn a_spawn_that_exits_after_its_session_closed_has_its_group_ended() {
+        let procs = Procs::default();
+        let (mut launcher, group, interpreter, _cleanup) = supervised_for(&procs, Some(1), "sleep 30", IGNORES_TERM);
+        procs.insert("w1000001:p1", launcher.id(), Some(group), None);
+        procs.end_orphans_of(1);
+        assert!(alive(interpreter), "a group whose spawn still runs is left to its session's Exit");
+        launcher.kill().unwrap();
+        launcher.wait().unwrap();
+        assert!(alive(interpreter), "the interpreter outlives its launcher");
+        procs.exited("w1000001:p1", Some(1), Some(group));
+        assert!(gone_within(interpreter, Duration::from_secs(3)), "the launcher's exit ends the closed session's group");
     }
 
     #[test]
