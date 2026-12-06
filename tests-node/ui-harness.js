@@ -394,9 +394,11 @@ test('frontend snapshot contains readiness and geometry without source text or e
       querySelectorAll: (selector) => (selector === '.dlg' ? [] : [{}]),
     },
     getComputedStyle: () => ({ display: 'none', visibility: 'hidden' }),
+    performance: { timeOrigin: 1700000000000.5 },
   });
   assert.deepEqual(JSON.parse(JSON.stringify(snapshot)), {
     documentReady: 'complete',
+    timeOrigin: 1700000000000.5,
     ride: true,
     windowManager: true,
     splashVisible: false,
@@ -419,7 +421,8 @@ test('failure-only direct probe uses a bounded callback request to the owned mai
     assert.equal(body.window_label, 'main');
     assert.equal(body.timeout_ms, 1500);
     assert.match(body.script, /arguments\[arguments.length - 1\]/);
-    assert.doesNotMatch(body.script, /__wd_temp_|__wdio_exec_/);
+    // The probe may list the plugin's execute results but must not create one.
+    assert.doesNotMatch(body.script, /__wd_temp_|['"]__wdio_exec_[\w-]/);
     res.setHeader('Content-Type', 'application/json');
     res.end(JSON.stringify({
       value: {
@@ -486,7 +489,7 @@ async function withStartupFixture(scenario, action) {
           return;
         }
         const index = reads++;
-        if (scenario.stall && !direct) return;
+        if (!direct && index < (scenario.stalledReads || 0)) return;
         if (scenario.error && !direct) return send(res, 500, { value: { error: 'javascript error', message: scenario.error } });
         if (scenario.malformed && !direct) return send(res, 200, { value: scenario.malformed });
         const state = (scenario.states || [])[index] || { documentReady: 'complete', ride: true,
@@ -501,7 +504,8 @@ async function withStartupFixture(scenario, action) {
               : id === 'cn' ? ({ hidden: !scenario.connection || state.connectionVisible === false,
                 getClientRects: () => scenario.connection && state.connectionVisible !== false ? [{}] : [] }) : null,
             querySelectorAll: selector => selector === '.dlg' ? [] : Array(scenario.connection ? 0 : state.activeTabs).fill({}) },
-          getComputedStyle: () => ({ display: 'block', visibility: 'visible' }) };
+          getComputedStyle: () => ({ display: 'block', visibility: 'visible' }), performance: { timeOrigin: 1 } };
+        if (scenario.leftoverResult) context.window.__wdio_exec_fixture = { __wd_success: true, __wd_value: null };
         try {
           const fn = vm.runInNewContext('(function(){' + body.script + '})', context);
           record({ snapshot: state, direct });
@@ -527,7 +531,7 @@ async function withStartupFixture(scenario, action) {
     process.stdin.on('end', () => { record({ ownershipEOF: true }); process.exit(0); });
   `);
   const restore = installFixtureApp(binary);
-  const app = new TauriApplication({ src: scenario.connection ? 'cn' : 'se' });
+  const app = new TauriApplication({ src: scenario.connection ? 'cn' : 'se', ...scenario.appOptions });
   app.sampleNativeProcess = async () => ({ status: 'skipped', reason: 'unit fixture' });
   const readEvents = () => (fs.existsSync(events) ? fs.readFileSync(events, 'utf8').trim().split('\n').map(JSON.parse) : []);
   try { await action(app, readEvents); } finally {
@@ -588,6 +592,40 @@ test('startup reads the frontend only once the webview has left about:blank', as
     const firstRead = log.findIndex((e) => e.snapshot);
     assert.equal(urls.length, 4);
     assert.ok(firstRead > urls[3], 'the first frontend read follows the first page URL');
+  });
+});
+
+test('a timed-out startup snapshot is probed, recorded and retried', async () => {
+  const scenario = { stalledReads: 1, leftoverResult: true, appOptions: { requestTimeout: 300 } };
+  await withStartupFixture(scenario, async (app, events) => {
+    await app.start();
+    assert.equal(app.startupPhase, 'ready');
+    assert.equal(app.snapshotTimeouts.length, 1);
+    const [timedOut] = app.snapshotTimeouts;
+    assert.equal(timedOut.phase, 'frontend readiness');
+    assert.equal(timedOut.retrying, true);
+    assert.equal(timedOut.probe.status, 'captured');
+    assert.ok(timedOut.probe.durationMs >= 0);
+    assert.equal(timedOut.probe.snapshot.timeOrigin, 1);
+    assert.deepEqual(timedOut.probe.snapshot.wdioResults, [{ key: '__wdio_exec_fixture', settled: true }]);
+    assert.equal(events().filter((e) => e.path === '/wdio/eval').length, 1);
+    assert.deepEqual(app.startupState().snapshotTimeouts, app.snapshotTimeouts);
+  });
+});
+
+test('a snapshot timeout at the deadline is recorded, not probed, and rethrown', async () => {
+  await withStartupFixture({}, async (app, events) => {
+    await app.start();
+    const probes = events().filter((e) => e.path === '/wdio/eval').length;
+    const error = new Error('WebDriverError: Request timed out! when running "execute/sync"');
+    await assert.rejects(app.snapshotTimedOut(error, Date.now() - 1), (thrown) => thrown === error);
+    assert.equal(app.snapshotTimeouts.length, 1);
+    const [timedOut] = app.snapshotTimeouts;
+    assert.equal(timedOut.phase, 'ready');
+    assert.ok(timedOut.atMs >= 0);
+    assert.equal(timedOut.retrying, false);
+    assert.equal(timedOut.probe, undefined);
+    assert.equal(events().filter((e) => e.path === '/wdio/eval').length, probes);
   });
 });
 

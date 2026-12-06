@@ -233,8 +233,52 @@ fn sync_dispatch<R: Runtime>(app: &AppHandle<R>, path: &str, args: &Value) -> sy
     }
 }
 
+fn debug() -> bool {
+    static DEBUG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *DEBUG.get_or_init(|| std::env::var_os("RIDE_TAURI_DEBUG").is_some())
+}
+
+/// The sync operation in progress and when it began, for the event loop watchdog.
+static SYNC_OP: std::sync::Mutex<Option<(String, std::time::Instant)>> = std::sync::Mutex::new(None);
+
+/// Reports on stderr when the event loop stops answering for two seconds or more,
+/// with the sync operation in progress at the time, and how long the stall lasted.
+fn watch_event_loop<R: Runtime>(app: AppHandle<R>) {
+    use std::time::{Duration, Instant};
+    std::thread::spawn(move || loop {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let asked = Instant::now();
+        if app.run_on_main_thread(move || { let _ = tx.send(()); }).is_err() {
+            return;
+        }
+        if rx.recv_timeout(Duration::from_secs(2)).is_err() {
+            let op = SYNC_OP.lock().unwrap().as_ref().map(|(p, t)| format!("{p} for {} ms", t.elapsed().as_millis()));
+            eprintln!("[watchdog] event loop silent for 2 s; sync op: {}", op.as_deref().unwrap_or("none"));
+            if rx.recv().is_err() {
+                return;
+            }
+            eprintln!("[watchdog] event loop answered after {} ms", asked.elapsed().as_millis());
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    });
+}
+
 /// The `ridesync://` scheme handler: one synchronous operation per request.
 fn ridesync<R: Runtime>(app: &AppHandle<R>, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+    if !debug() {
+        return ridesync_serve(app, req);
+    }
+    let path = format!("{} {}", req.method(), req.uri().path());
+    let start = std::time::Instant::now();
+    eprintln!("[sync] > {path}");
+    *SYNC_OP.lock().unwrap() = Some((path.clone(), start));
+    let response = ridesync_serve(app, req);
+    *SYNC_OP.lock().unwrap() = None;
+    eprintln!("[sync] < {path} {} ms", start.elapsed().as_millis());
+    response
+}
+
+fn ridesync_serve<R: Runtime>(app: &AppHandle<R>, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     // On Windows the scheme is http://ridesync.localhost, cross-origin
     // to the page, so a JSON POST is preflighted.
     if req.method() == tauri::http::Method::OPTIONS {
@@ -350,6 +394,9 @@ pub fn run() {
                 if screen.resolution() < 0.0 {
                     screen.set_resolution(96.0);
                 }
+            }
+            if debug() {
+                watch_event_loop(app.handle().clone());
             }
             theme::init(app.handle());
             let main = win::session_window(app, "main")?;

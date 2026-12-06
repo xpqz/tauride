@@ -92,7 +92,7 @@ test('connects over TCP, shows the session prompt and round-trips an execute', a
 const framings = {
   'one byte per write across the whole handshake': { chunking: chunking.bytewise, byteFrames: 6 },
   'all replies of a batch coalesced into one write': { chunking: chunking.coalesced },
-  'every 7 bytes, splitting headers and payloads at moving offsets': { chunking: chunking.every(7) },
+  'every 7 bytes, splitting headers and payloads at moving offsets': { chunking: chunking.every(7, 64) },
   'a cut inside the 4-byte length field': { chunking: chunking.at(2) },
 };
 for (const [name, options] of Object.entries(framings)) {
