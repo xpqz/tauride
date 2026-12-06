@@ -34,6 +34,12 @@ function killFixture(text, kill = process.kill) {
   return true;
 }
 
+// The pids in an append-only log of newline-terminated records. A last record
+// without its newline may still be being written, so it is left out.
+function pidRecords(text) {
+  return text.split('\n').slice(0, -1).filter((r) => /^\d+$/.test(r)).map(Number);
+}
+
 // A child process that takes the lock on `port`, prints held or refused, and
 // keeps whatever it got until killed.
 function contender(t, port) {
@@ -175,7 +181,8 @@ test('stopping an app while it starts spawns nothing and frees the lock', async 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tauride-stop-start-'));
   const marker = path.join(dir, 'spawned');
   const script = path.join(dir, 'app.js');
-  fs.writeFileSync(script, `require('fs').writeFileSync(${JSON.stringify(marker)}, String(process.pid)); setInterval(() => {}, 1000);\n`);
+  // The marker appears complete: written beside it, then renamed into place.
+  fs.writeFileSync(script, `const fs = require('fs'); fs.writeFileSync(${JSON.stringify(`${marker}.tmp`)}, String(process.pid)); fs.renameSync(${JSON.stringify(`${marker}.tmp`)}, ${JSON.stringify(marker)}); setInterval(() => {}, 1000);\n`);
   const saved = [process.env.RIDE_TEST_BINARY, process.env.RIDE_TEST_BINARY_ARGS];
   process.env.RIDE_TEST_BINARY = process.execPath;
   process.env.RIDE_TEST_BINARY_ARGS = JSON.stringify([script]);
@@ -213,16 +220,14 @@ test('two starts of one app spawn it once and leave nothing after stop', async (
   process.env.RIDE_TEST_BINARY_ARGS = JSON.stringify([script]);
   const previous = TauriApplication.desktopLock;
   TauriApplication.desktopLock = new DesktopLock(await freePort());
-  const spawned = () => (fs.existsSync(pids)
-    ? fs.readFileSync(pids, 'utf8').trim().split('\n').filter(Boolean)
-      .map(Number) : []);
+  const spawned = () => (fs.existsSync(pids) ? pidRecords(fs.readFileSync(pids, 'utf8')) : []);
   const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (_) { return false; } };
   t.after(() => {
     TauriApplication.desktopLock = previous;
     ['RIDE_TEST_BINARY', 'RIDE_TEST_BINARY_ARGS'].forEach((key, i) => {
       if (saved[i] === undefined) delete process.env[key]; else process.env[key] = saved[i];
     });
-    spawned().forEach((pid) => killFixture(pid));
+    spawned().forEach((pid) => killFixture(String(pid)));
     fs.rmSync(dir, { recursive: true, force: true }); // after the survivors are killed
   });
   const app = new TauriApplication({ src: 'cn', timeout: 1500 });
@@ -248,4 +253,14 @@ test('fixture cleanup signals only a whole pid above 1 that is not the runner', 
   assert.deepEqual(calls, []);
   assert.equal(killFixture('424242\n', kill), true);
   assert.deepEqual(calls, [424242]);
+});
+
+test('a pid log yields only complete records', () => {
+  assert.deepEqual(pidRecords(''), []);
+  assert.deepEqual(pidRecords('4242'), [], 'an unterminated record may be partial');
+  assert.deepEqual(pidRecords('4242\n12'), [4242]);
+  assert.deepEqual(pidRecords('4242\n4343\n'), [4242, 4343]);
+  const calls = [];
+  pidRecords('4242\n12').forEach((pid) => killFixture(String(pid), (p) => calls.push(p)));
+  assert.deepEqual(calls, [4242]);
 });
