@@ -421,6 +421,11 @@ caught between fork and exec when Tauride dies holds a close-on-exec copy of
 the write end, so the supervisor fires only after that child has joined the
 group and exec'd. Once no member but the supervisor is left (`pgrep -g`),
 Tauride writes a newline and the supervisor exits without signalling.
+A Session ends its interpreter by sending it Exit. If the process the Session
+spawned has already exited, as when a launcher such as `mapl` is killed, the
+Session's connection has died and it sends nothing, so when its window is
+destroyed Tauride kills that Session's groups whose spawned process has exited
+(`proc::end_orphans_of`; the spawn's id names the window that asked for it).
 Processes Tauride did not spawn, including an interpreter it connected to,
 have no supervisor.
 

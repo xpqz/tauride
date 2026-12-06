@@ -62,6 +62,8 @@ pub struct Procs {
 #[cfg(unix)]
 struct Supervisor {
     child: std::process::Child,
+    /// The session whose window asked for the spawn, when the id names one.
+    session: Option<u32>,
 }
 
 #[cfg(unix)]
@@ -105,7 +107,7 @@ impl Supervisor {
                 Ok(())
             });
         }
-        Ok(Supervisor { child: cmd.spawn()? })
+        Ok(Supervisor { child: cmd.spawn()?, session: None })
     }
 
     /// The id of the group the supervisor leads.
@@ -215,14 +217,15 @@ impl Procs {
         self.record();
     }
 
-    /// Starts a supervisor, tracks its group, and only then calls `spawn`
-    /// with the group id; `spawn` must start its process in that group. If
-    /// the supervisor cannot be started nothing is spawned, and if it has
-    /// ended by the time the process is running, the group is killed.
+    /// Starts a supervisor, tracks its group for `session`, and only then
+    /// calls `spawn` with the group id; `spawn` must start its process in that
+    /// group. If the supervisor cannot be started nothing is spawned, and if
+    /// it has ended by the time the process is running, the group is killed.
     #[cfg(unix)]
-    fn launch<T>(&self, spawn: impl FnOnce(i32) -> std::io::Result<T>) -> Result<(T, i32), LaunchError> {
+    fn launch<T>(&self, session: Option<u32>, spawn: impl FnOnce(i32) -> std::io::Result<T>) -> Result<(T, i32), LaunchError> {
         let _launching = LAUNCH.lock().unwrap_or_else(|e| e.into_inner());
-        let supervisor = Supervisor::start().map_err(LaunchError::Supervisor)?;
+        let mut supervisor = Supervisor::start().map_err(LaunchError::Supervisor)?;
+        supervisor.session = session;
         let group = supervisor.group();
         self.groups.lock().unwrap().insert(group, supervisor);
         self.record();
@@ -272,6 +275,29 @@ impl Procs {
             return Err(std::io::Error::last_os_error().to_string());
         }
         Ok(())
+    }
+
+    /// A session window has closed: kills the groups that session spawned
+    /// whose spawned process has exited. Their members, such as an
+    /// interpreter whose launcher was killed, were reachable only through that
+    /// session, which sends no Exit once its connection has died. A group
+    /// whose spawned process still runs is left to end through its session's
+    /// Exit, which can still be in progress.
+    #[cfg(unix)]
+    pub fn end_orphans_of(&self, session: u32) {
+        let live: Vec<i32> = self.running.lock().unwrap().values().filter_map(|s| s.group).collect();
+        let orphans: Vec<i32> = self
+            .groups
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(g, s)| s.session == Some(session) && !live.contains(g))
+            .map(|(&g, _)| g)
+            .collect();
+        // Each group is still tracked, so its supervisor keeps the id this group's.
+        for group in orphans {
+            unsafe { libc::kill(-group, libc::SIGKILL) };
+        }
     }
 
     /// Waits until a group has no member but its supervisor, then forgets it.
@@ -459,7 +485,9 @@ pub async fn proc_spawn<R: Runtime>(
     // A detached spawn runs in a new process group led by its supervisor.
     #[cfg(unix)]
     let (mut child, group) = if opts.detached.unwrap_or(false) {
-        let launched = app.state::<Procs>().launch(|group| {
+        // The webview's id starts with the label of the window that spawned it.
+        let session = id.split_once(':').map(|(label, _)| crate::win::session_of(crate::win::id_of(label)));
+        let launched = app.state::<Procs>().launch(session, |group| {
             cmd.process_group(group);
             cmd.spawn()
         });
@@ -712,8 +740,13 @@ mod tests {
     /// A leader launched by `procs` into a supervised group: the leader, the
     /// group id and the member.
     fn supervised(procs: &Procs, leader: &str, member: &str) -> (std::process::Child, i32, i32, Cleanup) {
+        supervised_for(procs, None, leader, member)
+    }
+
+    /// `supervised`, for a spawn asked for by `session`'s window.
+    fn supervised_for(procs: &Procs, session: Option<u32>, leader: &str, member: &str) -> (std::process::Child, i32, i32, Cleanup) {
         let script = leader_script(leader, member);
-        let launched = procs.launch(|group| {
+        let launched = procs.launch(session, |group| {
             std::process::Command::new("/bin/sh").args(["-c", &script]).stdout(Stdio::piped()).process_group(group).spawn()
         });
         let Ok((mut child, group)) = launched else { panic!("the launch failed") };
@@ -723,6 +756,22 @@ mod tests {
     }
 
     const IGNORES_TERM: &str = "trap '' TERM; while :; do sleep 1; done";
+
+    #[test]
+    fn a_closed_session_ends_only_its_groups_whose_spawn_has_exited() {
+        let procs = Procs::default();
+        // The leader stands for a launcher such as mapl, the member for its interpreter.
+        let (mut orphaned, _, orphan, _a) = supervised_for(&procs, Some(1), "exit 0", IGNORES_TERM);
+        orphaned.wait().unwrap();
+        let (live, live_group, live_member, _b) = supervised_for(&procs, Some(1), "wait", IGNORES_TERM);
+        procs.insert("w1000001:p2", live.id(), Some(live_group), None);
+        let (mut other, _, other_member, _c) = supervised_for(&procs, Some(2), "exit 0", IGNORES_TERM);
+        other.wait().unwrap();
+        procs.end_orphans_of(1);
+        assert!(gone_within(orphan, Duration::from_secs(3)), "the closed session's orphan ends");
+        assert!(alive(live_member), "a group whose spawn still runs is left to its session's Exit");
+        assert!(alive(other_member), "another session's orphan is left alone");
+    }
 
     #[test]
     fn a_supervisor_leads_the_group_its_spawn_joins_and_ends_it_when_dropped() {

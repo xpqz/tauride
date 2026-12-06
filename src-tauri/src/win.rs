@@ -162,6 +162,10 @@ pub fn watch<R: Runtime>(w: &Window<R>) {
                 if let Some(m) = SESSION_ENV.lock().unwrap().as_mut() {
                     m.remove(&label);
                 }
+                #[cfg(unix)]
+                if let Some(procs) = app.try_state::<crate::proc::Procs>() {
+                    procs.end_orphans_of(session_of(id));
+                }
                 let others = app.webview_windows();
                 for (l, ww) in &others {
                     if is_helper_of(l, &label) {
