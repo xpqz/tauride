@@ -225,6 +225,14 @@ jobs:
           mkdir -p ci-diagnostics
           xvfb-run --auto-servernum -s "-screen 0 1920x1200x24" dbus-run-session -- tools/with-wm.sh npm run test:layout 2>&1 | tee ci-diagnostics/ava-layout.log
 
+      # The zero-footprint bundle served by the installed interpreter and
+      # driven in headless Chrome (the zf job checks it against a fake).
+      - name: Zero-footprint Ride against Dyalog
+        if: ${{ !cancelled() }}
+        run: |
+          npm run build:zf
+          node tools/zf-real-smoke.js _/zf
+
       - name: Collect diagnostics
         if: failure()
         run: |
