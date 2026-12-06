@@ -309,11 +309,12 @@
       // The place in the queue is taken before the message is converted, so
       // a send made by a __TAURI_TO_IPC_KEY__ method goes after this one.
       let payload;
+      let failed = false;
       let failure;
       let converted;
       const ready = new Promise((resolve) => { converted = resolve; });
       const run = (tails.get(label) || Promise.resolve()).then(() => ready).then(() => {
-        if (failure) throw failure;
+        if (failed) throw failure;
         return send(label, payload);
       });
       const tail = run.then(() => {}, () => {});
@@ -321,7 +322,7 @@
       tail.then(() => { if (tails.get(label) === tail) tails.delete(label); });
       try {
         payload = message === undefined ? undefined : JSON.parse(toIpcJson(message));
-      } catch (e) { failure = e; }
+      } catch (e) { failed = true; failure = e; }
       converted();
       return run;
     };

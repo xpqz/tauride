@@ -123,3 +123,13 @@ test('a serializer that throws fails its own send and frees its place', async ()
   assert.deepEqual(sent.map(([, m]) => m.data), [2]);
   pending[0].resolve();
 });
+
+test('a serializer that throws a falsy value still fails its send', async () => {
+  const { send, sent } = deferredSend();
+  const ordered = core.createOrderedSend(send);
+  // eslint-disable-next-line no-throw-literal -- the case under test
+  const failed = ordered('w2', { event: 'add', data: { __TAURI_TO_IPC_KEY__: () => { throw null; } } });
+  await assert.rejects(failed, (e) => e === null);
+  await settle();
+  assert.deepEqual(sent, []);
+});
