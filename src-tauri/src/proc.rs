@@ -67,9 +67,10 @@ struct Supervisor {
 #[cfg(unix)]
 const SUPERVISOR: &str = "read -r _ || kill -KILL 0";
 
-/// Serialises the spawns that create a supervisor's pipe. On macOS std sets
-/// close-on-exec on a new pipe only after creating it; a spawn on another
-/// thread in between would hand the write end to a long-lived program.
+/// Serialises the spawns that create a supervisor's pipe, and shutdown
+/// against them. On macOS std sets close-on-exec on a new pipe only after
+/// creating it; a spawn on another thread in between would hand the write end
+/// to a long-lived program. Taken before either table's lock.
 #[cfg(unix)]
 static LAUNCH: Mutex<()> = Mutex::new(());
 
@@ -296,9 +297,12 @@ impl Procs {
     /// `release_group` cannot reap a supervisor, and free its group id, while
     /// the group is still to be signalled. A supervisor ignores SIGTERM, so
     /// the wait covers the process trees; every group gets SIGKILL after it,
-    /// and only then are the supervisors reaped.
+    /// and only then are the supervisors reaped. The launch lock is held
+    /// throughout, so a launch in progress has joined its group and checked
+    /// its supervisor before the table is drained, and none starts after.
     #[cfg(unix)]
     fn reap(&self) {
+        let _launching = LAUNCH.lock().unwrap_or_else(|e| e.into_inner());
         let mut pids = Vec::new();
         for spawned in self.running.lock().unwrap().values() {
             tree(spawned.pid, &mut pids);
