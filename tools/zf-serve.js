@@ -37,12 +37,13 @@ const copyInstallation = (launcher, bundle) => {
   }
 };
 
-// env is added to the interpreter's environment.
+// env is added to the interpreter's environment; it cannot change the
+// settings that bind the interpreter to loopback.
 const startInterpreter = async (copy, { port, env = {} }) => {
   const base = `http://127.0.0.1:${port}/`;
   const child = spawn(copy.launcher, ['+s', '-q'], {
     env: {
-      ...process.env, ENABLE_CEF: '0', RIDE_INIT: `HTTP:127.0.0.1:${port}`, TRACE_ON_ERROR: '1', ...env,
+      ...process.env, ...env, ENABLE_CEF: '0', RIDE_INIT: `HTTP:127.0.0.1:${port}`, TRACE_ON_ERROR: '1',
     },
     detached: true,
     stdio: ['ignore', 'pipe', 'pipe'],

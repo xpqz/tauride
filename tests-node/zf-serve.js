@@ -11,7 +11,7 @@ const skip = process.platform === 'win32' && 'the fixture launcher needs a sheba
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'zf-serve-test-'));
 
-test('copyInstallation copies all but RIDEapp and links RIDEapp to the bundle', (t) => {
+test('copyInstallation copies all but RIDEapp and links RIDEapp to the bundle', { skip: process.platform === 'win32' && 'symlinkSync needs privileges on Windows' }, (t) => {
   const root = tmp();
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const install = path.join(root, 'install');

@@ -38,6 +38,11 @@ test('ZfApplication', { skip }, async (t) => {
   fs.mkdirSync(install);
   fs.mkdirSync(bundle);
   fs.writeFileSync(path.join(bundle, 'index.html'), PAGE);
+  const saved = process.env.RIDE_TEST_DYALOG;
+  t.after(() => {
+    if (saved === undefined) delete process.env.RIDE_TEST_DYALOG;
+    else process.env.RIDE_TEST_DYALOG = saved;
+  });
   process.env.RIDE_TEST_DYALOG = writeLauncher(install);
   const { ZfApplication } = require('../test/_zf'); // eslint-disable-line global-require
   ZfApplication.bundle = bundle;
@@ -82,6 +87,8 @@ test('ZfApplication', { skip }, async (t) => {
     assert.equal(await client.execute((el) => el.id, x), 'x');
     assert.equal(await x.getValue(), 'v');
     assert.equal(await x.isDisplayed(), true);
+    assert.equal(await x.waitForDisplayed({ timeout: 1000 }), true);
+    await assert.rejects(client.execute((el) => el, client.$('#none')), { message: 'no such element: #none' });
     await client.$('#none').waitForExist({ timeout: 100, reverse: true });
     const ys = await client.$$('.y');
     assert.equal(ys.length, 2);
@@ -94,6 +101,7 @@ test('ZfApplication', { skip }, async (t) => {
     await assert.rejects(client.waitUntil(() => false, { timeout: 300, timeoutMsg: 'never' }), { message: 'never' });
     assert.ok(Date.now() - begun >= 300);
     assert.equal(await client.waitUntil(() => client.execute(() => 7)), 7);
+    await assert.rejects(client.waitUntil(() => new Promise(() => {}), { timeout: 200, timeoutMsg: 'hung' }), { message: 'hung' });
   });
 
   await t.test('there is one window', async () => {

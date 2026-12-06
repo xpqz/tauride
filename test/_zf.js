@@ -52,12 +52,18 @@ const installHooks = () => {
     interpreters.forEach((apl) => apl.stop());
     if (copy) copy.remove();
   });
-  for (const signal of ['SIGINT', 'SIGTERM']) {
-    process.once(signal, async () => {
-      await ZfApplication.shutdown(); // eslint-disable-line no-use-before-define
-      process.exit(signal === 'SIGINT' ? 130 : 143);
-    });
-  }
+  // The interpreters are ended at once, so a second signal during the
+  // asynchronous shutdown cannot leave them running.
+  let signalled;
+  const onSignal = async (signal) => {
+    if (signalled) return;
+    signalled = true;
+    interpreters.forEach((apl) => apl.stop());
+    await ZfApplication.shutdown(); // eslint-disable-line no-use-before-define
+    process.exit(signal === 'SIGINT' ? 130 : 143);
+  };
+  process.on('SIGINT', onSignal);
+  process.on('SIGTERM', onSignal);
 };
 
 const stopInterpreter = (apl) => new Promise((resolve) => {
@@ -71,9 +77,14 @@ const stopInterpreter = (apl) => new Promise((resolve) => {
 // an element marker stands for the element it names, and reports the result
 // or the thrown message.
 async function runInPage([src, args]) {
-  const resolved = args.map((a) => (a && typeof a === 'object' && a.zfElement
-    ? document.querySelectorAll(a.zfElement[0])[a.zfElement[1]] : a));
   try {
+    const resolved = args.map((a) => {
+      if (!a || typeof a !== 'object' || !a.zfElement) return a;
+      const [selector, index] = a.zfElement;
+      const found = document.querySelectorAll(selector)[index];
+      if (!found) throw new Error(`no such element: ${selector}`);
+      return found;
+    });
     // eslint-disable-next-line no-eval -- the WebdriverIO execute contract
     return { value: await (0, eval)(`(${src})`)(...resolved) };
   } catch (e) {
@@ -107,13 +118,20 @@ function makeClient(page) {
       return value;
     },
     // As WebdriverIO's: a condition that throws is retried, and the last
-    // error is reported if it was still throwing at the timeout.
+    // error is reported if it was still throwing at the timeout. A call that
+    // has not settled by the timeout counts as false.
     async waitUntil(fn, { timeout = WAIT, interval = 100, timeoutMsg } = {}) {
       const end = Date.now() + timeout;
       for (;;) {
         let failure;
         try {
-          const result = await fn();
+          let timer;
+          const result = await Promise.race([
+            fn(),
+            new Promise((resolve) => {
+              timer = setTimeout(resolve, Math.max(0, end - Date.now()));
+            }),
+          ]).finally(() => clearTimeout(timer));
           if (result) return result;
         } catch (e) { failure = e; }
         const left = end - Date.now();
