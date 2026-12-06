@@ -45,8 +45,9 @@ const connectCdp = (url) => new Promise((resolve, reject) => {
 
 // Starts Chrome on about:blank and returns the page's helpers. Uncaught
 // exceptions and console.error calls are collected in `problems`; `close()`
-// ends Chrome and removes its profile.
-const launch = async () => {
+// ends Chrome and removes its profile. `onStart(close)` is called as soon as
+// Chrome is spawned, so a caller can end it while it is still starting.
+const launch = async ({ onStart } = {}) => {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'zf-chrome-'));
   const cp = spawn(chrome, [
     '--headless=new', '--disable-gpu', '--no-first-run', `--user-data-dir=${profile}`,
@@ -74,6 +75,7 @@ const launch = async () => {
       recursive: true, force: true, maxRetries: 10, retryDelay: 100,
     });
   };
+  if (onStart) onStart(close);
   try {
     const wsUrl = await new Promise((ok, no) => {
       const t = setTimeout(() => { no(new Error(`Chrome did not announce DevTools\n${err}`)); }, WAIT_MS);

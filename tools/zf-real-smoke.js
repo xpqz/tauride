@@ -39,12 +39,14 @@ const freePort = () => new Promise((resolve) => {
 // One cleanup owns everything the run creates, from the moment it exists:
 // the browser, the interpreter's process group and the installation copy. It
 // runs on success, on failure and on SIGINT or SIGTERM, and only once.
-const owned = { browser: null, apl: null, tmp: null };
+const owned = {
+  closeBrowser: null, apl: null, tmp: null,
+};
 let cleaned;
 const cleanup = () => {
   if (!cleaned) {
     cleaned = (async () => {
-      if (owned.browser) await owned.browser.close().catch(() => {});
+      if (owned.closeBrowser) await owned.closeBrowser().catch(() => {});
       // The launcher and the interpreter share the group the detached spawn leads.
       if (owned.apl) { try { process.kill(-owned.apl.pid, 'SIGKILL'); } catch (_) { /* ended */ } }
       if (owned.tmp) {
@@ -63,6 +65,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 const main = async () => {
   const problems = [];
   const failed = [];
+  let browser;
   try {
     const real = launcher();
     const install = path.dirname(real);
@@ -83,14 +86,20 @@ const main = async () => {
     let aplOut = '';
     owned.apl.stdout.on('data', (d) => { aplOut += d; });
     owned.apl.stderr.on('data', (d) => { aplOut += d; });
+    // A launcher that cannot be run reports it here, inside the try, so the
+    // copy is still removed.
+    await new Promise((ok, no) => {
+      owned.apl.once('spawn', ok);
+      owned.apl.once('error', (e) => no(new Error(`cannot run the interpreter: ${e.message}`)));
+    });
     for (let end = Date.now() + WAIT_MS; ; await sleep(200)) {
       try { if ((await fetch(base)).ok) break; } catch (_) { /* not serving yet */ }
       if (Date.now() > end) throw new Error(`the interpreter did not serve ${base}\n${aplOut}`);
     }
-    owned.browser = await launch();
+    browser = await launch({ onStart: (close) => { owned.closeBrowser = close; } });
     const {
       cdp, evaluate, until, enter, escape,
-    } = owned.browser;
+    } = browser;
     cdp.on((method, p) => {
       if (method === 'Network.responseReceived' && p.response.status >= 400) failed.push(`${p.response.status} ${p.response.url}`);
     });
@@ -163,16 +172,16 @@ const main = async () => {
     step('opened the tracer on a stop, closed it and reset');
   } catch (e) {
     problems.push(e.message);
-    if (owned.browser) {
+    if (browser) {
       try {
-        problems.push(`page state: ${await owned.browser.evaluate(`JSON.stringify({
+        problems.push(`page state: ${await browser.evaluate(`JSON.stringify({
           connected: D.ide && D.ide.connected, promptType: D.ide && D.ide.promptType,
           wins: D.ide ? Object.keys(D.ide.wins).map((k) => [k, !!(D.ide.wins[k] || {}).tc]) : null,
           session: D.ide && D.ide.wins[0] ? D.ide.wins[0].me.getValue().slice(-300) : null })`)}`);
       } catch (x) { problems.push(`no page state: ${x.message}`); }
     }
   }
-  if (owned.browser) problems.unshift(...owned.browser.problems);
+  if (browser) problems.unshift(...browser.problems);
   failed.forEach((f) => { problems.push(`not served: ${f}`); });
   await cleanup();
   problems.forEach((p) => { console.error(p); });
