@@ -371,11 +371,12 @@ class TauriApplication {
 
   // Stopping while start() has not yet spawned the app makes start() reject
   // without spawning; stop() waits until that can no longer change.
-  async start() {
+  // One startup per instance: a repeated call shares the first one's outcome.
+  start() {
+    if (this.starting) return this.starting;
     this.spawnSettled = new Promise((resolve) => { this.markSpawned = resolve; });
-    try {
-      return await this.startApp();
-    } finally { this.markSpawned(); }
+    this.starting = this.startApp().finally(() => this.markSpawned());
+    return this.starting;
   }
 
   stoppedBeforeSpawn() {

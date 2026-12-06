@@ -191,3 +191,39 @@ test('stopping an app while it starts spawns nothing and frees the lock', async 
   await b.acquire('b');
   b.release('b');
 });
+
+test('two starts of one app spawn it once and leave nothing after stop', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tauride-double-start-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const pids = path.join(dir, 'pids');
+  const script = path.join(dir, 'app.js');
+  fs.writeFileSync(script, `require('fs').appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n'); setInterval(() => {}, 1000);\n`);
+  const saved = [process.env.RIDE_TEST_BINARY, process.env.RIDE_TEST_BINARY_ARGS];
+  process.env.RIDE_TEST_BINARY = process.execPath;
+  process.env.RIDE_TEST_BINARY_ARGS = JSON.stringify([script]);
+  const previous = TauriApplication.desktopLock;
+  TauriApplication.desktopLock = new DesktopLock(await freePort());
+  const spawned = () => (fs.existsSync(pids)
+    ? fs.readFileSync(pids, 'utf8').trim().split('\n').filter(Boolean)
+      .map(Number) : []);
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (_) { return false; } };
+  t.after(() => {
+    TauriApplication.desktopLock = previous;
+    ['RIDE_TEST_BINARY', 'RIDE_TEST_BINARY_ARGS'].forEach((key, i) => {
+      if (saved[i] === undefined) delete process.env[key]; else process.env[key] = saved[i];
+    });
+    spawned().forEach((pid) => { try { process.kill(pid, 'SIGKILL'); } catch (_) { /* ended */ } });
+  });
+  const app = new TauriApplication({ src: 'cn', timeout: 1500 });
+  const first = app.start();
+  first.catch(() => {}); // the fixture serves no WebDriver, so startup fails
+  assert.equal(app.start(), first);
+  const deadline = Date.now() + 5000;
+  while (spawned().length === 0 && Date.now() < deadline) {
+    await new Promise((resolve) => { setTimeout(resolve, 25); });
+  }
+  await app.stop();
+  await new Promise((resolve) => { setTimeout(resolve, 300); });
+  assert.equal(spawned().length, 1, 'one app was spawned');
+  assert.deepEqual(spawned().filter(alive), [], 'nothing survives stop()');
+});
