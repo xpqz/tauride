@@ -162,7 +162,6 @@ test('overlapping claims for one app against a taken port both fail', async (t) 
 
 test('stopping an app while it starts spawns nothing and frees the lock', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tauride-stop-start-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const marker = path.join(dir, 'spawned');
   const script = path.join(dir, 'app.js');
   fs.writeFileSync(script, `require('fs').writeFileSync(${JSON.stringify(marker)}, String(process.pid)); setInterval(() => {}, 1000);\n`);
@@ -179,6 +178,7 @@ test('stopping an app while it starts spawns nothing and frees the lock', async 
     if (fs.existsSync(marker)) {
       try { process.kill(Number(fs.readFileSync(marker, 'utf8')), 'SIGKILL'); } catch (_) { /* ended */ }
     }
+    fs.rmSync(dir, { recursive: true, force: true }); // after the survivor is killed
   });
   const a = new TauriApplication({ src: 'cn', timeout: 2000 });
   const starting = a.start();
@@ -194,7 +194,6 @@ test('stopping an app while it starts spawns nothing and frees the lock', async 
 
 test('two starts of one app spawn it once and leave nothing after stop', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tauride-double-start-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const pids = path.join(dir, 'pids');
   const script = path.join(dir, 'app.js');
   fs.writeFileSync(script, `require('fs').appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n'); setInterval(() => {}, 1000);\n`);
@@ -213,6 +212,7 @@ test('two starts of one app spawn it once and leave nothing after stop', async (
       if (saved[i] === undefined) delete process.env[key]; else process.env[key] = saved[i];
     });
     spawned().forEach((pid) => { try { process.kill(pid, 'SIGKILL'); } catch (_) { /* ended */ } });
+    fs.rmSync(dir, { recursive: true, force: true }); // after the survivors are killed
   });
   const app = new TauriApplication({ src: 'cn', timeout: 1500 });
   const first = app.start();
