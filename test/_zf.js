@@ -1,0 +1,253 @@
+// The UI suite's application for zero-footprint Ride: the browser-only bundle
+// served by a Dyalog interpreter on loopback and driven in Chrome through
+// Playwright. Its client implements the subset of the WebdriverIO client the
+// tests use. Each start has its own interpreter and browser context; the
+// process shares one Chrome and one installation copy.
+const fs = require('node:fs');
+const net = require('node:net');
+const path = require('node:path');
+const { resolveLauncher, copyInstallation, startInterpreter } = require('../tools/zf-serve');
+
+const OUTPUT_LIMIT = 24000;
+const WAIT = 10000;
+const delay = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+let browser; // a promise of the process's Chrome
+let copy; // the process's installation copy
+const interpreters = new Set();
+let hooked;
+
+const freePort = () => new Promise((resolve, reject) => {
+  const server = net.createServer();
+  server.once('error', reject);
+  server.listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => resolve(port)); });
+});
+
+const launchBrowser = () => {
+  if (!browser) {
+    // eslint-disable-next-line global-require -- loaded only when a zero-footprint app starts
+    const { chromium } = require('playwright-core');
+    const options = { headless: true, handleSIGINT: false, handleSIGTERM: false };
+    if (process.env.CHROME) options.executablePath = process.env.CHROME;
+    else options.channel = 'chrome';
+    browser = chromium.launch(options);
+    browser.catch(() => { browser = null; });
+  }
+  return browser;
+};
+
+const installation = () => {
+  // eslint-disable-next-line no-use-before-define
+  if (!copy) copy = copyInstallation(resolveLauncher(), ZfApplication.bundle);
+  return copy;
+};
+
+// Installed by the first start, so a process that never starts a
+// zero-footprint app keeps its own signal handling. Playwright ends its
+// Chrome when the process exits.
+const installHooks = () => {
+  if (hooked) return;
+  hooked = true;
+  process.on('exit', () => {
+    interpreters.forEach((apl) => apl.stop());
+    if (copy) copy.remove();
+  });
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    process.once(signal, async () => {
+      await ZfApplication.shutdown(); // eslint-disable-line no-use-before-define
+      process.exit(signal === 'SIGINT' ? 130 : 143);
+    });
+  }
+};
+
+const stopInterpreter = (apl) => new Promise((resolve) => {
+  interpreters.delete(apl);
+  if (apl.child.exitCode !== null || apl.child.signalCode !== null) { resolve(); return; }
+  apl.child.once('exit', resolve);
+  apl.stop();
+});
+
+// Runs in the page: calls the function whose source is src with args, where
+// an element marker stands for the element it names, and reports the result
+// or the thrown message.
+async function runInPage([src, args]) {
+  const resolved = args.map((a) => (a && typeof a === 'object' && a.zfElement
+    ? document.querySelectorAll(a.zfElement[0])[a.zfElement[1]] : a));
+  try {
+    // eslint-disable-next-line no-eval -- the WebdriverIO execute contract
+    return { value: await (0, eval)(`(${src})`)(...resolved) };
+  } catch (e) {
+    return { error: String((e && e.message) || e) };
+  }
+}
+
+function makeClient(page) {
+  const element = (selector, index = 0) => {
+    const locator = () => page.locator(selector).nth(index);
+    return {
+      selector,
+      zfIndex: index,
+      click: () => locator().click({ timeout: WAIT }),
+      waitForDisplayed: ({ timeout = WAIT, reverse = false } = {}) => locator()
+        .waitFor({ state: reverse ? 'hidden' : 'visible', timeout }).then(() => true),
+      waitForExist: ({ timeout = WAIT, reverse = false } = {}) => locator()
+        .waitFor({ state: reverse ? 'detached' : 'attached', timeout }).then(() => true),
+      isDisplayed: () => locator().isVisible(),
+      getValue: () => locator().inputValue({ timeout: WAIT }),
+    };
+  };
+  const client = {
+    zf: true,
+    page,
+    async execute(fn, ...args) {
+      const wire = args.map((a) => (a && typeof a === 'object' && 'zfIndex' in a
+        ? { zfElement: [a.selector, a.zfIndex] } : a));
+      const { value, error } = await page.evaluate(runInPage, [fn.toString(), wire]);
+      if (error !== undefined) throw new Error(error);
+      return value;
+    },
+    // As WebdriverIO's: a condition that throws is retried, and the last
+    // error is reported if it was still throwing at the timeout.
+    async waitUntil(fn, { timeout = WAIT, interval = 100, timeoutMsg } = {}) {
+      const end = Date.now() + timeout;
+      for (;;) {
+        let failure;
+        try {
+          const result = await fn();
+          if (result) return result;
+        } catch (e) { failure = e; }
+        const left = end - Date.now();
+        if (left <= 0) {
+          if (failure) throw new Error(`waitUntil condition failed with the following reason: ${failure.message || failure}`);
+          throw new Error(timeoutMsg || `waitUntil condition timed out after ${timeout}ms`);
+        }
+        await delay(Math.min(interval, left));
+      }
+    },
+    getWindowHandle: async () => 'main',
+    getWindowHandles: async () => ['main'],
+    async switchToWindow(handle) {
+      if (handle !== 'main') throw new Error(`zero-footprint Ride has one page; '${handle}' does not exist`);
+    },
+    $: (selector) => element(selector),
+    async $$(selector) {
+      const n = await page.locator(selector).count();
+      return Array.from({ length: n }, (_, i) => element(selector, i));
+    },
+    getUrl: async () => page.url(),
+  };
+  return client;
+}
+
+class ZfApplication {
+  constructor(options = {}) {
+    if (options.src === 'cn' || options.RIDE_CONNECT !== undefined || options.connections) {
+      throw new Error('zero-footprint Ride has no connection screen');
+    }
+    this.options = options;
+    this.interpreterOutput = '';
+    this.pageOutput = '';
+    this.client = null;
+  }
+
+  get output() { return (this.interpreterOutput + this.pageOutput).slice(-OUTPUT_LIMIT); }
+
+  isRunning() {
+    return !!this.apl && this.apl.child.exitCode === null && this.apl.child.signalCode === null
+      && !!this.page && !this.page.isClosed();
+  }
+
+  // One startup per instance: a repeated call shares the first one's outcome.
+  start() {
+    if (!this.starting) this.starting = this.startApp();
+    return this.starting;
+  }
+
+  async startApp() {
+    try {
+      installHooks();
+      const chrome = await launchBrowser();
+      // The interpreter replays its session log to the page, so each start
+      // keeps its log in a directory of its own, inside the copy's temporary
+      // directory so that removing the copy removes it too.
+      this.scratch = fs.mkdtempSync(path.join(path.dirname(installation().dir), 'log-'));
+      this.apl = await startInterpreter(installation(), {
+        port: await freePort(),
+        env: { LOG_FILE: path.join(this.scratch, 'dyalog*.dlf') },
+      });
+      interpreters.add(this.apl);
+      this.interpreterOutput = this.apl.output();
+      const record = (d) => {
+        this.interpreterOutput = (this.interpreterOutput + d).slice(-OUTPUT_LIMIT);
+      };
+      this.apl.child.stdout.on('data', record);
+      this.apl.child.stderr.on('data', record);
+      if (this.stopRequested) throw new Error('The app was stopped before it started');
+      this.context = await chrome.newContext();
+      const prefs = this.options.prefs === undefined ? { sqp: '0' } : this.options.prefs;
+      if (prefs) {
+        // Once per tab, so a reload keeps what the page has since stored.
+        await this.context.addInitScript((stored) => {
+          if (sessionStorage.getItem('zf-prefs')) return;
+          Object.entries(stored).forEach(([k, v]) => { localStorage.setItem(k, String(v)); });
+          sessionStorage.setItem('zf-prefs', '1');
+        }, prefs);
+      }
+      this.page = await this.context.newPage();
+      const line = (s) => { this.pageOutput = (this.pageOutput + s).slice(-OUTPUT_LIMIT); };
+      this.page.on('console', (m) => { line(`[page ${m.type()}] ${m.text()}\n`); });
+      this.page.on('pageerror', (e) => { line(`[page error] ${e.message}\n`); });
+      this.client = makeClient(this.page);
+      await this.page.goto(this.apl.base);
+      // promptType starts at 1, so the first prompt is promptReceived.
+      await this.page.waitForFunction(
+        () => window.D && D.ide && D.ide.connected && D.ide.promptReceived
+          && D.ide.promptType === 1 && D.ide.wins[0],
+        null,
+        { timeout: this.options.timeout || 30000 },
+      );
+      return this;
+    } catch (cause) {
+      await this.cleanup();
+      throw new Error(`${cause.message}\n${this.output}`, { cause });
+    }
+  }
+
+  // Waits for a start in progress, then closes the context and ends the
+  // interpreter.
+  stop() {
+    if (!this.stopping) {
+      this.stopRequested = true;
+      this.stopping = (this.starting || Promise.resolve()).catch(() => {})
+        .then(() => this.cleanup());
+    }
+    return this.stopping;
+  }
+
+  async cleanup() {
+    if (this.context) await this.context.close().catch(() => {});
+    if (this.apl) await stopInterpreter(this.apl);
+    if (this.scratch) {
+      fs.rmSync(this.scratch, {
+        recursive: true, force: true, maxRetries: 10, retryDelay: 100,
+      });
+    }
+  }
+
+  // Closes Chrome and removes the installation copy; for a process that
+  // ends without exiting, such as a test file run by node --test.
+  static async shutdown() {
+    const chrome = browser;
+    browser = null;
+    if (chrome) await chrome.then((b) => b.close(), () => {});
+    await Promise.all([...interpreters].map(stopInterpreter));
+    if (copy) copy.remove();
+    copy = null;
+  }
+}
+
+ZfApplication.zf = true;
+// The zero-footprint bundle the interpreter serves (npm run build:zf).
+ZfApplication.bundle = path.resolve(__dirname, '..', '_', 'zf');
+
+module.exports = { ZfApplication };

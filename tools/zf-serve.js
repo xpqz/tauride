@@ -37,11 +37,12 @@ const copyInstallation = (launcher, bundle) => {
   }
 };
 
-const startInterpreter = async (copy, { port }) => {
+// env is added to the interpreter's environment.
+const startInterpreter = async (copy, { port, env = {} }) => {
   const base = `http://127.0.0.1:${port}/`;
   const child = spawn(copy.launcher, ['+s', '-q'], {
     env: {
-      ...process.env, ENABLE_CEF: '0', RIDE_INIT: `HTTP:127.0.0.1:${port}`, TRACE_ON_ERROR: '1',
+      ...process.env, ENABLE_CEF: '0', RIDE_INIT: `HTTP:127.0.0.1:${port}`, TRACE_ON_ERROR: '1', ...env,
     },
     detached: true,
     stdio: ['ignore', 'pipe', 'pipe'],
