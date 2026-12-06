@@ -23,6 +23,17 @@ function freePort() {
   });
 }
 
+// Kills a fixture app named by the text of its pid file. Only a whole
+// decimal pid above 1 that is not this process is signalled: Number('') is 0,
+// and a signal to pid 0 goes to this runner's whole process group.
+function killFixture(text, kill = process.kill) {
+  const value = String(text).trim();
+  const pid = /^\d+$/.test(value) ? Number(value) : 0;
+  if (pid <= 1 || pid === process.pid) return false;
+  try { kill(pid, 'SIGKILL'); } catch (_) { /* ended */ }
+  return true;
+}
+
 // A child process that takes the lock on `port`, prints held or refused, and
 // keeps whatever it got until killed.
 function contender(t, port) {
@@ -176,7 +187,7 @@ test('stopping an app while it starts spawns nothing and frees the lock', async 
       if (saved[i] === undefined) delete process.env[key]; else process.env[key] = saved[i];
     });
     if (fs.existsSync(marker)) {
-      try { process.kill(Number(fs.readFileSync(marker, 'utf8')), 'SIGKILL'); } catch (_) { /* ended */ }
+      killFixture(fs.readFileSync(marker, 'utf8'));
     }
     fs.rmSync(dir, { recursive: true, force: true }); // after the survivor is killed
   });
@@ -211,7 +222,7 @@ test('two starts of one app spawn it once and leave nothing after stop', async (
     ['RIDE_TEST_BINARY', 'RIDE_TEST_BINARY_ARGS'].forEach((key, i) => {
       if (saved[i] === undefined) delete process.env[key]; else process.env[key] = saved[i];
     });
-    spawned().forEach((pid) => { try { process.kill(pid, 'SIGKILL'); } catch (_) { /* ended */ } });
+    spawned().forEach((pid) => killFixture(pid));
     fs.rmSync(dir, { recursive: true, force: true }); // after the survivors are killed
   });
   const app = new TauriApplication({ src: 'cn', timeout: 1500 });
@@ -226,4 +237,15 @@ test('two starts of one app spawn it once and leave nothing after stop', async (
   await new Promise((resolve) => { setTimeout(resolve, 300); });
   assert.equal(spawned().length, 1, 'one app was spawned');
   assert.deepEqual(spawned().filter(alive), [], 'nothing survives stop()');
+});
+
+test('fixture cleanup signals only a whole pid above 1 that is not the runner', () => {
+  const calls = [];
+  const kill = (pid) => calls.push(pid);
+  for (const text of ['', ' ', '0', '1', 'abc', '12x', String(process.pid)]) {
+    assert.equal(killFixture(text, kill), false, JSON.stringify(text));
+  }
+  assert.deepEqual(calls, []);
+  assert.equal(killFixture('424242\n', kill), true);
+  assert.deepEqual(calls, [424242]);
 });
