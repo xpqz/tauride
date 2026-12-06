@@ -360,17 +360,20 @@ class TauriApplication {
     throw new Error(message);
   }
 
-  // Rethrows anything but a request timeout of a running app before the
-  // deadline; returns null so that the caller reads again.
+  // Rethrows anything but a request timeout of a running app. A timeout is
+  // always recorded; it returns null, so that the caller reads again, only
+  // when the deadline is still ahead once the probe is done, and rethrows
+  // otherwise. A timeout at the deadline is not probed here because the
+  // startup failure capture probes it.
   async snapshotTimedOut(error, deadline) {
-    if (!/Request timed out/.test(error.message) || !this.isRunning() || Date.now() >= deadline) throw error;
-    const timedOut = {
-      phase: this.startupPhase,
-      atMs: Date.now() - this.startupStartedAt,
-      probe: await readStartupProbe(this.driverPort),
-    };
+    if (!/Request timed out/.test(error.message) || !this.isRunning()) throw error;
+    const timedOut = { phase: this.startupPhase, atMs: Date.now() - this.startupStartedAt };
     this.snapshotTimeouts.push(timedOut);
-    process.stderr.write(`[ui-harness] startup snapshot request timed out; retrying: ${JSON.stringify(timedOut)}\n`);
+    if (Date.now() < deadline) timedOut.probe = await readStartupProbe(this.driverPort);
+    timedOut.retrying = Date.now() < deadline;
+    const label = timedOut.retrying ? '; retrying' : ' at the deadline';
+    process.stderr.write(`[ui-harness] startup snapshot request timed out${label}: ${JSON.stringify(timedOut)}\n`);
+    if (!timedOut.retrying) throw error;
     return null;
   }
 

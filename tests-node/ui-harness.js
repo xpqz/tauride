@@ -603,12 +603,29 @@ test('a timed-out startup snapshot is probed, recorded and retried', async () =>
     assert.equal(app.snapshotTimeouts.length, 1);
     const [timedOut] = app.snapshotTimeouts;
     assert.equal(timedOut.phase, 'frontend readiness');
+    assert.equal(timedOut.retrying, true);
     assert.equal(timedOut.probe.status, 'captured');
     assert.ok(timedOut.probe.durationMs >= 0);
     assert.equal(timedOut.probe.snapshot.timeOrigin, 1);
     assert.deepEqual(timedOut.probe.snapshot.wdioResults, [{ key: '__wdio_exec_fixture', settled: true }]);
     assert.equal(events().filter((e) => e.path === '/wdio/eval').length, 1);
     assert.deepEqual(app.startupState().snapshotTimeouts, app.snapshotTimeouts);
+  });
+});
+
+test('a snapshot timeout at the deadline is recorded, not probed, and rethrown', async () => {
+  await withStartupFixture({}, async (app, events) => {
+    await app.start();
+    const probes = events().filter((e) => e.path === '/wdio/eval').length;
+    const error = new Error('WebDriverError: Request timed out! when running "execute/sync"');
+    await assert.rejects(app.snapshotTimedOut(error, Date.now() - 1), (thrown) => thrown === error);
+    assert.equal(app.snapshotTimeouts.length, 1);
+    const [timedOut] = app.snapshotTimeouts;
+    assert.equal(timedOut.phase, 'ready');
+    assert.ok(timedOut.atMs >= 0);
+    assert.equal(timedOut.retrying, false);
+    assert.equal(timedOut.probe, undefined);
+    assert.equal(events().filter((e) => e.path === '/wdio/eval').length, probes);
   });
 });
 
