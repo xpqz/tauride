@@ -6,6 +6,9 @@ const test = require('node:test');
 const { copyInstallation, startInterpreter } = require('../tools/zf-serve');
 const { writeLauncher, freePort } = require('./support/zf-fixture');
 
+// The fixture launcher is a script run through its shebang line.
+const skip = process.platform === 'win32' && 'the fixture launcher needs a shebang line';
+
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'zf-serve-test-'));
 
 test('copyInstallation copies all but RIDEapp and links RIDEapp to the bundle', (t) => {
@@ -28,7 +31,7 @@ test('copyInstallation copies all but RIDEapp and links RIDEapp to the bundle', 
   assert.ok(!fs.existsSync(copy.dir));
 });
 
-test('startInterpreter resolves once the launcher serves and stop ends it', async (t) => {
+test('startInterpreter resolves once the launcher serves and stop ends it', { skip }, async (t) => {
   const root = tmp();
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const launcher = writeLauncher(root);
@@ -42,7 +45,7 @@ test('startInterpreter resolves once the launcher serves and stop ends it', asyn
   await assert.rejects(fetch(apl.base));
 });
 
-test('startInterpreter rejects a launcher that cannot be run', async (t) => {
+test('startInterpreter rejects a launcher that cannot be run', { skip }, async (t) => {
   const root = tmp();
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const launcher = writeLauncher(root, 0o644);
