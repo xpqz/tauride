@@ -502,7 +502,6 @@ pub async fn proc_spawn<R: Runtime>(
     }
     let io = opts.stdio.unwrap_or_default();
     cmd.stdin(stdio(io.first())).stdout(stdio(io.get(1))).stderr(stdio(io.get(2)));
-    // A detached spawn runs in a new process group led by its supervisor.
     // The webview's id starts with the label of the window that spawned it.
     #[cfg_attr(not(unix), allow(unused_variables))]
     let session = id.split_once(':').map(|(label, _)| crate::win::session_of(crate::win::id_of(label)));
@@ -531,7 +530,7 @@ pub async fn proc_spawn<R: Runtime>(
         (child, None)
     };
     #[cfg(not(unix))]
-    let (mut child, group) = {
+    let mut child = {
         let mut child = cmd.spawn().map_err(|e| spawn_err(&e, &exe))?;
         let pid = child.id().unwrap_or(0);
         #[cfg(windows)]
@@ -539,7 +538,7 @@ pub async fn proc_spawn<R: Runtime>(
             job::adopt(process as _, pid);
         }
         app.state::<Procs>().insert(&id, pid, None, child.stdin.take());
-        (child, None::<i32>)
+        child
     };
     let pid = child.id().unwrap_or(0);
 
