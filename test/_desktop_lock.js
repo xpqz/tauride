@@ -16,7 +16,10 @@ const RUN_SERIALLY = 'Run UI test files with `npm test -- <files>`, which runs o
 const BASE_PORT = 47613;
 function lockPort(env = process.env, platform = process.platform) {
   if (env.TAURIDE_UI_APP_LOCK_PORT !== undefined) return Number(env.TAURIDE_UI_APP_LOCK_PORT);
-  const display = platform === 'linux' && (env.WAYLAND_DISPLAY || env.DISPLAY);
+  // GTK opens a Wayland window when WAYLAND_DISPLAY is set, unless
+  // GDK_BACKEND=x11 sends it to the X display.
+  const wayland = env.GDK_BACKEND !== 'x11' && env.WAYLAND_DISPLAY;
+  const display = platform === 'linux' && (wayland || env.DISPLAY);
   if (!display) return BASE_PORT;
   let hash = 0;
   for (const ch of display) hash = (hash * 31 + ch.charCodeAt(0)) % 997;
