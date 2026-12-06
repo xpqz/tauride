@@ -291,20 +291,24 @@ impl Procs {
     /// whose parent has gone can no longer be found by parent; tracked groups
     /// also reach members whose leader has already exited. Dyalog serving RIDE
     /// ignores SIGTERM (and SIGHUP and SIGINT), so whatever is left after a
-    /// moment gets SIGKILL: with the app gone nothing can reach it. A tracked
-    /// group id is reserved by its supervisor, which ignores SIGTERM, so the
-    /// wait covers the process trees and every group gets SIGKILL after it.
+    /// moment gets SIGKILL: with the app gone nothing can reach it. The groups
+    /// are taken out of the table with their supervisors first, so that
+    /// `release_group` cannot reap a supervisor, and free its group id, while
+    /// the group is still to be signalled. A supervisor ignores SIGTERM, so
+    /// the wait covers the process trees; every group gets SIGKILL after it,
+    /// and only then are the supervisors reaped.
     #[cfg(unix)]
     fn reap(&self) {
         let mut pids = Vec::new();
         for spawned in self.running.lock().unwrap().values() {
             tree(spawned.pid, &mut pids);
         }
-        let groups: Vec<i32> = self.groups.lock().unwrap().keys().copied().collect();
-        if pids.is_empty() && groups.is_empty() {
+        let supervisors: Vec<(i32, Supervisor)> = self.groups.lock().unwrap().drain().collect();
+        if pids.is_empty() && supervisors.is_empty() {
             return;
         }
-        for p in pids.iter().copied().chain(groups.iter().map(|&g| -g)) {
+        let groups: Vec<i32> = supervisors.iter().map(|(g, _)| -g).collect();
+        for &p in pids.iter().chain(&groups) {
             unsafe { libc::kill(p, libc::SIGTERM) };
         }
         let alive = |p: i32| unsafe { libc::kill(p, 0) } == 0;
@@ -312,9 +316,14 @@ impl Procs {
         while std::time::Instant::now() < deadline && pids.iter().any(|&p| alive(p)) {
             std::thread::sleep(std::time::Duration::from_millis(50));
         }
-        for p in pids.iter().copied().filter(|&p| alive(p)).chain(groups.iter().map(|&g| -g)) {
+        for p in pids.iter().copied().filter(|&p| alive(p)).chain(groups) {
             unsafe { libc::kill(p, libc::SIGKILL) };
         }
+        // Each supervisor was in a group that has just had SIGKILL.
+        for (_, mut supervisor) in supervisors {
+            let _ = supervisor.child.wait();
+        }
+        self.record();
     }
 }
 
@@ -682,6 +691,20 @@ mod tests {
         (child, member, cleanup)
     }
 
+    /// A process in a group of its own that ignores SIGTERM, once it does.
+    fn ignoring_term() -> (std::process::Child, Cleanup) {
+        let mut child = std::process::Command::new("/bin/sh")
+            .args(["-c", "trap '' TERM; echo ready; while :; do sleep 1; done"])
+            .stdout(Stdio::piped())
+            .process_group(0)
+            .spawn()
+            .unwrap();
+        let mut line = String::new();
+        BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).unwrap();
+        let cleanup = Cleanup(child.id() as i32);
+        (child, cleanup)
+    }
+
     /// A leader launched by `procs` into a supervised group: the leader, the
     /// group id and the member.
     fn supervised(procs: &Procs, leader: &str, member: &str) -> (std::process::Child, i32, i32, Cleanup) {
@@ -723,6 +746,27 @@ mod tests {
         assert!(alive(member), "the member outlives its leader");
         procs.reap();
         assert!(gone_within(member, Duration::from_secs(3)), "reap ends a member that ignores SIGTERM");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_group_that_empties_during_shutdown_keeps_its_supervisor_until_the_last_signal() {
+        let procs = std::sync::Arc::new(Procs::default());
+        let (mut leader, group, member, _cleanup) = supervised(&procs, "exit 0", "sleep 600");
+        leader.wait().unwrap();
+        // A spawned process that ignores SIGTERM keeps reap in its grace period.
+        let (mut stubborn, _stubborn_cleanup) = ignoring_term();
+        procs.insert("p1", stubborn.id(), None, None);
+        let reaping = procs.clone();
+        let reap = tokio::task::spawn_blocking(move || reaping.reap());
+        // SIGTERM ends the member, which leaves the group empty.
+        assert!(gone_within(member, Duration::from_secs(3)));
+        procs.release_group(group).await;
+        assert!(!reap.is_finished(), "reap is still in its grace period");
+        assert!(!gone_within(group, Duration::from_millis(200)), "the supervisor is not released while reap holds its group");
+        assert!(!reap.is_finished(), "the supervisor lived until reap's last signal");
+        tokio::time::timeout(Duration::from_secs(5), reap).await.unwrap().unwrap();
+        assert!(!alive(group), "reap ends and reaps the supervisor after its last signal");
+        stubborn.wait().unwrap();
     }
 
     #[test]
