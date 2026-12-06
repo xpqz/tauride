@@ -60,6 +60,18 @@ There, set `RIDE_TEST_DYALOG=/usr/local/bin/dyalog` to use the Dyalog app's inte
     npm run test:layout
     npm run test:unit
 
+`npm run test:zf` runs the same suite against zero-footprint Ride: it builds the
+browser-only bundle (`npm run build:zf`), then runs AVA with `RIDE_TEST_TARGET=zf`.
+`test/_zf.js` then stands in for `TauriApplication`: a Dyalog interpreter serves
+the bundle on loopback and headless Chrome, driven through Playwright, loads it.
+It needs the interpreter described above and Chrome (`CHROME` names an
+executable otherwise). Arguments select test files, as for `npm test`. The run
+fails if fewer tests pass than `ZF_MIN_PASSED` in `tools/test-zf.js`. In
+`test/_target.js`, `tauriOnly(test)` skips a test under this target because it
+needs native windows, menus, dialogs, processes, OS focus or Tauri commands, and
+`zfFailing(test)` marks a test that fails under it because of a filed
+zero-footprint bug, named in a comment; it passes again once the bug is fixed.
+
 `lint` runs ESLint (`.eslintrc.json`, airbnb) over `src/`, `tauri/`, `tools/`,
 `tests-node/` and `test/` and fails on any problem, warnings included, and on an
 `eslint-disable` directive that no longer suppresses anything. `lib/`, `_/`,

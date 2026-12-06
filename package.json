@@ -9,6 +9,7 @@
     "css": "grunt less",
     "test": "node tools/test-tauri.js",
     "test:layout": "node tools/test-tauri.js test/layout-walk.js test/layout-matrix.js test/layout-gestures.js test/layout-regressions.js",
+    "test:zf": "node tools/test-zf.js",
     "test:unit": "node --test tests-node/*.js",
     "coverage:unit": "c8 node --test tests-node/*.js && node tools/lcov-summary.js _/coverage/unit/lcov.info",
     "coverage:rust": "cargo llvm-cov --locked --features ui-tests --lib --manifest-path src-tauri/Cargo.toml --lcov --output-path src-tauri/target/lcov.info && node tools/lcov-summary.js src-tauri/target/lcov.info src-tauri/src",

@@ -7,6 +7,7 @@ const { promisify } = require('node:util');
 const { StringDecoder } = require('node:string_decoder');
 const processes = require('./_processes');
 const { DesktopLock } = require('./_desktop_lock');
+const { target: testTarget } = require('./_target');
 
 const root = path.resolve(__dirname, '..');
 const delay = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -659,11 +660,14 @@ class TauriApplication {
 // One app at a time on this desktop, across every harness process.
 TauriApplication.desktopLock = new DesktopLock();
 
-for (const signal of ['SIGINT', 'SIGTERM']) {
-  process.once(signal, async () => {
-    await Promise.all([...active].map((app) => app.stop()));
-    process.exit(signal === 'SIGINT' ? 130 : 143);
-  });
+// Under the zero-footprint target only test/_zf.js handles signals.
+if (testTarget !== 'zf') {
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    process.once(signal, async () => {
+      await Promise.all([...active].map((app) => app.stop()));
+      process.exit(signal === 'SIGINT' ? 130 : 143);
+    });
+  }
 }
 
 async function readClipboard() {
@@ -674,8 +678,19 @@ async function readClipboard() {
 }
 TauriApplication.prototype.readClipboard = readClipboard;
 
+let Application = TauriApplication;
+if (testTarget === 'zf') {
+  // eslint-disable-next-line global-require -- only the zero-footprint target loads it
+  ({ ZfApplication: Application } = require('./_zf'));
+  // Chrome would keep the AVA process alive after the last test.
+  try {
+    // eslint-disable-next-line global-require -- AVA is absent outside a test run
+    require('ava').after.always(() => Application.shutdown());
+  } catch (_) { /* not inside an AVA test file */ }
+}
+
 module.exports = {
-  TauriApplication,
+  TauriApplication: Application,
   resolveDyalog,
   binaryPath,
   binaryArgs,

@@ -1,0 +1,43 @@
+// Runs the UI suite against zero-footprint Ride in Chrome (RIDE_TEST_TARGET=zf).
+const path = require('path');
+const { spawn, spawnSync } = require('child_process');
+
+// The fewest passing tests that counts as a run; fewer means tests were lost.
+const ZF_MIN_PASSED = 0;
+
+const root = path.resolve(__dirname, '..');
+const testArgs = process.argv.slice(2);
+
+const build = spawnSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'build:zf'], {
+  cwd: root, stdio: 'inherit', shell: process.platform === 'win32',
+});
+if (build.error || build.status !== 0) {
+  if (build.error) console.error(build.error.message);
+  process.exit(build.status || 1);
+}
+
+const ava = spawn(process.execPath, [path.join(path.dirname(require.resolve('ava')), 'cli.mjs'), '--serial', '--concurrency=1', '--no-worker-threads', '--timeout=60s',
+  ...(testArgs.length ? testArgs : ['test/*.js'])], {
+  cwd: root,
+  env: { ...process.env, RIDE_TEST_TARGET: 'zf' },
+  stdio: ['inherit', 'pipe', 'pipe'],
+});
+
+let output = '';
+const tee = (stream, sink) => stream.on('data', (d) => { output += d; sink.write(d); });
+tee(ava.stdout, process.stdout);
+tee(ava.stderr, process.stderr);
+
+ava.on('error', (e) => { console.error(e.message); process.exit(1); });
+ava.on('close', (status, signal) => {
+  if (signal) process.exit(1);
+  const m = /(\d+) tests? passed/.exec(output);
+  const passed = m ? Number(m[1]) : 0;
+  if (status === 0 && passed < ZF_MIN_PASSED) {
+    console.error(`zf: ${passed} tests passed, fewer than the floor of ${ZF_MIN_PASSED}`);
+    process.exit(1);
+  }
+  console.log(`zf: ${passed} tests passed (floor ${ZF_MIN_PASSED})`);
+  process.exit(status);
+});
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => ava.kill(signal));

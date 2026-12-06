@@ -52,11 +52,11 @@ const installHooks = () => {
     interpreters.forEach((apl) => apl.stop());
     if (copy) copy.remove();
   });
-  // The interpreters are ended at once, so a second signal during the
-  // asynchronous shutdown cannot leave them running.
+  // The interpreters are ended at once, so a second signal can exit without
+  // waiting for the asynchronous shutdown.
   let signalled;
   const onSignal = async (signal) => {
-    if (signalled) return;
+    if (signalled) process.exit(signal === 'SIGINT' ? 130 : 143);
     signalled = true;
     interpreters.forEach((apl) => apl.stop());
     await ZfApplication.shutdown(); // eslint-disable-line no-use-before-define
