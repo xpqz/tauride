@@ -3,6 +3,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const test = require('node:test');
 const vm = require('node:vm');
+const ideCore = require('../src/ide_core');
 
 const source = fs.readFileSync('src/ide.js', 'utf8');
 const extract = (start, end) => source.slice(
@@ -55,7 +56,7 @@ function dialogs(ide = { saveRequests: new Map() }) {
       },
     },
   };
-  const handler = vm.runInNewContext(`({${extract('    OptionsDialog(x) {', '    StringDialog(x) {')}}).OptionsDialog`, { ide, D });
+  const handler = ideCore.dialogHandlers({ ide, D }).OptionsDialog;
   return {
     ide, shown, sent, handler,
   };
@@ -88,7 +89,7 @@ test('save explanation reaches only one corresponding editor reply', () => {
     d.handler({
       title: 'Dyalog APL', text: "Can't Fix", options: ['OK'], type: 4, token: 1,
     });
-    const reply = vm.runInNewContext(`({${extract('    ReplySaveChanges(x) {', '    CloseWindow(x) {')}}).ReplySaveChanges`, { ide });
+    const reply = ideCore.windowHandlers({ ide, $: {} }).ReplySaveChanges;
     for (let win = 1; win <= count; win++) reply({ win, err: 1 });
     assert.deepEqual(replies, count === 1 ? [[1, 1, true]] : [[1, 1, false], [2, 1, false]]);
     assert.equal(ide.saveRequests.size, 0);
@@ -158,9 +159,9 @@ test('an interrupted transfer retains cleanup until it is sent', () => {
   const s = session();
   s.ide.wins = { 0: { focus() {} } };
   s.ide.exec(['∇ Fn arg', '[1] ⍝comment', '∇']);
-  const error = vm.runInNewContext(`({${extract('    HadError() {', '    GotoWindow(x) {')}}).HadError`, {
-    ide: s.ide, setTimeout: () => 1,
-  });
+  const error = ideCore.sessionHandlers({
+    ide: s.ide, D: s.D, setTimeout: () => 1,
+  }).HadError;
   error();
   assert.equal(s.ide.pending.length, 1);
   assert.equal(s.ide.pasteSources.size, 1);

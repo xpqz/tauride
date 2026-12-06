@@ -4,9 +4,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const ideCore = require('../src/ide_core');
 
 const root = process.env.TAURIDE_TEST_ROOT || path.resolve(__dirname, '..');
+// eslint-disable-next-line import/no-dynamic-require -- the root comes from the environment
+const ideCore = require(path.resolve(root, 'src', 'ide_core.js'));
 const source = fs.readFileSync(path.join(root, 'src/ide.js'), 'utf8');
 
 function load() {
@@ -43,15 +44,13 @@ function load() {
   };
   ide.wins = { 0: se };
   context.ide = ide;
-  function handler(name, next) {
-    const begin = source.indexOf(`    ${name}(`);
-    const finish = source.indexOf(`    ${next}(`, begin);
-    return vm.runInContext(`({${source.slice(begin, finish)}}).${name}`, context);
-  }
+  const session = ideCore.sessionHandlers({
+    ide, D, eachWin: context.eachWin, setTimeout() {}, clearTimeout() {},
+  });
   const handlers = {
-    Identify: handler('Identify', 'ReplyIdentify'),
-    SetPromptType: handler('SetPromptType', 'HadError'),
-    HadError: handler('HadError', 'GotoWindow'),
+    Identify: session.Identify,
+    SetPromptType: session.SetPromptType,
+    HadError: session.HadError,
     UnknownCommand: ideCore.statusHandlers({
       ide, D, I, toggleStats() {}, updMenu() {}, toastr: { warning() {} },
     }).UnknownCommand,

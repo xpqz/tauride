@@ -3,9 +3,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const ideCore = require('../src/ide_core');
 
 const root = process.env.TAURIDE_TEST_ROOT || path.resolve(__dirname, '..');
+// eslint-disable-next-line import/no-dynamic-require -- the root comes from the environment
+const ideCore = require(path.resolve(root, 'src', 'ide_core.js'));
 const source = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 
 function load(timers = {}) {
@@ -52,9 +53,9 @@ function load(timers = {}) {
   const km = source('src/km.js');
   D.commands = vm.runInContext(`({${km.slice(km.indexOf('    CAM()'), km.indexOf('    CAW()'))}})`, context);
   D.ide = { wins: {}, promptType: 1 };
-  const ideSource = source('src/ide.js');
-  context.ide = D.ide;
-  const clearReply = vm.runInContext(`({${ideSource.slice(ideSource.indexOf('    ReplyClearTraceStopMonitor('), ideSource.indexOf('    ReplyGetSIStack('))}})`, context).ReplyClearTraceStopMonitor;
+  const { ReplyClearTraceStopMonitor: clearReply } = ideCore.windowHandlers({
+    ide: D.ide, $: context.$,
+  });
   const { UnknownCommand: unknown } = ideCore.statusHandlers({
     ide: D.ide, D, I: {}, toggleStats() {}, updMenu() {}, toastr: context.toastr,
   });

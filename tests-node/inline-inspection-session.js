@@ -6,6 +6,8 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const root = process.env.TAURIDE_TEST_ROOT || path.resolve(__dirname, '..');
+// eslint-disable-next-line import/no-dynamic-require -- the root comes from the environment
+const ideCore = require(path.resolve(root, 'src', 'ide_core.js'));
 const source = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const plain = (x) => JSON.parse(JSON.stringify(x));
 
@@ -213,7 +215,7 @@ for (const echo of ['EchoInput', 'AppendSessionOutput']) {
     // Preservation applies for the entire inspection command, including output and prompt changes.
     se.preserveDraft = true;
     se.prompt(0);
-    if (echo === 'EchoInput') api.handler('EchoInput', 'SetPromptType')({ input: ']IT.Left\n' });
+    if (echo === 'EchoInput') api.handler('EchoInput', 'GotoWindow')({ input: ']IT.Left\n' });
     else se.add([{ text: ']IT.Left\n', type: 14, group: 0 }]);
     se.add([{ text: 'inspection output\n', type: 1, group: 0 }]);
     se.prompt(1);
@@ -264,15 +266,12 @@ test('inspection dispatch protects and releases the draft across the real prompt
   api.ide.openInlineInspection('Left', ed.me);
   assert.equal(se.preserveDraft, true);
   // The handler uses constructor-local fanout; supply the same fanout in this isolated harness.
-  const text = source('src/ide.js');
-  const start = text.indexOf('    SetPromptType(');
-  const end = text.indexOf('    HadError(', start);
-  const applyPrompt = vm.runInNewContext(`({${text.slice(start, end)}}).SetPromptType`, {
+  const applyPrompt = ideCore.sessionHandlers({
     ide: api.ide, D: api.D, eachWin: (f) => f(se), monaco: { Range: api.Range }, setTimeout() {},
-  });
+  }).SetPromptType;
   api.ide.updateInputState = () => {};
   applyPrompt({ type: 0 });
-  api.handler('EchoInput', 'SetPromptType')({ input: ']IT.Left\n' });
+  api.handler('EchoInput', 'GotoWindow')({ input: ']IT.Left\n' });
   applyPrompt({ type: 1 });
   assert.equal(se.me.getValue().split('\n')[0], '      changed history');
   assert.equal(se.me.getValue().split('\n').at(-1), '      ⍝ unsent draft');
@@ -383,7 +382,7 @@ test('floating commands reach the owning server guard and retain authoritative p
   });
   assert.equal(api.ide.canInspectInline(), true, 'main tracks ranged highlights sent to the proxy');
   proxy.update = () => {};
-  api.handler('UpdateWindow', 'ReplySaveChanges')({ token: 7, entityType: 1, special_window: 19 });
+  api.handler('UpdateWindow', 'CloseWindow')({ token: 7, entityType: 1, special_window: 19 });
   assert.equal(proxy.specialWindow, 19);
 });
 
@@ -454,7 +453,7 @@ test('existing ide.exec inspection commands preserve drafts through the authorit
     api.ide.exec([command], 0);
     assert.equal(se.preserveDraft, true);
     se.prompt(0);
-    api.handler('EchoInput', 'SetPromptType')({ input: `${command}\n` });
+    api.handler('EchoInput', 'GotoWindow')({ input: `${command}\n` });
     se.prompt(1);
     assert.equal(se.me.getValue().split('\n')[0], '      changed history');
     assert.equal(se.me.getValue().split('\n').at(-1), '      ⍝ unsent draft');
