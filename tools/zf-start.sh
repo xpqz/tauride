@@ -7,10 +7,10 @@
 # Dyalog serves the RIDEapp directory beside the real path of its binary, so the
 # installation is copied once per checkout, without RIDEapp, to
 # ~/.cache/tauride-zf/<version>-<key>, and RIDEapp there links to this
-# checkout's _/zf. The bundle is built first if it is missing. The interpreter
-# runs in the foreground, with this terminal as its stdin (it needs an open
-# stdin for ⍞ and multiline input); stop it with )off in the Session or Ctrl-C
-# here. --public listens on every interface instead of 127.0.0.1 only.
+# checkout's _/zf, which is rebuilt on every start. The interpreter runs in
+# the foreground, with this terminal as its stdin (it needs an open stdin for ⍞
+# and multiline input). Stop it with )off, in the browser or here: Ctrl-C only
+# interrupts APL. --public listens on every interface instead of 127.0.0.1 only.
 set -eu
 
 port=8080
@@ -37,7 +37,19 @@ echo "zf-start: using $dyalog"
 launcher=$(node -e 'console.log(require("fs").realpathSync(process.argv[1]))' "$dyalog")
 install=$(dirname "$launcher")
 
-[ -f "$root/_/zf/index.html" ] || (cd "$root" && npm run build:zf)
+# One server per checkout: the build replaces _/zf, which a running server
+# reads. fd 9 holds an flock on the lock file and is inherited through exec by
+# the interpreter, so the kernel releases the lock when the server ends.
+lock="$root/_/zf-start.lock"
+mkdir -p "$root/_"
+exec 9>>"$lock"
+if ! perl -e 'use Fcntl ":flock"; open(my $f, ">&=", 9) or exit 2; flock($f, LOCK_EX | LOCK_NB) or exit 1'; then
+  echo "zf-start: this checkout is already serving (pid $(cat "$lock")); )off it or use another checkout" >&2
+  exit 1
+fi
+echo $$ > "$lock"
+(cd "$root" && npm run -s build:zf >/dev/null)
+commit=$(git -C "$root" describe --always --dirty 2>/dev/null || echo unknown)
 
 # One copy per installation and checkout: a running interpreter serves its
 # RIDEapp link, so another checkout must not repoint it. The copy is made in a
@@ -77,6 +89,6 @@ if [ -n "$open_browser" ]; then
     echo "zf-start: $url did not answer; not opening the browser" >&2
   ) &
 fi
-echo "zf-start: serving $root/_/zf at $url (Ctrl-C or )off to stop)"
+echo "zf-start: serving $root/_/zf ($commit) at $url; )off to stop"
 cd "$copy"
 ENABLE_CEF=0 RIDE_INIT="HTTP:$host:$port" exec "$copy/$(basename "$launcher")" +s -q

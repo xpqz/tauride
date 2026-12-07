@@ -428,12 +428,13 @@ UI suite against a real interpreter (`npm run test:zf`), is blocking. To look at
 page by hand, do the same setup and open `http://localhost:<port>` in a
 browser.
 
-`tools/zf-start.sh` does all of this in one command: it builds the bundle if
-it is missing, copies the installation once per checkout to
+`tools/zf-start.sh` does all of this in one command: it rebuilds the bundle,
+copies the installation once per checkout to
 `~/.cache/tauride-zf`, so two checkouts can serve at once, serves
 the bundle on `127.0.0.1:8080` (`--port`, `--public` for every interface),
 opens the browser and runs the interpreter in the foreground. On macOS it uses
-the Dyalog app's `/usr/local/bin/dyalog` unless `--dyalog` names another.
+the Dyalog app's `/usr/local/bin/dyalog` unless `--dyalog` names another. Stop
+it with `)off`; Ctrl-C only interrupts APL.
 
 An interpreter serving zero-footprint Ride needs a terminal or an open stdin.
 With stdin on `/dev/null` or a closed pipe (a systemd service,
