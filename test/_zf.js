@@ -336,7 +336,11 @@ class ZfApplication {
         // Once per tab, so a reload keeps what the page has since stored.
         await this.context.addInitScript((stored) => {
           if (sessionStorage.getItem('zf-prefs')) return;
-          Object.entries(stored).forEach(([k, v]) => { localStorage.setItem(k, String(v)); });
+          // As prefs.json holds them under Tauri: a string as is, any other
+          // value as JSON.
+          Object.entries(stored).forEach(([k, v]) => {
+            localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v));
+          });
           sessionStorage.setItem('zf-prefs', '1');
         }, prefs);
       }

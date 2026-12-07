@@ -51,7 +51,7 @@ test('ZfApplication', { skip }, async (t) => {
   t.after(() => ZfApplication.shutdown());
   assert.equal(ZfApplication.zf, true);
 
-  const app = new ZfApplication({ prefs: { sqp: '0', foo: 'bar' } });
+  const app = new ZfApplication({ prefs: { sqp: '0', foo: 'bar', editWins: { x: 1 } } });
   const { client } = await Promise.all([app.start(), app.start()]).then(([a, b]) => {
     assert.equal(a, app);
     assert.equal(b, app);
@@ -75,8 +75,8 @@ test('ZfApplication', { skip }, async (t) => {
     assert.equal(client.zf, true);
   });
 
-  await t.test('prefs are in localStorage when the page starts', async () => {
-    assert.deepEqual(JSON.parse(await client.execute(() => window.prefsAtStart)), { sqp: '0', foo: 'bar' });
+  await t.test('prefs are in localStorage when the page starts, other than strings as JSON', async () => {
+    assert.deepEqual(JSON.parse(await client.execute(() => window.prefsAtStart)), { sqp: '0', foo: 'bar', editWins: '{"x":1}' });
   });
 
   await t.test('output holds page console lines', () => {
