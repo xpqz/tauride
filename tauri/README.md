@@ -65,7 +65,11 @@ browser-only bundle (`npm run build:zf`), then runs AVA with `RIDE_TEST_TARGET=z
 `test/_zf.js` then stands in for `TauriApplication`: a Dyalog interpreter serves
 the bundle on loopback and headless Chrome, driven through Playwright, loads it.
 It needs the interpreter described above and Chrome (`CHROME` names an
-executable otherwise). Arguments select test files, as for `npm test`. A run
+executable otherwise). It runs on macOS and Linux only for now:
+`tools/zf-serve.js` points the interpreter at the bundle through a directory
+symlink and ends it by killing its process group. Arguments select test files,
+as for `npm test`; an AVA flag that takes a value must be written
+`--flag=value`, since in `--match foo` the `foo` is taken as a file. A run
 of the whole suite fails if fewer tests pass than `ZF_MIN_PASSED` in
 `tools/test-zf.js`. Under this target the input helpers in `test/_utils.js`
 (`keys`, `click`, `moveTo`, `drag`) use Playwright's page keyboard and mouse, with
