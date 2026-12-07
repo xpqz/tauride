@@ -158,4 +158,12 @@ test('ZfApplication', { skip }, async (t) => {
       assert.throws(() => new ZfApplication(options), { message: 'zero-footprint Ride has no connection screen' });
     }
   });
+
+  await t.test('options it cannot honour throw', () => {
+    for (const [options, name] of [[{ noSession: true }, 'noSession'], [{ interpreter: false }, 'interpreter: false'],
+      [{ expectStartupDialog: /x/ }, 'expectStartupDialog'], [{ RIDE_SPAWN: '/bin/dyalog' }, 'RIDE_SPAWN']]) {
+      assert.throws(() => new ZfApplication(options), { message: `zero-footprint Ride cannot honour ${name}; gate the test with tauriOnly` });
+    }
+    assert.doesNotThrow(() => new ZfApplication({ src: 'se', interpreter: true }));
+  });
 });

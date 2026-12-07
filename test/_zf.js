@@ -280,6 +280,17 @@ class ZfApplication {
     if (options.src === 'cn' || options.RIDE_CONNECT !== undefined || options.connections) {
       throw new Error('zero-footprint Ride has no connection screen');
     }
+    // The page always has the serving interpreter's session, and native
+    // dialogs and spawned interpreters do not exist in it.
+    const unsupported = [
+      ['noSession', options.noSession],
+      ['interpreter: false', options.interpreter === false],
+      ['expectStartupDialog', options.expectStartupDialog !== undefined],
+      ['RIDE_SPAWN', options.RIDE_SPAWN !== undefined],
+    ].filter(([, given]) => given).map(([name]) => name);
+    if (unsupported.length) {
+      throw new Error(`zero-footprint Ride cannot honour ${unsupported.join(', ')}; gate the test with tauriOnly`);
+    }
     this.options = options;
     this.interpreterOutput = '';
     this.pageOutput = '';
