@@ -753,6 +753,10 @@ D.Se.prototype = {
     // An empty line sent to a ⎕ prompt is evaluated as an empty expression and raises VALUE ERROR
     // instead of asking again, so keep waiting for a value.
     if (se.promptType === 2 && es.every((x) => /^\s*$/.test(x))) return;
+    // Traced, a blank line at the ready prompt only switches to a tracer (above): the
+    // interpreter answers it with no new prompt, so sending it would leave Ride's
+    // and silent execute's bookkeeping waiting for one.
+    if (trace && se.promptType === 1 && es.every((x) => /^\s*$/.test(x))) return;
     se.undoChanges();
     se.ide.exec(es, trace);
     se.setDecorations();

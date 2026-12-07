@@ -218,4 +218,13 @@ test('Trace line on a blank input line leaves the Session ready for commands (#2
   await c.execute(() => D.commands.TC(D.ide.wins[0].me));
   await new Promise((resolve) => { setTimeout(resolve, 1500); });
   t.true(await c.execute(() => D.ide.canRunOutputCommand()), 'commands that need a ready prompt still run');
+  for (const cmd of ['TC', 'IT']) {
+    await c.execute((x) => D.commands[x](D.ide.wins[0].me), cmd);
+    await new Promise((resolve) => { setTimeout(resolve, 500); });
+    const result = await c.execute(() => Promise.race([
+      D.silex('2+2').then((r) => JSON.stringify(r), (e) => `error ${e.message}`),
+      new Promise((resolve) => { setTimeout(() => resolve('timed out'), 5000); }),
+    ]));
+    t.is(result, '4', `a silent evaluation finishes after ${cmd} on a blank line`);
+  }
 });
