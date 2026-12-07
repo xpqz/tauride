@@ -37,6 +37,20 @@ echo "zf-start: using $dyalog"
 launcher=$(node -e 'console.log(require("fs").realpathSync(process.argv[1]))' "$dyalog")
 install=$(dirname "$launcher")
 
+# One server per checkout: the build replaces _/zf, which a running server
+# reads. The lock holds the pid that becomes the interpreter's (exec keeps it).
+lock="$root/_/zf-start.pid"
+mkdir -p "$root/_"
+if ! (set -C; echo $$ > "$lock") 2>/dev/null; then
+  pid=$(cat "$lock" 2>/dev/null || true)
+  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+    echo "zf-start: this checkout is already serving (pid $pid); )off it or use another checkout" >&2
+    exit 1
+  fi
+  rm -f "$lock"
+  (set -C; echo $$ > "$lock") 2>/dev/null \
+    || { echo "zf-start: another start from this checkout is running" >&2; exit 1; }
+fi
 (cd "$root" && npm run -s build:zf >/dev/null)
 commit=$(git -C "$root" describe --always --dirty 2>/dev/null || echo unknown)
 
