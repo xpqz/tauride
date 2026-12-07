@@ -33,7 +33,8 @@ ava.on('close', (status, signal) => {
   if (signal) process.exit(1);
   const m = /(\d+) tests? passed/.exec(output);
   const passed = m ? Number(m[1]) : 0;
-  if (status === 0 && passed < ZF_MIN_PASSED) {
+  // A run of chosen files is not held to the floor of the whole suite.
+  if (status === 0 && !testArgs.length && passed < ZF_MIN_PASSED) {
     console.error(`zf: ${passed} tests passed, fewer than the floor of ${ZF_MIN_PASSED}`);
     process.exit(1);
   }

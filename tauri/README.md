@@ -65,10 +65,11 @@ browser-only bundle (`npm run build:zf`), then runs AVA with `RIDE_TEST_TARGET=z
 `test/_zf.js` then stands in for `TauriApplication`: a Dyalog interpreter serves
 the bundle on loopback and headless Chrome, driven through Playwright, loads it.
 It needs the interpreter described above and Chrome (`CHROME` names an
-executable otherwise). Arguments select test files, as for `npm test`. The run
-fails if fewer tests pass than `ZF_MIN_PASSED` in `tools/test-zf.js`. In
-`test/_target.js`, `tauriOnly(test)` skips a test under this target because it
-needs native windows, menus, dialogs, processes, OS focus or Tauri commands, and
+executable otherwise). Arguments select test files, as for `npm test`. A run
+of the whole suite fails if fewer tests pass than `ZF_MIN_PASSED` in
+`tools/test-zf.js`. In `test/_target.js`, `tauriOnly(test)` skips a test under
+this target because it needs native input, windows, menus, dialogs, processes,
+OS focus or Tauri commands, and
 `zfFailing(test)` marks a test that fails under it because of a filed
 zero-footprint bug, named in a comment; it passes again once the bug is fixed.
 
