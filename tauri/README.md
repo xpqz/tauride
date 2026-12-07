@@ -413,6 +413,14 @@ UI suite against a real interpreter (`npm run test:zf`), is blocking. To look at
 page by hand, do the same setup and open `http://localhost:<port>` in a
 browser.
 
+An interpreter serving zero-footprint Ride needs a terminal or an open stdin.
+With stdin on `/dev/null` or a closed pipe (a systemd service,
+`nohup … < /dev/null`, a container started without `-i`), Dyalog ends a `⍞`
+answer in NONCE ERROR and runs it as a new line (#265). It also rejects
+ExitMultilineInput at a `∇` prompt (#263). Keep stdin open, for example
+`tail -f /dev/null | dyalog …`. The test harness (`tools/zf-serve.js`) gives
+it a stdin pipe for the same reason.
+
 In this mode only the serving interpreter is available (no New Session),
 preferences live in browser storage, window captions cannot be set, and
 floating Trace/Edit windows are not available (`docs/ride_in_the_browser.md`).
