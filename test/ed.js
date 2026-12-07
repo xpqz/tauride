@@ -506,3 +506,33 @@ test(
     t.pass();
   },
 );
+
+test(
+  'an editor that fails to open does not block the Session (#269)',
+  async (t) => {
+    const c = t.context.app.client;
+    await c.execute(() => {
+      const { open } = D.Ed.prototype;
+      D.Ed.prototype.open = function failingOpen(ee) {
+        if (ee.name === 'nwiBoom') throw new Error('open failed on purpose');
+        return open.call(this, ee);
+      };
+      D.ide.exec(['      )ed nwiBoom'], 0);
+    });
+    await c.waitUntil(
+      () => c.execute(() => Object.values(D.ide.wins).some((w) => w.name === 'nwiBoom')),
+      { timeout: 10000, timeoutMsg: 'no editor window for nwiBoom' },
+    );
+    // The window exists before Monaco is ready and open runs; send only at a ready prompt.
+    await c.waitUntil(
+      () => c.execute(() => D.ide.promptType === 1 && D.ide.quiescent()),
+      { timeout: 10000, timeoutMsg: 'the Session did not return to a ready prompt after the failed open' },
+    );
+    await c.execute(() => D.ide.exec(['      2+2'], 0));
+    await c.waitUntil(
+      async () => (await c.execute(sessionLastLines, 2))[0] === '4',
+      { timeout: 10000, timeoutMsg: 'the Session gave no result after an editor failed to open' },
+    );
+    t.pass();
+  },
+);
