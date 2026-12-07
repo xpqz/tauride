@@ -267,9 +267,13 @@ jobs:
           curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/dyalog.deb" \
             "https://www.dyalog.com/uploads/php/download.dyalog.com/download.php?file=21.0/linux_64_${DYALOG_VERSION}_unicode.x86_64.deb"
 
+      # The package installs /opt/mdyalog/21.0/64/unicode and registers `dyalog`
+      # in /usr/bin through update-alternatives; it asks no licence question.
+      # apt-get update first: the package's dependencies come from the indexes.
       - name: Install Dyalog
         run: |
           echo "${DYALOG_SHA256}  ${RUNNER_TEMP}/dyalog.deb" | sha256sum -c -
+          sudo apt-get update
           sudo apt-get install -y "$RUNNER_TEMP/dyalog.deb"
           command -v dyalog
           dyalog -v 2>&1 | head -3 || true
