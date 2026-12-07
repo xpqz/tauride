@@ -38,10 +38,12 @@ const copyInstallation = (launcher, bundle) => {
 };
 
 // env is added to the interpreter's environment; it cannot change the
-// settings that bind the interpreter to loopback.
+// settings that bind the interpreter to loopback. The interpreter runs in the
+// launcher's directory, so a core file it writes goes with the copy.
 const startInterpreter = async (copy, { port, env = {} }) => {
   const base = `http://127.0.0.1:${port}/`;
   const child = spawn(copy.launcher, ['+s', '-q'], {
+    cwd: path.dirname(copy.launcher),
     env: {
       ...process.env, ...env, ENABLE_CEF: '0', RIDE_INIT: `HTTP:127.0.0.1:${port}`, TRACE_ON_ERROR: '1',
     },

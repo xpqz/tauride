@@ -58,6 +58,12 @@ test('ZfApplication', { skip }, async (t) => {
   });
   const pids = [...app.output.matchAll(/fixture pid (\d+)/g)].map((m) => +m[1]);
 
+  await t.test('the interpreter runs in the installation copy', () => {
+    const cwd = fs.realpathSync(/fixture cwd (.+)/.exec(app.output)[1]);
+    assert.equal(path.dirname(path.dirname(cwd)), fs.realpathSync(os.tmpdir()));
+    assert.match(path.basename(path.dirname(cwd)), /^zf-real-/);
+  });
+
   await t.test('start() called twice starts one interpreter', () => {
     assert.equal(pids.length, 1);
     assert.ok(app.isRunning());

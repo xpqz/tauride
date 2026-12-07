@@ -1,7 +1,7 @@
 // A stand-in for the Dyalog launcher in zero-footprint tests. Like the
 // interpreter, it serves HTTP on the port RIDE_INIT names, from the RIDEapp
 // directory beside it; without that directory every request gets 'ok'. It
-// prints its pid on stdout.
+// prints its pid and working directory on stdout.
 const fs = require('node:fs');
 const net = require('node:net');
 const path = require('node:path');
@@ -19,6 +19,7 @@ require('http').createServer((q, r) => {
   });
 }).listen(port, '127.0.0.1');
 console.log('fixture pid ' + process.pid);
+console.log('fixture cwd ' + process.cwd());
 `;
 
 // Writes the launcher as <dir>/dyalog and returns its path; mode 0o644 makes
