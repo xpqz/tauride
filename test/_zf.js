@@ -75,6 +75,10 @@ const stopInterpreter = (apl) => new Promise((resolve) => {
 
 // WebDriver key code points as Playwright key names. A modifier is held
 // until the end of the sequence, as the Tauri target's ui_test_keys holds it.
+// This map accepts keys that send_keys in src-tauri/src/ui_tests.rs does not
+// (the arrows, Home, End, PageUp, PageDown, Delete, F1 and F3 to F11), and
+// send_keys accepts Return (U+E006), which this map does not; a test uses
+// only keys that both accept.
 const MODIFIERS = {
   '\uE008': 'Shift', '\uE009': 'Control', '\uE00A': 'Alt', '\uE03D': 'Meta',
 };
@@ -127,7 +131,8 @@ const KEY_INTERVAL = 20;
 
 // A letter or digit pressed under a modifier is its physical key, as on the
 // Tauri target, so that Shift gives the shifted character: Playwright types a
-// single-character key name literally.
+// single-character key name literally. Only letters and digits are mapped;
+// another character under Shift is sent unshifted.
 const physicalKey = (key) => {
   if (/^[a-z]$/.test(key)) return `Key${key.toUpperCase()}`;
   if (/^[0-9]$/.test(key)) return `Digit${key}`;

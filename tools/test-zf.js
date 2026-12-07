@@ -33,8 +33,14 @@ tee(ava.stderr, process.stderr);
 ava.on('error', (e) => { console.error(e.message); process.exit(1); });
 ava.on('close', (status, signal) => {
   if (signal) process.exit(1);
+  // AVA prints its "N tests passed" summary only when no test fails, so a run
+  // with failures is counted from its passed-test lines, which exclude known
+  // failures as the summary does.
   const m = /(\d+) tests? passed/.exec(output);
-  const passed = m ? Number(m[1]) : 0;
+  // eslint-disable-next-line no-control-regex -- strips the reporter's colour codes
+  const plain = output.replace(/\x1b\[[0-9;]*m/g, '');
+  const passed = m ? Number(m[1])
+    : (plain.match(/^ *[✔√] (?!\[expected fail\])/gm) || []).length;
   // A run of chosen files is not held to the floor of the whole suite.
   if (status === 0 && !files.length && passed < ZF_MIN_PASSED) {
     console.error(`zf: ${passed} tests passed, fewer than the floor of ${ZF_MIN_PASSED}`);
