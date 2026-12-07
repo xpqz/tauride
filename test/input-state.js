@@ -32,9 +32,6 @@ async function execute(c, text) {
   await c.execute((expression) => D.ide.exec([expression], 0), text);
 }
 
-// Under zero-footprint Ride on macOS this fails: Dyalog crashes on
-// ExitMultilineInput at a ∇ prompt (#263). It is not gated with zfFailing
-// because Linux passes it, and a test.failing that passes fails the run.
 test('input-state-real-interpreter-busy-ready-text-expression-and-multiline', async (t) => {
   const c = t.context.app.client;
   await c.waitUntil(

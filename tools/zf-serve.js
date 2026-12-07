@@ -48,7 +48,9 @@ const startInterpreter = async (copy, { port, env = {} }) => {
       ...process.env, ...env, ENABLE_CEF: '0', RIDE_INIT: `HTTP:127.0.0.1:${port}`, TRACE_ON_ERROR: '1',
     },
     detached: true,
-    stdio: ['ignore', 'pipe', 'pipe'],
+    // A stdin pipe, kept open, as Tauride gives the interpreter: with stdin on
+    // /dev/null a ⍞ answer ends in NONCE ERROR and runs as a new line.
+    stdio: ['pipe', 'pipe', 'pipe'],
   });
   let out = '';
   child.stdout.on('data', (d) => { out += d; });
