@@ -102,8 +102,10 @@
   };
   const ms = (m) => (m.timeout === undefined ? DEFAULT_TIMEOUT : +m.timeout);
   // The timeout the client asked for, for messages: after a settle wait a
-  // handler is given only what is left of it.
-  const asked = (m) => (m.askedTimeout === undefined ? ms(m) : m.askedTimeout);
+  // handler is given only what is left of it. It is kept under a symbol, which
+  // no request can set.
+  const ASKED = Symbol('askedTimeout');
+  const asked = (m) => (m[ASKED] === undefined ? ms(m) : m[ASKED]);
 
   // io: send(frame) to the client; append(lines) to the transcript;
   // transcript() its path; transcriptStatus() -> Promise<{size, rotated}>;
@@ -603,7 +605,7 @@
           if (spec.level === 'control' && level !== 'control') { fail('refused', `${req} needs control`); return; }
           if (!settled) { fail('timeout', `the session was still handling the interpreter's messages after ${timeout} ms`); return; }
           // The handler's own wait gets what is left of the timeout.
-          fields = { ...m, timeout: Math.max(1, deadline - Date.now()), askedTimeout: timeout };
+          fields = { ...m, timeout: Math.max(1, deadline - Date.now()), [ASKED]: timeout };
         }
       } catch (e) {
         if (pendingActions.has(pending)) cancel('closed');

@@ -746,6 +746,16 @@ test('a timeout message names the timeout asked for, not the time left after set
   assert.match(last(io).err.message, /within 200 ms/);
 });
 
+test('a request cannot set the timeout its messages report', async (t) => {
+  const { io, c } = setup(t, 'observe');
+  await req(c, {
+    id: 1, req: 'wait', match: { kind: 'output' }, timeout: 20, askedTimeout: 900,
+  });
+  await new Promise((r) => { setTimeout(r, 60); });
+  assert.equal(last(io).err.code, 'timeout');
+  assert.match(last(io).err.message, /within 20 ms/);
+});
+
 test('interrupt reports the prompt and is never confirmed', async (t) => {
   const asked = [];
   const { io, c } = setup(t, 'control', {
