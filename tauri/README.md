@@ -101,7 +101,9 @@ or interpreter, including session, editor, tokenizer, floating-window IPC and
 app lifecycle checks. CI runs these regressions and the connection-screen cases
 under Xvfb on Linux, and compiles the test app on all three platforms. The `ui-linux`
 job installs a pinned Dyalog package and runs the full interpreter suite and
-`test:layout` under Xvfb, with openbox managing the windows. macOS and Windows run
+`test:layout` under Xvfb, with openbox managing the windows. The `ui-zf` job
+runs `npm run test:zf` against the same package and the runner's Chrome; it is
+non-blocking until it has three green runs on main. macOS and Windows run
 the interpreter suite only where Dyalog is installed.
 
 Without a window manager, an X11 display gives no window focus and does not
@@ -401,7 +403,8 @@ that a core file is removed with the copy, then in headless Chrome:
 - runs a system command;
 - creates, saves and runs a function in the editor;
 - opens the tracer on a `⎕STOP`, closes it and resets.
-CI's ui-linux job runs it against the Dyalog it installs. To look at the
+It is a local check; CI runs the whole UI suite against a real interpreter
+in the `ui-zf` job (`npm run test:zf`). To look at the
 page by hand, do the same setup and open `http://localhost:<port>` in a
 browser.
 

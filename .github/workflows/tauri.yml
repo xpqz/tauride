@@ -225,14 +225,6 @@ jobs:
           mkdir -p ci-diagnostics
           xvfb-run --auto-servernum -s "-screen 0 1920x1200x24" dbus-run-session -- tools/with-wm.sh npm run test:layout 2>&1 | tee ci-diagnostics/ava-layout.log
 
-      # The zero-footprint bundle served by the installed interpreter and
-      # driven in headless Chrome (the zf job checks it against a fake).
-      - name: Zero-footprint Ride against Dyalog
-        if: ${{ !cancelled() }}
-        run: |
-          npm run build:zf
-          node tools/zf-real-smoke.js _/zf
-
       - name: Collect diagnostics
         if: failure()
         run: |
@@ -244,6 +236,62 @@ jobs:
         if: failure()
         with:
           name: ui-linux-diagnostics
+          path: ci-diagnostics
+          if-no-files-found: warn
+
+  # The UI suite against zero-footprint Ride served by a real interpreter and
+  # driven in the runner's preinstalled Chrome (channel: 'chrome'; no browser
+  # is downloaded). Non-blocking until it has three green runs on main.
+  ui-zf:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    continue-on-error: true
+    env:
+      DYALOG_VERSION: 21.0.55109
+      DYALOG_SHA256: 03d9dc2fa22fa434ea91a60a6d3af47674b907bba2db8c0f30b9276c8afe509a
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Cache the Dyalog package
+        id: dyalog-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/dyalog.deb
+          key: dyalog-deb-${{ env.DYALOG_VERSION }}
+
+      - name: Download Dyalog
+        if: steps.dyalog-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/dyalog.deb" \
+            "https://www.dyalog.com/uploads/php/download.dyalog.com/download.php?file=21.0/linux_64_${DYALOG_VERSION}_unicode.x86_64.deb"
+
+      - name: Install Dyalog
+        run: |
+          echo "${DYALOG_SHA256}  ${RUNNER_TEMP}/dyalog.deb" | sha256sum -c -
+          sudo apt-get install -y "$RUNNER_TEMP/dyalog.deb"
+          command -v dyalog
+          dyalog -v 2>&1 | head -3 || true
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+          cache: npm
+
+      # test:zf runs build:zf, which compiles the styles and zips the bundle.
+      - run: npm ci
+
+      - name: Zero-footprint UI suite
+        shell: bash
+        run: |
+          mkdir -p ci-diagnostics
+          RIDE_TEST_DYALOG="$(command -v dyalog)" npm run test:zf 2>&1 | tee ci-diagnostics/ava-zf.log
+
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: ui-zf-diagnostics
           path: ci-diagnostics
           if-no-files-found: warn
 
