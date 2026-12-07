@@ -13,7 +13,7 @@ const {
 const { makeCertificate } = require('./_certs');
 const { tauriOnly } = require('./_target');
 
-const tauriTest = tauriOnly(test);
+const tauriTest = tauriOnly(test, 'connection screen');
 
 const fixtures = path.join(__dirname, 'fixtures', 'ride');
 const connectSession = loadTranscript(path.join(fixtures, 'connect-session.json'));

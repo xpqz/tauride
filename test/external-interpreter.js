@@ -9,7 +9,7 @@ const { tauriOnly } = require('./_target');
 
 // Quit is a physical Cmd-Q or Ctrl-Q, so the window must hold the OS focus.
 const quitTest = process.platform === 'darwin'
-  || (process.platform === 'linux' && focusObservable()) ? tauriOnly(test) : test.skip;
+  || (process.platform === 'linux' && focusObservable()) ? tauriOnly(test, 'process control') : test.skip;
 const quitChord = [process.platform === 'darwin' ? Key.Command : Key.Control, 'q'];
 const delay = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 

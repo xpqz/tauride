@@ -5,13 +5,13 @@ const {
 const { focusObservable } = require('./_layout_driver');
 const { tauriOnly } = require('./_target');
 
-const tauriTest = tauriOnly(test);
+const tauriTest = tauriOnly(test, 'native pointer');
 
 tfw.init({ src: 'se', interpreter: true });
 
 // Pointer commands run everywhere; only the frame test needs a window manager (a title bar).
 const frameTest = ['darwin', 'win32'].includes(process.platform) || process.env.RIDE_TEST_WM
-  ? tauriOnly(test) : test.skip;
+  ? tauriOnly(test, 'window geometry') : test.skip;
 
 async function ready(c) {
   await c.waitUntil(() => c.execute(() => !!(window.D && D.ide && D.ide.promptReceived

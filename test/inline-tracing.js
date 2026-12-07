@@ -4,7 +4,7 @@ const { tfw, keys } = require('./_utils');
 const { tauriOnly } = require('./_target');
 
 tfw.init({ src: 'se', interpreter: true });
-const nativeTest = process.platform === 'darwin' ? tauriOnly(test) : test.skip;
+const nativeTest = process.platform === 'darwin' ? tauriOnly(test, 'native menu') : test.skip;
 const views = [
   ['ITL', 16], ['ITF', 19], ['ITR', 17], ['ITA', 18], ['ITRES', 22],
   ['ITPL', 20], ['ITPF', 24], ['ITPR', 21], ['ITPA', 23],

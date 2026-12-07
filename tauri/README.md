@@ -70,13 +70,14 @@ of the whole suite fails if fewer tests pass than `ZF_MIN_PASSED` in
 `tools/test-zf.js`. Under this target the input helpers in `test/_utils.js`
 (`keys`, `click`, `moveTo`, `drag`) use Playwright's page keyboard and mouse, with
 points in page CSS pixels; a call that needs native frame coordinates or window
-geometry throws. In `test/_target.js`, `tauriOnly(test)` skips a test under
-this target because it needs OS-level input (the native pointer commands, window
-manager shortcuts, frame-relative clicks and drags), native windows, menus,
-dialogs, processes, the OS clipboard, window focus or geometry, or Tauri
-commands, and
-`zfFailing(test)` marks a test that fails under it because of a filed
-zero-footprint bug, named in a comment; it passes again once the bug is fixed.
+geometry throws. In `test/_target.js`, `tauriOnly(test, reason)` skips a test
+under this target because it needs OS-level input (the native pointer commands,
+window manager shortcuts, frame-relative clicks and drags), native windows,
+menus, dialogs, processes, the OS clipboard, window focus or geometry, or Tauri
+commands; `reason` names the main one (`'native menu'`, `'floating windows'`)
+and is required. `zfFailing(test, issue)` marks a test that fails under it
+because of the filed issue numbered `issue`, also required; it passes again once
+the issue is fixed.
 
 `lint` runs ESLint (`.eslintrc.json`, airbnb) over `src/`, `tauri/`, `tools/`,
 `tests-node/` and `test/` and fails on any problem, warnings included, and on an

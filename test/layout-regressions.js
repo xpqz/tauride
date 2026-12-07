@@ -7,7 +7,7 @@ const {
 const { click, drag, parkPointer } = require('./_utils');
 const { tauriOnly } = require('./_target');
 
-const tauriTest = tauriOnly(test);
+const tauriTest = tauriOnly(test, 'window geometry');
 
 const must = (condition, message) => { if (!condition) throw new Error(`precondition: ${message}`); };
 
@@ -191,7 +191,7 @@ const floatingTracerFocus = (withEditor) => async (t) => {
 
 // Without a window manager (Xvfb) the OS focus cannot be observed; the #208
 // fix refocuses only a document that has the OS focus.
-const focusTest = focusObservable() ? tauriOnly(test) : test.skip;
+const focusTest = focusObservable() ? tauriOnly(test, 'OS focus') : test.skip;
 focusTest('#207 a tracer joining the floating window with an editor leaves the OS focus on the main window', floatingTracerFocus(true));
 focusTest('#207 a tracer alone in a new floating window leaves the OS focus on the main window', floatingTracerFocus(false));
 

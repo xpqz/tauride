@@ -7,7 +7,7 @@ const { tfw } = require('./_utils');
 const { tauriOnly } = require('./_target');
 
 const mac = process.platform === 'darwin';
-const levelTest = mac || process.platform === 'linux' ? tauriOnly(test) : test.skip;
+const levelTest = mac || process.platform === 'linux' ? tauriOnly(test, 'Integration socket') : test.skip;
 tfw.init({ src: 'se', interpreter: true });
 
 async function ready(c) {

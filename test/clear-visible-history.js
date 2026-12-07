@@ -2,9 +2,9 @@ const test = require('ava');
 const { tfw } = require('./_utils');
 const { tauriOnly } = require('./_target');
 
-const tauriTest = tauriOnly(test);
+const tauriTest = tauriOnly(test, 'floating windows');
 
-const nativeTest = process.platform === 'darwin' ? tauriOnly(test) : test.skip;
+const nativeTest = process.platform === 'darwin' ? tauriOnly(test, 'native menu') : test.skip;
 
 tfw.init({ src: 'se', interpreter: true });
 

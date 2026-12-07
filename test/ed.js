@@ -5,7 +5,8 @@ const {
 } = require('./_utils');
 const { tauriOnly } = require('./_target');
 
-const tauriTest = tauriOnly(test);
+const clipboardTest = tauriOnly(test, 'OS clipboard');
+const floatingTest = tauriOnly(test, 'floating windows');
 
 tfw.init({ src: 'ed', interpreter: true });
 
@@ -63,7 +64,7 @@ async function copiedText(c, expected, suffix = false) {
 }
 
 // Reads the OS clipboard.
-tauriTest(
+clipboardTest(
   'ed-uses-os-eol',
   async (t) => {
     const { app } = t.context;
@@ -135,7 +136,7 @@ tauriTest(
   },
 );
 
-tauriTest(
+floatingTest(
   'ed-commands-via-pfkeys',
   async (t) => {
     const { app } = t.context;
@@ -335,7 +336,7 @@ async function pfKeyThenSelectAll(c) {
   return text.split(/\r?\n/).map((line) => line.trimStart().replace(/^⍝ +/, '⍝ '));
 }
 
-tauriTest(
+floatingTest(
   'a pf key acts before a key pressed after it, docked and floating',
   async (t) => {
     const c = t.context.app.client;
@@ -382,7 +383,7 @@ const focusedEditorLines = (c) => c.execute(() => Object.values(D.ide.wins)
   .find((w) => w !== D.ide.wins[0] && w.me && w.hasFocus()).me.getValue()
   .split(/\r?\n/).map((line) => line.trimStart().replace(/^⍝ +/, '⍝ ')));
 
-tauriTest(
+floatingTest(
   'a pf key pressed while the interpreter is busy waits for it, docked and floating',
   async (t) => {
     const c = t.context.app.client;

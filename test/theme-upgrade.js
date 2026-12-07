@@ -2,7 +2,7 @@ const test = require('ava');
 const { tfw } = require('./_utils');
 const { tauriOnly } = require('./_target');
 
-const tauriTest = tauriOnly(test);
+const tauriTest = tauriOnly(test, 'native theme');
 
 // prefs.json from before follow-system existed. The harness's own profile
 // ({ sqp: '0' }) is one on Default, which prefs.json stores as no

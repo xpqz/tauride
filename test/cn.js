@@ -4,7 +4,7 @@ const path = require('node:path');
 const { tfw, resolveDyalog, setFieldValue } = require('./_utils');
 const { tauriOnly } = require('./_target');
 
-const tauriTest = tauriOnly(test);
+const tauriTest = tauriOnly(test, 'connection screen');
 
 tfw.init({ src: 'cn' });
 

@@ -2,7 +2,7 @@ const test = require('ava');
 const { TauriApplication } = require('./_tauri');
 const { tauriOnly } = require('./_target');
 
-const tauriTest = tauriOnly(test);
+const tauriTest = tauriOnly(test, 'connection screen');
 
 tauriTest('connection screen opens Preferences on first use without startup helper webviews', async (t) => {
   const app = new TauriApplication({ src: 'cn' });

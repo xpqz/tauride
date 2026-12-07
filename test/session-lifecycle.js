@@ -9,14 +9,14 @@ const { TauriApplication, resolveDyalog } = require('./_tauri');
 const { focusObservable } = require('./_layout_driver');
 const { tauriOnly } = require('./_target');
 
-const tauriTest = tauriOnly(test);
+const tauriTest = tauriOnly(test, 'process control');
 
 // The process-group probe spawns /bin/sh and relies on POSIX process groups.
-const posixTest = process.platform === 'win32' ? test.skip : tauriOnly(test);
-const macTest = process.platform === 'darwin' ? tauriOnly(test) : test.skip;
+const posixTest = process.platform === 'win32' ? test.skip : tauriOnly(test, 'process control');
+const macTest = process.platform === 'darwin' ? tauriOnly(test, 'process control') : test.skip;
 // Quit is a physical Cmd-Q or Ctrl-Q, so the window must hold the OS focus.
 const quitTest = process.platform === 'darwin'
-  || (process.platform === 'linux' && focusObservable()) ? tauriOnly(test) : test.skip;
+  || (process.platform === 'linux' && focusObservable()) ? tauriOnly(test, 'process control') : test.skip;
 const quitChord = [process.platform === 'darwin' ? Key.Command : Key.Control, 'q'];
 // The wrapper test needs a launcher that runs the interpreter as its child,
 // as mapl does; RIDE_TEST_DYALOG may name the interpreter itself.

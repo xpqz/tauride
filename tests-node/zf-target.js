@@ -17,7 +17,7 @@ const inChild = (script, value) => {
 };
 
 const gates = `const t = require(${JSON.stringify(target)}); const base = { skip: 's', failing: 'f' };
-console.log([t.target, t.tauriOnly(base), t.zfFailing(base)].join());`;
+console.log([t.target, t.tauriOnly(base, 'native menu'), t.zfFailing(base, 263)].join());`;
 
 test('without the variable the gates return the test itself', () => {
   assert.equal(inChild(gates), 'tauri,[object Object],[object Object]');
@@ -25,6 +25,17 @@ test('without the variable the gates return the test itself', () => {
 
 test('under zf, tauriOnly skips and zfFailing is expected to fail', () => {
   assert.equal(inChild(gates, 'zf'), 'zf,s,f');
+});
+
+test('the gates throw without a reason or an issue number', () => {
+  const script = `const t = require(${JSON.stringify(target)}); const base = { skip: 's', failing: 'f' };
+const throws = (f) => { try { f(); return false; } catch (_) { return true; } };
+console.log([
+  throws(() => t.tauriOnly(base)), throws(() => t.tauriOnly(base, '')), throws(() => t.tauriOnly(base, '  ')),
+  throws(() => t.zfFailing(base)), throws(() => t.zfFailing(base, '263')), throws(() => t.zfFailing(base, 0)),
+].join());`;
+  assert.equal(inChild(script), 'true,true,true,true,true,true');
+  assert.equal(inChild(script, 'zf'), 'true,true,true,true,true,true');
 });
 
 test('only the zf target makes test/_tauri.js export ZfApplication', () => {

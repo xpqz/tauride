@@ -3,7 +3,7 @@ const { tfw } = require('./_utils');
 const { focusObservable } = require('./_layout_driver');
 const { tauriOnly } = require('./_target');
 
-const tauriTest = tauriOnly(test);
+const tauriTest = tauriOnly(test, 'connection screen');
 
 tfw.init({ src: 'cn' });
 

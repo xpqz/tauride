@@ -2,7 +2,7 @@ const test = require('ava');
 const { tfw } = require('./_utils');
 const { tauriOnly } = require('./_target');
 
-const tauriTest = tauriOnly(test);
+const tauriTest = tauriOnly(test, 'native theme');
 
 // A first run: no prefs.json.
 tfw.init({ src: 'se', interpreter: true, prefs: null });

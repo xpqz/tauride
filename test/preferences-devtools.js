@@ -3,7 +3,7 @@ const { Key } = require('webdriverio');
 const { tfw, keys } = require('./_utils');
 const { tauriOnly } = require('./_target');
 
-const tauriTest = tauriOnly(test);
+const tauriTest = tauriOnly(test, 'DevTools');
 
 tfw.init({ src: 'se', interpreter: true });
 

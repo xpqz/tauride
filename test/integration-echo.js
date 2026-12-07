@@ -7,7 +7,7 @@ const { tfw } = require('./_utils');
 const { connect } = require('../tools/tauride-mcp/tauride-mcp');
 const { tauriOnly } = require('./_target');
 
-const tauriTest = tauriOnly(test);
+const tauriTest = tauriOnly(test, 'Integration socket');
 
 tfw.init({ src: 'se', interpreter: true });
 

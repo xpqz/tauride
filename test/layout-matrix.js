@@ -77,5 +77,5 @@ const runRow = async (t, row) => {
 
 for (const row of matrixRows()) {
   const name = Object.entries(row).map(([k, v]) => `${k}=${v}`).join(' ');
-  tauriOnly(test.serial)(`matrix ${name}`, (t) => runRow(t, row));
+  tauriOnly(test.serial, 'floating windows')(`matrix ${name}`, (t) => runRow(t, row));
 }

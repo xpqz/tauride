@@ -8,7 +8,7 @@ const {
 } = require('./_layout_driver');
 const { tauriOnly } = require('./_target');
 
-const tauriTest = tauriOnly(test);
+const tauriTest = tauriOnly(test, 'floating windows');
 
 // One budget per action, for the smoke steps and for every walk seed.
 const STEP_BUDGET = 10000;

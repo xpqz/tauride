@@ -5,7 +5,7 @@ const {
 } = require('./_utils');
 const { tauriOnly } = require('./_target');
 
-const tauriTest = tauriOnly(test);
+const tauriTest = tauriOnly(test, 'src/cn via nodeRequire');
 
 tfw.init({ src: 'se', interpreter: true });
 

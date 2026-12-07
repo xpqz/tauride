@@ -6,7 +6,7 @@ const test = require('ava');
 const { tfw } = require('./_utils');
 const { tauriOnly } = require('./_target');
 
-const tauriTest = tauriOnly(test);
+const tauriTest = tauriOnly(test, 'helper windows');
 
 tfw.init({ src: 'se', interpreter: true });
 
