@@ -189,6 +189,17 @@ The harness unit tests in `tests-node/ui-harness.js` use it to run a fixture app
 Node script with `RIDE_TEST_BINARY` set to `process.execPath`, which needs no shebang
 or execute bit and so works on Windows.
 
+### Command sweep
+
+`test/command-sweep.js` runs every command in `D.commands` from a ready Session
+prompt, with the dialogs it raises answered in the page, and checks that the Session
+executes `2+2` and returns to a ready prompt, first with what the command opened
+still open and again once that is closed. Commands that cannot run unattended
+(quitting, connecting, file pickers, URLs, the devtools) are listed in `EXCLUDED`
+with the reason; a command added to `D.commands` must be added to the sweep or to
+`EXCLUDED`. All commands share one app, which is restarted after a command that
+leaves the Session busy.
+
 ### Pure modules
 
 Logic that needs neither the DOM nor Tauri lives in modules that load as plain
