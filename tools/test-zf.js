@@ -3,7 +3,7 @@ const path = require('path');
 const { spawn, spawnSync } = require('child_process');
 
 // The fewest passing tests that counts as a run; fewer means tests were lost.
-const ZF_MIN_PASSED = 45;
+const ZF_MIN_PASSED = 258;
 
 const root = path.resolve(__dirname, '..');
 const testArgs = process.argv.slice(2);
