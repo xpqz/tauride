@@ -1,7 +1,10 @@
 const test = require('ava');
 const { tfw } = require('./_utils');
+const { tauriOnly } = require('./_target');
 
-const nativeTest = process.platform === 'darwin' ? test : test.skip;
+const tauriTest = tauriOnly(test);
+
+const nativeTest = process.platform === 'darwin' ? tauriOnly(test) : test.skip;
 
 tfw.init({ src: 'se', interpreter: true });
 
@@ -323,7 +326,7 @@ test('View menu exposes Clear Visible History without a default shortcut', async
   t.regex(menu.item[''], /Clear Visible History/i);
 });
 
-test('clear invoked from a floating tracer leaves that editor and its focus alone', async (t) => {
+tauriTest('clear invoked from a floating tracer leaves that editor and its focus alone', async (t) => {
   const c = t.context.app.client;
   const main = await c.getWindowHandle();
   await runLine(c, "⎕←'session-only-86'", 'session-only-86');

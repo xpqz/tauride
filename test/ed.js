@@ -3,6 +3,11 @@ const { Key } = require('webdriverio');
 const {
   sessionLastLines, tfw, keys, readClipboard,
 } = require('./_utils');
+const { tauriOnly } = require('./_target');
+
+const tauriTest = tauriOnly(test);
+// input: Task 5
+const inputTest = tauriOnly(test);
 
 tfw.init({ src: 'ed', interpreter: true });
 
@@ -59,7 +64,8 @@ async function copiedText(c, expected, suffix = false) {
   return text;
 }
 
-test(
+// input: Task 5; also reads the OS clipboard
+inputTest(
   'ed-uses-os-eol',
   async (t) => {
     const { app } = t.context;
@@ -131,7 +137,7 @@ test(
   },
 );
 
-test(
+tauriTest(
   'ed-commands-via-pfkeys',
   async (t) => {
     const { app } = t.context;
@@ -185,7 +191,7 @@ test(
   },
 );
 
-test(
+inputTest(
   'ed-set-stops-in-traced-script',
   async (t) => {
     const { app } = t.context;
@@ -225,7 +231,7 @@ test(
   },
 );
 
-test(
+inputTest(
   'ed-set-stops-in-traced-script-with-ilf',
   async (t) => {
     const { app } = t.context;
@@ -265,7 +271,7 @@ test(
   },
 );
 
-test(
+inputTest(
   'the first prompt after the session log leaves an open editor its focus',
   async (t) => {
     const c = t.context.app.client;
@@ -283,7 +289,7 @@ test(
   },
 );
 
-test(
+inputTest(
   'a stop leaves the focus in the session when its tracer arrives late',
   async (t) => {
     const c = t.context.app.client;
@@ -331,7 +337,7 @@ async function pfKeyThenSelectAll(c) {
   return text.split(/\r?\n/).map((line) => line.trimStart().replace(/^⍝ +/, '⍝ '));
 }
 
-test(
+tauriTest(
   'a pf key acts before a key pressed after it, docked and floating',
   async (t) => {
     const c = t.context.app.client;
@@ -378,7 +384,7 @@ const focusedEditorLines = (c) => c.execute(() => Object.values(D.ide.wins)
   .find((w) => w !== D.ide.wins[0] && w.me && w.hasFocus()).me.getValue()
   .split(/\r?\n/).map((line) => line.trimStart().replace(/^⍝ +/, '⍝ ')));
 
-test(
+tauriTest(
   'a pf key pressed while the interpreter is busy waits for it, docked and floating',
   async (t) => {
     const c = t.context.app.client;

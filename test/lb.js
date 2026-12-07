@@ -2,6 +2,9 @@ const test = require('ava');
 const {
   sessionLastLines, inWin, tfw, moveTo,
 } = require('./_utils');
+const { tauriOnly } = require('./_target');
+// input: Task 5
+const inputTest = tauriOnly(test);
 
 tfw.init({ src: 'lb', interpreter: true });
 
@@ -22,7 +25,7 @@ test(
   },
 );
 
-test(
+inputTest(
   'lb-hover',
   async (t) => {
     const { app } = t.context;

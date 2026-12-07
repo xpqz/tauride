@@ -1,5 +1,8 @@
 const test = require('ava');
 const { tfw } = require('./_utils');
+const { tauriOnly } = require('./_target');
+
+const tauriTest = tauriOnly(test);
 
 tfw.init({ src: 'se', interpreter: true });
 
@@ -24,7 +27,7 @@ async function openStyleTab(c) {
   );
 }
 
-test('the APL font list offers installed fonts and stores the names local() matches', async (t) => {
+tauriTest('the APL font list offers installed fonts and stores the names local() matches', async (t) => {
   const c = t.context.app.client;
   const fonts = await c.execute(() => window.__TAURI_INTERNALS__.invoke(
     'list_apl_fonts',

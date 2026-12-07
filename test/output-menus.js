@@ -1,8 +1,9 @@
 const test = require('ava');
 const { tfw } = require('./_utils');
+const { tauriOnly } = require('./_target');
 
 tfw.init({ src: 'se', interpreter: true });
-const nativeTest = process.platform === 'darwin' ? test : test.skip;
+const nativeTest = process.platform === 'darwin' ? tauriOnly(test) : test.skip;
 const wait = (c, predicate, ...args) => c.waitUntil(
   () => c.execute(predicate, ...args),
   { timeout: 15000 },

@@ -1,5 +1,8 @@
 const test = require('ava');
 const { tfw } = require('./_utils');
+const { tauriOnly } = require('./_target');
+
+const tauriTest = tauriOnly(test);
 
 // A first run: no prefs.json.
 tfw.init({ src: 'se', interpreter: true, prefs: null });
@@ -41,7 +44,7 @@ async function openStyleTab(c) {
   );
 }
 
-test('a new profile follows the system theme with the light or dark scheme', async (t) => {
+tauriTest('a new profile follows the system theme with the light or dark scheme', async (t) => {
   const c = t.context.app.client;
   const s = await themeState(c);
   t.is(s.follow, 1);
@@ -53,7 +56,7 @@ test('a new profile follows the system theme with the light or dark scheme', asy
   t.is(s.dark, s.systemDark);
 });
 
-test('a chosen scheme sets the native theme until the system is followed again', async (t) => {
+tauriTest('a chosen scheme sets the native theme until the system is followed again', async (t) => {
   const c = t.context.app.client;
   await c.execute(() => { D.prf.colourSchemeFollowSystem(0); D.prf.colourScheme('Dracula'); });
   t.like(await themeState(c), {
@@ -69,7 +72,7 @@ test('a chosen scheme sets the native theme until the system is followed again',
   t.is(s.theme, s.systemDark ? 'dark' : 'light');
 });
 
-test('cancelling Preferences after ticking follow-system keeps the chosen theme', async (t) => {
+tauriTest('cancelling Preferences after ticking follow-system keeps the chosen theme', async (t) => {
   const c = t.context.app.client;
   const main = await c.getWindowHandle();
   await c.execute(() => { D.prf.colourSchemeFollowSystem(0); D.prf.colourScheme('Dracula'); });
@@ -84,7 +87,7 @@ test('cancelling Preferences after ticking follow-system keeps the chosen theme'
   });
 });
 
-test('the Style tab offers light and dark schemes for following the system', async (t) => {
+tauriTest('the Style tab offers light and dark schemes for following the system', async (t) => {
   const c = t.context.app.client;
   await openStyleTab(c);
   const lists = await c.execute(() => {

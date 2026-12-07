@@ -6,6 +6,7 @@ const {
 const {
   perform, settle, sessionCheck, setPrefs, clearStack, checkSnapshot,
 } = require('./_layout_driver');
+const { tauriOnly } = require('./_target');
 
 // The pairwise preference matrix (matrixRows in test/_layout.js). Every row runs in one app:
 // it sets the row's preferences, runs matrixScript(row) with the layout checks after each
@@ -76,5 +77,5 @@ const runRow = async (t, row) => {
 
 for (const row of matrixRows()) {
   const name = Object.entries(row).map(([k, v]) => `${k}=${v}`).join(' ');
-  test.serial(`matrix ${name}`, (t) => runRow(t, row));
+  tauriOnly(test.serial)(`matrix ${name}`, (t) => runRow(t, row));
 }

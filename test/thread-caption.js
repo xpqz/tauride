@@ -1,5 +1,8 @@
 const test = require('ava');
 const { tfw } = require('./_utils');
+const { tauriOnly } = require('./_target');
+
+const tauriTest = tauriOnly(test);
 
 tfw.init({ src: 'se', interpreter: true });
 
@@ -9,7 +12,7 @@ async function nativeTitle(app, label) {
   return window.title;
 }
 
-test('thread-caption-real-status-reaches-hidden-bar-title-and-native-window', async (t) => {
+tauriTest('thread-caption-real-status-reaches-hidden-bar-title-and-native-window', async (t) => {
   const { app } = t.context;
   const c = app.client;
   await c.execute(() => {
@@ -61,7 +64,7 @@ test('thread-caption-real-status-reaches-hidden-bar-title-and-native-window', as
   }), 'thread ?');
 });
 
-test('title status subscription reaches the interpreter while a command is busy', async (t) => {
+tauriTest('title status subscription reaches the interpreter while a command is busy', async (t) => {
   const { app } = t.context;
   const c = app.client;
   await c.execute(() => {
@@ -128,7 +131,7 @@ test('title status subscription reaches the interpreter while a command is busy'
   t.is(await nativeTitle(app, 'main'), 'TID=1');
 });
 
-test('floating editor title tracks the session thread and retains its own identity', async (t) => {
+tauriTest('floating editor title tracks the session thread and retains its own identity', async (t) => {
   const { app } = t.context;
   const c = app.client;
   const main = await c.getWindowHandle();

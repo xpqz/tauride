@@ -1,6 +1,9 @@
 const test = require('ava');
 const { tfw } = require('./_utils');
 const { focusObservable } = require('./_layout_driver');
+const { tauriOnly } = require('./_target');
+
+const tauriTest = tauriOnly(test);
 
 tfw.init({ src: 'cn' });
 
@@ -78,7 +81,7 @@ async function toggle(c, expanded) {
   return settledLayout(c, (result) => result.expanded === expanded);
 }
 
-test('cn-normal-height-resizes-after-cog-toggles', async (t) => {
+tauriTest('cn-normal-height-resizes-after-cog-toggles', async (t) => {
   const c = t.context.app.client;
   await (await c.$('#cn_neu')).click();
   await settledLayout(c);
@@ -106,7 +109,7 @@ test('cn-normal-height-resizes-after-cog-toggles', async (t) => {
 });
 
 for (const mode of ['fullscreen', 'maximized']) {
-  test(`cn-cog-preserves-${mode}-size`, async (t) => {
+  tauriTest(`cn-cog-preserves-${mode}-size`, async (t) => {
     const c = t.context.app.client;
     await (await c.$('#cn_neu')).click();
     const initial = await settledLayout(c);

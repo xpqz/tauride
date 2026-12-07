@@ -4,6 +4,9 @@
 // arrives.
 const test = require('ava');
 const { tfw } = require('./_utils');
+const { tauriOnly } = require('./_target');
+
+const tauriTest = tauriOnly(test);
 
 tfw.init({ src: 'se', interpreter: true });
 
@@ -68,7 +71,7 @@ async function expectLaidOut(t, c, text) {
   return layout;
 }
 
-test('string dialog is laid out across its window, first and reused', async (t) => {
+tauriTest('string dialog is laid out across its window, first and reused', async (t) => {
   const c = t.context.app.client;
   const main = await c.getWindowHandle();
   await c.execute(() => {
@@ -137,7 +140,7 @@ async function kindLayout(c) {
   });
 }
 
-test('New item asks for a name and a kind and opens the editor on the new item', async (t) => {
+tauriTest('New item asks for a name and a kind and opens the editor on the new item', async (t) => {
   const c = t.context.app.client;
   const main = await c.getWindowHandle();
   const kinds = ['Function/Operator', 'Character vector', 'Vector of character vectors',
@@ -205,7 +208,7 @@ const contentBounds = async () => {
   }
 };
 
-test('string dialog opens centred over its session window', async (t) => {
+tauriTest('string dialog opens centred over its session window', async (t) => {
   const c = t.context.app.client;
   const main = await c.getWindowHandle();
   const owner = await c.execute(contentBounds);

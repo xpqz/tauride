@@ -5,6 +5,9 @@ const {
   perform, settle, focusObservable, sessionCheck,
 } = require('./_layout_driver');
 const { click, drag, parkPointer } = require('./_utils');
+const { tauriOnly } = require('./_target');
+
+const tauriTest = tauriOnly(test);
 
 const must = (condition, message) => { if (!condition) throw new Error(`precondition: ${message}`); };
 
@@ -34,7 +37,7 @@ const sessionFills = async (app) => {
   return { session: session.rect, width: main.width };
 };
 
-test('#206 saving a remembered window position leaves editWins.getDefault() intact', async (t) => {
+tauriTest('#206 saving a remembered window position leaves editWins.getDefault() intact', async (t) => {
   const ctx = await start(t, { floating: 1, floatSingle: 1, editWinsRememberPos: 1 });
   const before = await ctx.c.execute(() => JSON.stringify(D.prf.editWins.getDefault()));
   await act(ctx, { type: 'openEditor', name: 'Rem1' });
@@ -57,7 +60,7 @@ test('#206 saving a remembered window position leaves editWins.getDefault() inta
   t.is(await ctx.c.execute(() => JSON.stringify(D.prf.editWins.getDefault())), before);
 });
 
-test('#204 a docked tracer opening while the session is maximised resizes the session pane', async (t) => {
+tauriTest('#204 a docked tracer opening while the session is maximised resizes the session pane', async (t) => {
   const ctx = await start(t, { wse: 1, dbg: 1 });
   for (const action of [
     { type: 'openTracer' }, { type: 'close', via: 'CAW' }, { type: 'maximise', id: 'session' },
@@ -75,7 +78,7 @@ test('#204 a docked tracer opening while the session is maximised resizes the se
   t.true(Math.abs(session.width - width) <= 5, `session is ${session.width} wide in a ${width} px viewport`);
 });
 
-test('#205 closing the docked tracer while the session is maximised leaves the session at its old size', async (t) => {
+tauriTest('#205 closing the docked tracer while the session is maximised leaves the session at its old size', async (t) => {
   const ctx = await start(t, { wse: 1 });
   await act(ctx, { type: 'openTracer' });
   await act(ctx, { type: 'maximise', id: 'session' });
@@ -122,9 +125,9 @@ const sharesPanelRow = async (t, { maximise, ...size }) => {
   t.true(session.width >= 100, `session is ${session.width} wide ${at}`);
 };
 
-test('#222 a docked editor beside the docked tracer shares the panels row at 811x616', sharesPanelRow, { width: 811, height: 616 });
-test('#222 a docked editor beside the docked tracer shares the panels row at 1920x1200', sharesPanelRow, { width: 1920, height: 1200 });
-test('#222 a docked editor beside the docked tracer restores the maximised session', sharesPanelRow, { width: 811, height: 616, maximise: true });
+tauriTest('#222 a docked editor beside the docked tracer shares the panels row at 811x616', sharesPanelRow, { width: 811, height: 616 });
+tauriTest('#222 a docked editor beside the docked tracer shares the panels row at 1920x1200', sharesPanelRow, { width: 1920, height: 1200 });
+tauriTest('#222 a docked editor beside the docked tracer restores the maximised session', sharesPanelRow, { width: 811, height: 616, maximise: true });
 
 // Closing a maximised editor that is alone in its stack leaves the layout ready for the next one:
 // for a floating editor, its pooled window.
@@ -137,9 +140,9 @@ const maximisedClose = (prefs, via) => async (t) => {
   t.deepEqual(check(await settle(ctx.app), ctx.model, null), [], 'the layout passes the checks');
 };
 
-test('#248 a floating editor opened after a maximised one closed fills its window', maximisedClose({ floating: 1 }, 'EP'));
-test('#248 in the single floating window, an editor opened after a maximised one closed by CAW fills it', maximisedClose({ floating: 1, floatSingle: 1 }, 'CAW'));
-test('#248 a docked editor opened after a maximised one closed fills the layout', maximisedClose({}, 'EP'));
+tauriTest('#248 a floating editor opened after a maximised one closed fills its window', maximisedClose({ floating: 1 }, 'EP'));
+tauriTest('#248 in the single floating window, an editor opened after a maximised one closed by CAW fills it', maximisedClose({ floating: 1, floatSingle: 1 }, 'CAW'));
+tauriTest('#248 a docked editor opened after a maximised one closed fills the layout', maximisedClose({}, 'EP'));
 
 // A pane opened second in the single floating window gets its own window proxy, so commands from
 // it still reach the session after the first pane closes.
@@ -152,8 +155,8 @@ const tracerAfterEditorCloses = (via) => async (t) => {
   t.deepEqual(await sessionCheck(ctx.app, ctx.model), [], '1+1 and BXQ from the tracer print in the session');
 };
 
-test('#249 BXQ from the floating tracer prints after the editor beside it closes', tracerAfterEditorCloses('EP'));
-test('#249 BXQ from the floating tracer prints after the editor beside it closes by its button', tracerAfterEditorCloses('button'));
+tauriTest('#249 BXQ from the floating tracer prints after the editor beside it closes', tracerAfterEditorCloses('EP'));
+tauriTest('#249 BXQ from the floating tracer prints after the editor beside it closes by its button', tracerAfterEditorCloses('button'));
 
 const floatingTracerFocus = (withEditor) => async (t) => {
   const { app, c, model } = await start(t, { floating: 1, floatSingle: 1 }).then(async (ctx) => {
@@ -188,7 +191,7 @@ const floatingTracerFocus = (withEditor) => async (t) => {
 
 // Without a window manager (Xvfb) the OS focus cannot be observed; the #208
 // fix refocuses only a document that has the OS focus.
-const focusTest = focusObservable() ? test : test.skip;
+const focusTest = focusObservable() ? tauriOnly(test) : test.skip;
 focusTest('#207 a tracer joining the floating window with an editor leaves the OS focus on the main window', floatingTracerFocus(true));
 focusTest('#207 a tracer alone in a new floating window leaves the OS focus on the main window', floatingTracerFocus(false));
 

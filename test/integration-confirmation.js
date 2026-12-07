@@ -3,6 +3,9 @@ const path = require('node:path');
 const test = require('ava');
 const { tfw } = require('./_utils');
 const { connect, events } = require('../tools/tauride-mcp/tauride-mcp');
+const { tauriOnly } = require('./_target');
+
+const tauriTest = tauriOnly(test);
 
 tfw.init({ src: 'se', interpreter: true });
 
@@ -28,7 +31,7 @@ async function arm(c) {
 }
 
 for (const transition of ['socket reconnect', 'control revoke and restore']) {
-  test(`hover cannot retain a cancelled toast after ${transition}; stale buttons cannot answer a fresh request`, async (t) => {
+  tauriTest(`hover cannot retain a cancelled toast after ${transition}; stale buttons cannot answer a fresh request`, async (t) => {
     const c = t.context.app.client;
     await arm(c);
     await c.execute(() => {

@@ -6,11 +6,14 @@ const {
 const {
   perform, settle, sessionCheck, setPrefs, checkSnapshot,
 } = require('./_layout_driver');
+const { tauriOnly } = require('./_target');
+
+const tauriTest = tauriOnly(test);
 
 // One budget per action, for the smoke steps and for every walk seed.
 const STEP_BUDGET = 10000;
 
-test('smoke: each action type passes the checks', async (t) => {
+tauriTest('smoke: each action type passes the checks', async (t) => {
   t.timeout(STEP_BUDGET * 19);
   const app = new TauriApplication({ src: 'se', interpreter: true });
   t.teardown(() => app.stop());
@@ -55,7 +58,7 @@ test('smoke: each action type passes the checks', async (t) => {
   }
 });
 
-test('a modified editor closed by its button reports the Save? dialog', async (t) => {
+tauriTest('a modified editor closed by its button reports the Save? dialog', async (t) => {
   const app = new TauriApplication({ src: 'se', interpreter: true });
   t.teardown(() => app.stop());
   await app.start();
@@ -119,20 +122,20 @@ async function runWalk(t, seed) {
 }
 
 for (const seed of SEEDS) {
-  test(`walk seed ${seed}`, async (t) => {
+  tauriTest(`walk seed ${seed}`, async (t) => {
     t.timeout(STEP_BUDGET * STEPS);
     await runWalk(t, seed);
   });
 }
 const extra = +process.env.RIDE_LAYOUT_WALK || 0;
 for (let k = 0; k < extra; k++) {
-  test(`walk seed ${100 + k}`, async (t) => {
+  tauriTest(`walk seed ${100 + k}`, async (t) => {
     t.timeout(STEP_BUDGET * STEPS);
     await runWalk(t, 100 + k);
   });
 }
 
-test('remembered position', async (t) => {
+tauriTest('remembered position', async (t) => {
   t.timeout(60000);
   const app = await startApp(t);
   const c = app.client;

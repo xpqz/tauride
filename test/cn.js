@@ -2,6 +2,9 @@ const test = require('ava');
 const fs = require('node:fs');
 const path = require('node:path');
 const { tfw, resolveDyalog, setFieldValue } = require('./_utils');
+const { tauriOnly } = require('./_target');
+
+const tauriTest = tauriOnly(test);
 
 tfw.init({ src: 'cn' });
 
@@ -13,7 +16,7 @@ async function selectValue(c, selector, value) {
   }, await c.$(selector), value);
 }
 
-test(
+tauriTest(
   'cn-app-starts-ok',
   async (t) => {
     const { app } = t.context;
@@ -38,7 +41,7 @@ test(
   },
 );
 
-test(
+tauriTest(
   'cn-fav-new',
   async (t) => {
     t.plan(4);
@@ -59,7 +62,7 @@ test(
   },
 );
 
-test(
+tauriTest(
   'cn-fav-clone',
   async (t) => {
     t.plan(6);
@@ -90,7 +93,7 @@ test(
   },
 );
 
-test(
+tauriTest(
   'cn-start-raw',
   async (t) => {
     t.plan(3);

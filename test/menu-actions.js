@@ -1,7 +1,8 @@
 const test = require('ava');
 const { tfw } = require('./_utils');
+const { tauriOnly } = require('./_target');
 
-const nativeTest = process.platform === 'darwin' ? test : test.skip;
+const nativeTest = process.platform === 'darwin' ? tauriOnly(test) : test.skip;
 tfw.init({ src: 'se', interpreter: true });
 
 async function focus(c) {

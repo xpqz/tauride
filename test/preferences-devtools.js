@@ -1,6 +1,9 @@
 const test = require('ava');
 const { Key } = require('webdriverio');
 const { tfw, keys } = require('./_utils');
+const { tauriOnly } = require('./_target');
+
+const tauriTest = tauriOnly(test);
 
 tfw.init({ src: 'se', interpreter: true });
 
@@ -12,7 +15,7 @@ async function devToolsOpen(c) {
   });
 }
 
-test('physical F12 opens Preferences DevTools without opening Session DevTools', async (t) => {
+tauriTest('physical F12 opens Preferences DevTools without opening Session DevTools', async (t) => {
   const c = t.context.app.client;
   const main = await c.getWindowHandle();
   await c.execute(() => D.commands.PRF());

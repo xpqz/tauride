@@ -5,11 +5,12 @@ const { TauriApplication } = require('./_tauri');
 const processes = require('./_processes');
 
 const { focusObservable } = require('./_layout_driver');
+const { tauriOnly } = require('./_target');
 
 // These answer the box with native keys, which reach a Linux box only when a
 // window manager gives it the focus.
 const nativeTest = process.platform === 'darwin'
-  || (process.platform === 'linux' && focusObservable()) ? test : test.skip;
+  || (process.platform === 'linux' && focusObservable()) ? tauriOnly(test) : test.skip;
 test.beforeEach(async (t) => {
   t.context.owned = [];
   t.context.app = new TauriApplication({ src: 'se', interpreter: true });
@@ -39,8 +40,8 @@ async function shown(t, marker, offset, owner) {
 // to, so no native input is needed. Finding the box that way checks that it
 // belongs to the window that asked. On Windows only boxes with custom buttons
 // are Tauride's own; plain OK and two-button boxes come from tauri-plugin-dialog.
-const linuxTest = process.platform === 'linux' ? test : test.skip;
-const ownBoxTest = ['linux', 'win32'].includes(process.platform) ? test : test.skip;
+const linuxTest = process.platform === 'linux' ? tauriOnly(test) : test.skip;
+const ownBoxTest = ['linux', 'win32'].includes(process.platform) ? tauriOnly(test) : test.skip;
 const answerMessage = (c, response) => c.execute(
   (r) => window.__TAURI_INTERNALS__.invoke('ui_test_answer_message', { response: r }),
   response,
@@ -155,7 +156,7 @@ linuxTest('closing a native file picker answers canceled', async (t) => {
 });
 
 // Escape reaches the picker only when a window manager gives it the focus.
-const linuxFocusTest = process.platform === 'linux' && focusObservable() ? test : test.skip;
+const linuxFocusTest = process.platform === 'linux' && focusObservable() ? tauriOnly(test) : test.skip;
 linuxFocusTest('Escape on a native file picker answers canceled', async (t) => {
   const { app } = t.context; const c = app.client; const offset = app.output.length;
   await openPicker(app);

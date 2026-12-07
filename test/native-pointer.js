@@ -3,12 +3,15 @@ const {
   tfw, click, drag, frame, moveTo,
 } = require('./_utils');
 const { focusObservable } = require('./_layout_driver');
+const { tauriOnly } = require('./_target');
+
+const tauriTest = tauriOnly(test);
 
 tfw.init({ src: 'se', interpreter: true });
 
 // Pointer commands run everywhere; only the frame test needs a window manager (a title bar).
 const frameTest = ['darwin', 'win32'].includes(process.platform) || process.env.RIDE_TEST_WM
-  ? test : test.skip;
+  ? tauriOnly(test) : test.skip;
 
 async function ready(c) {
   await c.waitUntil(() => c.execute(() => !!(window.D && D.ide && D.ide.promptReceived
@@ -45,14 +48,14 @@ async function addProbe(c) {
   });
 }
 
-test('click hits the element under the point', async (t) => {
+tauriTest('click hits the element under the point', async (t) => {
   const c = t.context.app.client;
   await addProbe(c);
   await click(c, await c.$('#probe-button'));
   t.is(await c.execute(() => window.probeClicks), 1);
 });
 
-test('drag delivers intermediate moves', async (t) => {
+tauriTest('drag delivers intermediate moves', async (t) => {
   const c = t.context.app.client;
   await addProbe(c);
   await drag(c, { x: 305, y: 320 }, { x: 695, y: 320 }, { steps: 20 });
@@ -64,7 +67,7 @@ test('drag delivers intermediate moves', async (t) => {
   t.true(moves.every((buttons) => buttons === 1), `buttons seen: ${moves}`);
 });
 
-test('failed drag releases the button', async (t) => {
+tauriTest('failed drag releases the button', async (t) => {
   const c = t.context.app.client;
   await addProbe(c);
   await t.throwsAsync(drag(c, { x: 210, y: 210 }, { x: 1e9, y: 1e9 }, { steps: 5 }));

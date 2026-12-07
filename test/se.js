@@ -3,6 +3,11 @@ const { Key } = require('webdriverio');
 const {
   sessionLastLines, inWin, tfw, keys,
 } = require('./_utils');
+const { tauriOnly } = require('./_target');
+
+const tauriTest = tauriOnly(test);
+// input: Task 5
+const inputTest = tauriOnly(test);
 
 tfw.init({ src: 'se', interpreter: true });
 
@@ -46,7 +51,7 @@ async function keysThenReady(c, ...pressed) {
   );
 }
 
-test(
+inputTest(
   'se-simple-expression',
   async (t) => {
     const { app } = t.context;
@@ -67,7 +72,7 @@ test(
   },
 );
 
-test(
+inputTest(
   'se-prefix-completion',
   async (t) => {
     const { app } = t.context;
@@ -93,7 +98,7 @@ test(
   },
 );
 
-test(
+inputTest(
   'se-type-ahead',
   async (t) => {
     const { app } = t.context;
@@ -115,7 +120,7 @@ test(
   },
 );
 
-test(
+inputTest(
   'se-quad-output-while-tracing',
   async (t) => {
     const { app } = t.context;
@@ -153,7 +158,7 @@ test(
   },
 );
 
-test(
+tauriTest(
   'a command sent while Ride catches up with the interpreter reaches it',
   async (t) => {
     const c = t.context.app.client;
@@ -183,7 +188,7 @@ test(
   },
 );
 
-test(
+tauriTest(
   'a command held while Ride catches up is not sent after a disconnect',
   async (t) => {
     const c = t.context.app.client;

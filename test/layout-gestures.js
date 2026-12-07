@@ -9,13 +9,16 @@ const {
 const {
   click, drag, frame, parkPointer,
 } = require('./_utils');
+const { tauriOnly } = require('./_target');
+
+const tauriTest = tauriOnly(test);
 
 // Gestures change the layout outside the model's actions. After each one the expected model is
 // built here, and the snapshot has to pass the same check() as the walks.
 
 // Title bars and frame borders come from the window manager: on Linux only under RIDE_TEST_WM.
 const nativeTest = ['darwin', 'win32'].includes(process.platform) || process.env.RIDE_TEST_WM
-  ? test : test.skip;
+  ? tauriOnly(test) : test.skip;
 const DEFAULT_PREFS = {
   wse: 0, dbg: 0, lbar: 1, sbar: 1, showEditorToolbar: 1, floating: 0, floatSingle: 0,
 };
@@ -130,7 +133,7 @@ const stableRect = async (c) => {
 
 const near = (t, got, want, tol, message) => t.true(Math.abs(got - want) <= tol, `${message}: ${got} vs ${want}`);
 
-test('drag editor tab beside session', async (t) => {
+tauriTest('drag editor tab beside session', async (t) => {
   t.timeout(60000);
   const ctx = await start(t);
   await act(ctx, { type: 'openEditor', name: 'Beside' });
@@ -152,7 +155,7 @@ test('drag editor tab beside session', async (t) => {
   near(t, s.rect.top - s.above, e.rect.top - e.above, 5, 'the panes start at the same height');
 });
 
-test('drag editor tab below session', async (t) => {
+tauriTest('drag editor tab below session', async (t) => {
   t.timeout(60000);
   const ctx = await start(t);
   await act(ctx, { type: 'openEditor', name: 'Below' });
@@ -166,7 +169,7 @@ test('drag editor tab below session', async (t) => {
   t.true(s.display !== 'none' && e.display !== 'none', 'both panes are visible');
 });
 
-test('drag editor tab into a stack', async (t) => {
+tauriTest('drag editor tab into a stack', async (t) => {
   t.timeout(60000);
   // The session's own tab header is hidden, so it cannot take a tab; an editor stack can.
   const ctx = await start(t);
@@ -202,7 +205,7 @@ test('drag editor tab into a stack', async (t) => {
   t.is((a.active ? b : a).display, 'none', 'the inactive tab is hidden');
 });
 
-test('drag splitter', async (t) => {
+tauriTest('drag splitter', async (t) => {
   t.timeout(60000);
   const ctx = await start(t);
   await act(ctx, { type: 'openEditor', name: 'Split' });
@@ -220,7 +223,7 @@ test('drag splitter', async (t) => {
   near(t, e1.monaco.width, e1.rect.width, 2, 'Monaco fits the editor pane');
 });
 
-test('maximise and restore buttons', async (t) => {
+tauriTest('maximise and restore buttons', async (t) => {
   t.timeout(60000);
   const ctx = await start(t);
   await act(ctx, { type: 'openEditor', name: 'Max' });
@@ -265,7 +268,7 @@ test('maximise and restore buttons', async (t) => {
   }
 });
 
-test('close button on unmodified editor', async (t) => {
+tauriTest('close button on unmodified editor', async (t) => {
   t.timeout(60000);
   const ctx = await start(t);
   await act(ctx, { type: 'openEditor', name: 'Closing' });

@@ -1,6 +1,9 @@
 const test = require('ava');
 const { Key } = require('webdriverio');
 const { tfw, keys } = require('./_utils');
+const { tauriOnly } = require('./_target');
+
+const tauriTest = tauriOnly(test);
 
 tfw.init({ src: 'se', interpreter: true });
 
@@ -133,7 +136,7 @@ async function openEditor(c, name, floating) {
 }
 
 for (const floating of [false, true]) {
-  test(`${floating ? 'floating' : 'docked'} editor and session fit native resize and restore`, async (t) => {
+  tauriTest(`${floating ? 'floating' : 'docked'} editor and session fit native resize and restore`, async (t) => {
     const c = t.context.app.client;
     const { main, id } = await openEditor(c, 'resizeFixture', floating);
     await resizeEditors(t, c, floating ? [id] : [0, id]);
@@ -160,7 +163,7 @@ for (const floating of [false, true]) {
   });
 }
 
-test('floating editor window reports native focus', async (t) => {
+tauriTest('floating editor window reports native focus', async (t) => {
   if (process.platform === 'linux' && process.env.DISPLAY && !process.env.RIDE_TEST_WM) {
     t.pass();
     return;
@@ -210,7 +213,7 @@ async function helperState(c, selector, content, buttons) {
 }
 
 for (const helper of ['Preferences', 'About']) {
-  test(`${helper} content and controls follow native resize`, async (t) => {
+  tauriTest(`${helper} content and controls follow native resize`, async (t) => {
     const c = t.context.app.client;
     const main = await c.getWindowHandle();
     let label;

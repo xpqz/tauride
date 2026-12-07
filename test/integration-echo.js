@@ -5,10 +5,13 @@ const path = require('node:path');
 const test = require('ava');
 const { tfw } = require('./_utils');
 const { connect } = require('../tools/tauride-mcp/tauride-mcp');
+const { tauriOnly } = require('./_target');
+
+const tauriTest = tauriOnly(test);
 
 tfw.init({ src: 'se', interpreter: true });
 
-test('an executed line is echoed with the six-space prompt indent', async (t) => {
+tauriTest('an executed line is echoed with the six-space prompt indent', async (t) => {
   const c = t.context.app.client;
   await c.waitUntil(
     async () => c.execute(() => !!(D.ide && D.agent && D.ide.wins[0]
