@@ -2,8 +2,6 @@ const test = require('ava');
 const { Key } = require('webdriverio');
 const { tfw, keys } = require('./_utils');
 const { tauriOnly } = require('./_target');
-// focus() uses __TAURI__ to focus the window.
-const focusTest = tauriOnly(test);
 
 tfw.init({ src: 'se', interpreter: true });
 const nativeTest = process.platform === 'darwin' ? tauriOnly(test) : test.skip;
@@ -16,7 +14,9 @@ const wait = (c, predicate, ...args) => c.waitUntil(
   { timeout: 15000 },
 );
 
+// Zero-footprint Ride's page has the focus of its headless browser already.
 async function focus(c) {
+  if (c.zf) return;
   await wait(c, async () => {
     const current = window.__TAURI__.webviewWindow.getCurrentWebviewWindow();
     await current.setFocus();
@@ -78,7 +78,7 @@ async function inspect(c, command, special, expected) {
   );
 }
 
-focusTest('inline views reuse live values, preserve drafts and retain tracer focus after function formatting', async (t) => {
+test('inline views reuse live values, preserve drafts and retain tracer focus after function formatting', async (t) => {
   const c = t.context.app.client;
   const tracer = await beginInline(c);
   await c.execute(() => {
@@ -177,7 +177,7 @@ focusTest('inline views reuse live values, preserve drafts and retain tracer foc
     && D.ide.promptType === 1 && D.ide.quiescent());
 });
 
-focusTest('Next Primitive enters inline mode in a named function', async (t) => {
+test('Next Primitive enters inline mode in a named function', async (t) => {
   const c = t.context.app.client;
   await ready(c);
   await focus(c);
@@ -200,7 +200,7 @@ focusTest('Next Primitive enters inline mode in a named function', async (t) => 
   await inspect(c, 'ITR', 17, '3');
 });
 
-focusTest('missing monadic operands remain valid inline views', async (t) => {
+test('missing monadic operands remain valid inline views', async (t) => {
   const c = t.context.app.client;
   await ready(c);
   await focus(c);
