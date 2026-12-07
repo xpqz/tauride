@@ -429,7 +429,8 @@ page by hand, do the same setup and open `http://localhost:<port>` in a
 browser.
 
 `tools/zf-start.sh` does all of this in one command: it builds the bundle if
-it is missing, copies the installation once to `~/.cache/tauride-zf`, serves
+it is missing, copies the installation once per checkout to
+`~/.cache/tauride-zf`, so two checkouts can serve at once, serves
 the bundle on `127.0.0.1:8080` (`--port`, `--public` for every interface),
 opens the browser and runs the interpreter in the foreground. On macOS it uses
 the Dyalog app's `/usr/local/bin/dyalog` unless `--dyalog` names another.

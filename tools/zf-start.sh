@@ -5,12 +5,12 @@
 #   tools/zf-start.sh [--port N] [--public] [--dyalog PATH] [--no-open]
 #
 # Dyalog serves the RIDEapp directory beside the real path of its binary, so the
-# installation is copied once, without RIDEapp, to ~/.cache/tauride-zf/<version>
-# and RIDEapp there links to this checkout's _/zf. The bundle is built first if
-# it is missing. The interpreter runs in the foreground, with this terminal as
-# its stdin (it needs an open stdin for ⍞ and multiline input); stop it with
-# )off in the Session or Ctrl-C here. --public listens on every interface
-# instead of 127.0.0.1 only.
+# installation is copied once per checkout, without RIDEapp, to
+# ~/.cache/tauride-zf/<version>-<key>, and RIDEapp there links to this
+# checkout's _/zf. The bundle is built first if it is missing. The interpreter
+# runs in the foreground, with this terminal as its stdin (it needs an open
+# stdin for ⍞ and multiline input); stop it with )off in the Session or Ctrl-C
+# here. --public listens on every interface instead of 127.0.0.1 only.
 set -eu
 
 port=8080
@@ -39,21 +39,35 @@ install=$(dirname "$launcher")
 
 [ -f "$root/_/zf/index.html" ] || (cd "$root" && npm run build:zf)
 
+# One copy per installation and checkout: a running interpreter serves its
+# RIDEapp link, so another checkout must not repoint it. The copy is made in a
+# temporary directory and renamed into place only when complete.
 version=$(basename "$(dirname "$(dirname "$(dirname "$install")")")" 2>/dev/null)
-case $version in *.app) ;; *) version=$(printf %s "$install" | tr '/' '_') ;; esac
-copy="${XDG_CACHE_HOME:-$HOME/.cache}/tauride-zf/$version"
-if [ ! -x "$copy/$(basename "$launcher")" ]; then
+case $version in *.app) ;; *) version=$(basename "$install") ;; esac
+key=$(printf '%s\n%s' "$install" "$root" | cksum | cut -d' ' -f1)
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/tauride-zf"
+copy="$cache/$version-$key"
+if [ ! -d "$copy" ]; then
   echo "zf-start: copying $install to $copy (once)"
-  mkdir -p "$copy"
-  rsync -a --exclude RIDEapp "$install/" "$copy/"
+  mkdir -p "$cache"
+  tmp=$(mktemp -d "$cache/.copy.XXXXXX")
+  rsync -a --exclude RIDEapp "$install/" "$tmp/"
+  ln -s "$root/_/zf" "$tmp/RIDEapp"
+  mv "$tmp" "$copy" 2>/dev/null || rm -rf "$tmp"
 fi
-ln -sfn "$root/_/zf" "$copy/RIDEapp"
 
 url="http://127.0.0.1:$port/"
 if [ -n "$open_browser" ]; then
   opener=$(command -v open || command -v xdg-open || true)
   # Opens the page once the interpreter answers.
-  [ -n "$opener" ] && ( i=0; until curl -fs "$url" >/dev/null 2>&1 || [ $i -ge 60 ]; do sleep 0.5; i=$((i+1)); done; "$opener" "$url" ) &
+  [ -n "$opener" ] && (
+    i=0
+    while [ $i -lt 60 ]; do
+      if curl -fs -m 2 "$url" >/dev/null 2>&1; then "$opener" "$url"; exit 0; fi
+      sleep 0.5; i=$((i+1))
+    done
+    echo "zf-start: $url did not answer; not opening the browser" >&2
+  ) &
 fi
 echo "zf-start: serving $root/_/zf at $url (Ctrl-C or )off to stop)"
 cd "$copy"
