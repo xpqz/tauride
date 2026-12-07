@@ -3,10 +3,12 @@ const { Key } = require('webdriverio');
 const {
   sessionLastLines, tfw, keys, readClipboard,
 } = require('./_utils');
-const { tauriOnly } = require('./_target');
+const { tauriOnly, zfFailing } = require('./_target');
 
 const clipboardTest = tauriOnly(test, 'OS clipboard');
 const floatingTest = tauriOnly(test, 'floating windows');
+// Under zero-footprint Ride the interpreter runs an answer to ⍞ as an expression (#265).
+const pendingInputTest = zfFailing(test, 265);
 
 tfw.init({ src: 'ed', interpreter: true });
 
@@ -485,7 +487,7 @@ test(
   },
 );
 
-test(
+pendingInputTest(
   'New item leaves a pending character input request alone (#264)',
   async (t) => {
     const c = t.context.app.client;
