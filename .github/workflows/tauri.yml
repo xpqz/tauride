@@ -250,12 +250,11 @@ jobs:
   ui-windows:
     runs-on: windows-latest
     timeout-minutes: 75
-    # Non-blocking until #251 (Tauride starts that stall on this runner) is fixed.
-    continue-on-error: true
     env:
       DYALOG_VERSION: 21.0.55109
       DYALOG_SHA256: cf183ccfdce98eb9665fc28a5325b03160bcd37bdef61493b7037ed3a81869a8
-      # Sync request and event loop logging for #251's startup diagnostics.
+      # Sync request and event loop logging, for the startup diagnostics a
+      # stalled start leaves in the uploaded artifact.
       RIDE_TAURI_DEBUG: '1'
     steps:
       - uses: actions/checkout@v5
