@@ -448,3 +448,66 @@ floatingTest(
     await c.switchToWindow(main);
   },
 );
+
+test(
+  'an editor opened by New item and saved while open leaves the Session free (#264)',
+  async (t) => {
+    const c = t.context.app.client;
+    // Answer New item's two questions in the page: the name, then Function/Operator.
+    await c.execute(() => {
+      D.util.stringDialog = (x, f) => f('nwiFoo');
+      // A person chooses the kind later, once Ride has handled its messages.
+      D.util.queueDialog = (x, f) => setTimeout(() => f(100), 300);
+      D.util.taskDialog = (x, f) => setTimeout(() => f(100), 300);
+      D.commands.NWI();
+    });
+    let token;
+    await c.waitUntil(async () => {
+      token = await c.execute(() => Object.keys(D.ide.wins).find((k) => +k && D.ide.wins[k].name === 'nwiFoo'));
+      return token;
+    }, { timeout: 10000, timeoutMsg: 'New item did not open an editor on nwiFoo' });
+    await c.execute((k) => {
+      const w = D.ide.wins[k];
+      w.me.setValue(' nwiFoo ← {\n    ⍺+⍵\n }');
+      w.execCommand('FX');
+    }, token);
+    await c.waitUntil(
+      () => c.execute((k) => !!D.ide.wins[k] && !D.ide.saveRequests.has(+k), token),
+      { timeout: 10000, timeoutMsg: 'the save was not answered' },
+    );
+    await c.execute(() => D.ide.exec(['      1 nwiFoo 3'], 0));
+    await c.waitUntil(
+      async () => (await c.execute(sessionLastLines, 2))[0] === '4',
+      { timeout: 10000, timeoutMsg: '1 nwiFoo 3 gave no result while its New item editor was open' },
+    );
+    t.false(await c.execute(() => !!(D.ide.silex && D.ide.silex.busy())), 'nothing is left waiting on the editor');
+    t.true(await c.execute((k) => !!D.ide.wins[k], token), 'the editor is still open');
+  },
+);
+
+test(
+  'New item leaves a pending character input request alone (#264)',
+  async (t) => {
+    const c = t.context.app.client;
+    await c.execute(() => D.ide.exec(['      nwiIn←⍞'], 0));
+    await c.waitUntil(() => c.execute(() => D.ide.promptType === 4), { timeout: 10000, timeoutMsg: 'no ⍞ request' });
+    await c.execute(() => {
+      D.util.stringDialog = (x, f) => f('nwiPending');
+      // A person chooses the kind later, once Ride has handled its messages.
+      D.util.queueDialog = (x, f) => setTimeout(() => f(100), 300);
+      D.util.taskDialog = (x, f) => setTimeout(() => f(100), 300);
+      D.commands.NWI();
+    });
+    await new Promise((resolve) => { setTimeout(resolve, 1500); });
+    t.false(await c.execute(() => Object.values(D.ide.wins).some((w) => w.name === 'nwiPending')), 'no editor opened');
+    t.is(await c.execute(() => D.ide.promptType), 4, 'the ⍞ request is still pending');
+    await c.execute(() => D.ide.exec(['typed'], 0));
+    await c.waitUntil(() => c.execute(() => D.ide.promptType === 1), { timeout: 10000, timeoutMsg: 'the ⍞ request did not finish' });
+    await c.execute(() => D.ide.exec(['      nwiIn'], 0));
+    await c.waitUntil(
+      async () => (await c.execute(sessionLastLines, 2))[0] === 'typed',
+      { timeout: 10000, timeoutMsg: 'nwiIn did not hold the typed text' },
+    );
+    t.pass();
+  },
+);

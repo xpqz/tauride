@@ -179,9 +179,10 @@
         .then((r) => toastr.info(Array.isArray(r) ? r.join('\n') : String(r == null ? '' : r), 'Link'))
         .catch((e) => toastr.error(e.message, 'Link'));
     },
-    // Open the editor on a new item of a chosen kind (#185).
+    // Open the editor on a new item of a chosen kind (#185). The ⎕ED runs as
+    // an ordinary execute: under a silent execute it would not return until the
+    // editor closed, and the Session would hold every line until then (#264).
     NWI() {
-      if (!D.silex) return;
       const kinds = [['Function/Operator', '∇'], ['Character vector', '→'], ['Vector of character vectors', '∊'],
         ['Character matrix', '-'], ['Array notation', '⋄'], ['Namespace', '⍟'], ['Class', '○']];
       D.util.stringDialog({ title: 'New item', text: 'Name:', token: `nwi-name-${Date.now()}` }, (name) => {
@@ -199,7 +200,13 @@
         }, (index) => {
           const i = index - 100;
           if (!(i >= 0 && i < kinds.length)) return;
-          D.silex(`'${kinds[i][1]}'⎕ED'${name}'`).catch((e) => toastr.error(e.message, 'New item'));
+          // Checked once the kind is chosen: the line would otherwise answer a
+          // ⎕ or ⍞ request, or be dropped while the interpreter is busy.
+          if (!D.ide.canRunOutputCommand()) {
+            toastr.warning('The Session is not at its prompt; try again when it is.', 'New item');
+            return;
+          }
+          D.ide.exec([`      '${kinds[i][1]}'⎕ED'${name}'\n`], 0);
         });
       });
     },
