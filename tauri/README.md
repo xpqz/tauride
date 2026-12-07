@@ -197,8 +197,12 @@ executes `2+2` and returns to a ready prompt, first with what the command opened
 still open and again once that is closed. Commands that cannot run unattended
 (quitting, connecting, file pickers, URLs, the devtools) are listed in `EXCLUDED`
 with the reason; a command added to `D.commands` must be added to the sweep or to
-`EXCLUDED`. All commands share one app, which is restarted after a command that
-leaves the Session busy.
+`EXCLUDED`. The sweep runs docked and, under Tauri, with floating Edit and Trace
+windows, both in one window and a window per editor. The commands of a mode share one
+app, which is restarted after a command that leaves the Session busy. Link folder
+(`LNK`) runs `⎕SE.Link.Create` as a silent execute; its tests answer the folder
+picker with a temporary folder (empty, holding a function, already linked, or in
+conflict with the workspace) and check the Link toast and the Session.
 
 ### Pure modules
 

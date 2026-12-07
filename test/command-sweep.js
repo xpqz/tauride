@@ -1,3 +1,6 @@
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const test = require('ava');
 const { TauriApplication } = require('./_tauri');
 const { tauriOnly } = require('./_target');
@@ -53,7 +56,16 @@ const SWEPT = [
   ...Array.from({ length: 48 }, (_, i) => `PF${i + 1}`),
 ];
 
+// The window modes the sweep runs in. Floating Edit and Trace windows exist in
+// Tauride only.
+const MODES = {
+  docked: { sqp: '0' },
+  floating: { sqp: '0', floating: '1', floatSingle: '1' },
+  'floating, a window per editor': { sqp: '0', floating: '1', floatSingle: '0' },
+};
+
 let app;
+let appMode;
 
 // Dialogs answer as a person would, a moment later: a name, the first choice,
 // OK. They stay stubbed for the life of the page.
@@ -74,10 +86,19 @@ const stubDialogs = () => app.client.execute(() => {
     .filter((k) => typeof D.prf[k] === 'function').map((k) => [k, JSON.stringify(D.prf[k]())]));
 });
 
-const start = async () => {
-  app = new TauriApplication({ src: 'se', interpreter: true });
+const start = async (mode) => {
+  app = new TauriApplication({ src: 'se', interpreter: true, prefs: MODES[mode] });
+  appMode = mode;
   await app.start();
   await stubDialogs();
+};
+
+// The tests of a mode share its app; fresh asks for an app of its own.
+const use = async (mode, { fresh = false } = {}) => {
+  if (app && appMode === mode && !fresh) return;
+  if (app) await app.stop();
+  app = null;
+  await start(mode);
 };
 
 const ready = () => app.client.execute(() => D.ide.promptType === 1 && D.ide.canRunOutputCommand());
@@ -95,17 +116,16 @@ const leftOpen = () => app.client.execute(() => {
   ].filter(Boolean);
 });
 
-test.before(start);
 test.after.always(async () => { if (app) await app.stop(); });
 // A command that broke the Session would fail every later one, so the next
 // one gets a new app.
 test.afterEach.always(async () => {
-  if (await ready().catch(() => false)) return;
-  await app.stop();
-  await start();
+  if (!app || await ready().catch(() => false)) return;
+  await use(appMode, { fresh: true });
 });
 
 test.serial('every command is swept or excluded', async (t) => {
+  await use('docked');
   const commands = await app.client.execute(() => Object.keys(D.commands));
   t.deepEqual([...commands].sort(), [...SWEPT, ...Object.keys(EXCLUDED)].sort());
 });
@@ -149,7 +169,8 @@ const answers = async (command, when) => {
 
 // Checks the Session twice, since a command can hold it only while what it
 // opened stays open: with that still open, and after closing it.
-const sweep = async (t, command) => {
+const sweep = async (t, command, mode) => {
+  await use(mode);
   const c = app.client;
   await c.waitUntil(ready, { timeout: 10000, timeoutMsg: `the Session was not ready before ${command}` });
   t.deepEqual(await leftOpen(), [], `open before ${command}`);
@@ -164,7 +185,7 @@ const sweep = async (t, command) => {
   if (thrown) t.log(`${command} threw: ${thrown}`);
   if (command === 'NWI') {
     await c.waitUntil(
-      () => c.execute(() => Object.values(D.ide.wins).some((w) => w.name === 'sweepItem')),
+      () => c.execute(() => Object.keys(D.ide.wins).some((k) => +k > 0)),
       { timeout: 10000, timeoutMsg: 'New item did not open an editor' },
     );
   }
@@ -179,11 +200,86 @@ const sweep = async (t, command) => {
   t.pass();
 };
 
-// Commands that leave the Session busy, with the issue.
-const FAILING = { TC: 271, IT: 271 };
+Object.keys(MODES).forEach((mode) => {
+  const docked = mode === 'docked';
+  SWEPT.forEach((command) => {
+    const reason = TAURI_ONLY[command] || (!docked && 'floating windows');
+    const declare = reason ? tauriOnly(test.serial, reason) : test.serial;
+    declare(`${command} leaves the Session ready${docked ? '' : ` (${mode})`}`, sweep, command, mode);
+  });
+});
 
-SWEPT.forEach((command) => {
-  let declare = FAILING[command] ? test.serial.failing : test.serial;
-  if (TAURI_ONLY[command]) declare = tauriOnly(declare, TAURI_ONLY[command]);
-  declare(`${command} leaves the Session ready`, sweep, command);
+// Link folder runs ⎕SE.Link.Create as a silent execute, which would hold the
+// Session if Link waited for an answer. The folder picker answers with dir.
+const link = async (dir) => {
+  const c = app.client;
+  await c.waitUntil(ready, { timeout: 10000, timeoutMsg: 'the Session was not ready before Link folder' });
+  await c.execute((d) => {
+    document.querySelectorAll('#toast-container .toast').forEach((e) => e.remove());
+    D.el.dialog.showOpenDialog = () => new Promise((resolve) => {
+      setTimeout(() => resolve({ canceled: false, filePaths: [d] }), 300);
+    });
+    D.commands.LNK();
+  }, dir);
+  let toast;
+  await c.waitUntil(async () => {
+    toast = await c.execute(() => {
+      const e = document.querySelector('#toast-container .toast');
+      return e && { kind: e.className, text: e.textContent };
+    });
+    return toast;
+  }, { timeout: 20000, timeoutMsg: 'Link folder showed no result' });
+  await answers('LNK', 'after');
+  return toast;
+};
+
+const folder = (files = {}) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sweep-link-'));
+  Object.entries(files).forEach(([name, text]) => fs.writeFileSync(path.join(dir, name), text));
+  return dir;
+};
+
+const linkTest = tauriOnly(test.serial, 'native file dialog');
+
+linkTest('Link folder with an empty folder leaves the Session ready', async (t) => {
+  await use('docked', { fresh: true });
+  const dir = folder();
+  t.teardown(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const toast = await link(dir);
+  t.regex(toast.kind, /toast-info/, toast.text);
+});
+
+linkTest('Link folder with a function in it defines the function and leaves the Session ready', async (t) => {
+  await use('docked', { fresh: true });
+  const dir = folder({ 'sweepLinked.aplf': 'sweepLinked←{⍵+1}\n' });
+  t.teardown(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const toast = await link(dir);
+  t.regex(toast.kind, /toast-info/, toast.text);
+  const c = app.client;
+  const before = await c.execute(() => {
+    D.ide.exec(['      sweepLinked 41'], 0);
+    return D.ide.wins[0].me.getModel().getLineCount();
+  });
+  await c.waitUntil(
+    () => c.execute((n) => D.ide.wins[0].me.getModel().getLinesContent().slice(n).includes('42'), before),
+    { timeout: 10000, timeoutMsg: 'sweepLinked 41 did not give 42' },
+  );
+});
+
+linkTest('Link folder with a folder already linked leaves the Session ready', async (t) => {
+  await use('docked', { fresh: true });
+  const dir = folder({ 'sweepLinked.aplf': 'sweepLinked←{⍵+1}\n' });
+  t.teardown(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.regex((await link(dir)).kind, /toast-info/);
+  const again = await link(dir);
+  t.regex(again.kind, /toast-error/, again.text);
+});
+
+linkTest('Link folder into a workspace that defines the same name differently leaves the Session ready', async (t) => {
+  await use('docked', { fresh: true });
+  const dir = folder({ 'sweepLinked.aplf': 'sweepLinked←{⍵+1}\n' });
+  t.teardown(() => fs.rmSync(dir, { recursive: true, force: true }));
+  await app.client.execute(() => D.ide.exec(['      sweepLinked←{⍵+2}'], 0));
+  const toast = await link(dir);
+  t.regex(toast.kind, /toast-error/, toast.text);
 });
