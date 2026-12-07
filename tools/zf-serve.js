@@ -42,7 +42,9 @@ const copyInstallation = (launcher, bundle) => {
 // launcher's directory, so a core file it writes goes with the copy.
 // onSpawn(handle) is called as soon as the interpreter is spawned, before it
 // serves, so a caller can stop it if it is cancelled while it waits.
-const startInterpreter = async (copy, { port, env = {}, onSpawn }) => {
+const startInterpreter = async (copy, {
+  port, env = {}, onSpawn, timeoutMs = WAIT_MS,
+}) => {
   const base = `http://127.0.0.1:${port}/`;
   const child = spawn(copy.launcher, ['+s', '-q'], {
     cwd: path.dirname(copy.launcher),
@@ -58,7 +60,13 @@ const startInterpreter = async (copy, { port, env = {}, onSpawn }) => {
   child.stdout.on('data', (d) => { out += d; });
   child.stderr.on('data', (d) => { out += d; });
   // The launcher and the interpreter share the group the detached spawn leads.
-  const stop = () => { try { process.kill(-child.pid, 'SIGKILL'); } catch (_) { /* ended */ } };
+  // Signals the group once: a second call could reach a reused group number.
+  let stopped = false;
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    try { process.kill(-child.pid, 'SIGKILL'); } catch (_) { /* ended */ }
+  };
   const handle = {
     child, base, output: () => out, stop,
   };
@@ -68,7 +76,7 @@ const startInterpreter = async (copy, { port, env = {}, onSpawn }) => {
   });
   if (onSpawn) onSpawn(handle);
   try {
-    for (let end = Date.now() + WAIT_MS; ; await sleep(200)) {
+    for (let end = Date.now() + timeoutMs; ; await sleep(200)) {
       try { if ((await fetch(base)).ok) break; } catch (_) { /* not serving yet */ }
       if (Date.now() > end) throw new Error(`the interpreter did not serve ${base}\n${out}`);
     }

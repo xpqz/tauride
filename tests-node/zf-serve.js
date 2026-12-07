@@ -61,7 +61,9 @@ test('a runner cancelled before the interpreter serves leaves neither it nor its
   fs.mkdirSync(install);
   const pidFile = path.join(root, 'pid');
   fs.writeFileSync(path.join(install, 'mapl'), `#!/usr/bin/env node
-require('fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));
+const fs = require('fs');
+fs.writeFileSync(${JSON.stringify(pidFile)} + '.tmp', String(process.pid));
+fs.renameSync(${JSON.stringify(pidFile)} + '.tmp', ${JSON.stringify(pidFile)});
 setInterval(() => {}, 1000);
 `, { mode: 0o755 });
   const tempDir = path.join(root, 'tmp');
@@ -76,7 +78,12 @@ setInterval(() => {}, 1000);
   for (let end = Date.now() + 10000; !fs.existsSync(pidFile); await pause(50)) {
     if (Date.now() > end) throw new Error('the launcher did not start');
   }
-  const pid = Number(fs.readFileSync(pidFile, 'utf8'));
+  // The marker is renamed into place once written; still accept only a whole
+  // pid above 1 that is not this process before signalling it.
+  const text = fs.readFileSync(pidFile, 'utf8');
+  assert.match(text, /^\d+$/, 'the launcher wrote a whole pid');
+  const pid = Number(text);
+  assert.ok(pid > 1 && pid !== process.pid, `the launcher pid ${pid} is usable`);
   const exited = new Promise((r) => { runner.once('exit', r); });
   runner.kill('SIGTERM');
   await exited;
@@ -87,4 +94,28 @@ setInterval(() => {}, 1000);
   assert.equal(alive, false, 'the launcher outlived the cancelled runner');
   const copies = fs.readdirSync(tempDir).filter((f) => f.startsWith('zf-real-'));
   assert.deepEqual(copies, [], 'the installation copy was left behind');
+});
+
+test('a start that never serves is stopped once and leaves nothing to stop again', { skip }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zf-noserve-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const launcher = path.join(dir, 'mapl');
+  fs.writeFileSync(launcher, '#!/usr/bin/env node\nsetInterval(() => {}, 1000);\n', { mode: 0o755 });
+  let handle;
+  const { kill } = process;
+  const signalled = [];
+  process.kill = (pid, sig) => {
+    if (pid < 0) signalled.push(pid);
+    return kill.call(process, pid, sig);
+  };
+  t.after(() => { process.kill = kill; });
+  await assert.rejects(
+    startInterpreter({ launcher }, {
+      port: await freePort(), timeoutMs: 500, onSpawn: (h) => { handle = h; },
+    }),
+    /did not serve/,
+  );
+  assert.equal(signalled.length, 1, 'the failed start signalled the group once');
+  handle.stop();
+  assert.equal(signalled.length, 1, 'a later stop signals nothing');
 });

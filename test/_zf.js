@@ -318,12 +318,19 @@ class ZfApplication {
       // keeps its log in a directory of its own, inside the copy's temporary
       // directory so that removing the copy removes it too.
       this.scratch = fs.mkdtempSync(path.join(path.dirname(installation().dir), 'log-'));
-      this.apl = await startInterpreter(installation(), {
-        port: await freePort(),
-        env: { LOG_FILE: path.join(this.scratch, 'dyalog*.dlf') },
-        // Tracked from the spawn, so a cancel while it starts still ends it.
-        onSpawn: (apl) => { interpreters.add(apl); },
-      });
+      // Owned and tracked from the spawn, so a cancel while it starts still
+      // ends it; a failed start stops it and drops it from the tracking.
+      let spawned;
+      try {
+        this.apl = await startInterpreter(installation(), {
+          port: await freePort(),
+          env: { LOG_FILE: path.join(this.scratch, 'dyalog*.dlf') },
+          onSpawn: (apl) => { spawned = apl; this.apl = apl; interpreters.add(apl); },
+        });
+      } catch (e) {
+        if (spawned) { spawned.stop(); interpreters.delete(spawned); }
+        throw e;
+      }
       this.interpreterOutput = this.apl.output();
       const record = (d) => {
         this.interpreterOutput = (this.interpreterOutput + d).slice(-OUTPUT_LIMIT);
