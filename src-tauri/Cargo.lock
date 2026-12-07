@@ -5431,7 +5431,7 @@ dependencies = [
 
 [[package]]
 name = "tauride"
-version = "4.8.4"
+version = "4.8.5"
 dependencies = [
  "base64 0.23.1",
  "block2",

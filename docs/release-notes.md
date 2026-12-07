@@ -1,6 +1,34 @@
 # Tauride release notes
 
-Cumulative changes since the fork of Dyalog Ride 4.8, through Tauride 4.8.4 (13 October 2026), including [PR #142](https://github.com/xpqz/tauride/pull/142). [Full change history](https://github.com/xpqz/tauride/compare/307003ef...fab90d4a).
+Cumulative changes since the fork of Dyalog Ride 4.8, through Tauride 4.8.5 (7 December 2026). [Changes since 4.8.4](https://github.com/xpqz/tauride/compare/v4.8.4...v4.8.5).
+
+## New in 4.8.5
+
+- **New item and Link folder.** File > New item… asks for a name and a kind and opens the editor on it. Link folder links a folder to the workspace with `⎕SE.Link.Create` and reports the result as a notice. Saving a New item editor with Cmd-S and keeping it open no longer leaves the Session busy.
+- **Integration port.** An Integration setting (Off, Read Only, Full Control) lets a local tool, such as an MCP server, read the Session transcript and windows and, with Full Control, run lines, save and trace. It replaces the earlier agent pairing. Explain Last Error is removed.
+- **Interpreters end with Tauride.** On macOS and Linux each spawned interpreter runs under a small supervisor, so its whole process group ends when Tauride is killed or crashes. Closing a Session whose launcher has died now ends its interpreter.
+- **Floating ("classic") windows.**
+  - A floating editor opened at startup no longer comes up empty or ignores Esc.
+  - A floating editor on another display can be clicked.
+  - A tracer keeps its BXQ output after an editor beside it closes.
+  - Closing a maximised floating pane no longer breaks its window.
+  - Any error while an editor opens is reported, and the Session no longer freezes.
+- **Docked layout.**
+  - Opening an editor beside the panels and a tracer no longer squeezes the Session.
+  - Keyboard focus survives tab drags and maximise or restore.
+  - A tracer opened by a stop no longer takes the focus late.
+- **Windows and positions.** Saved window positions are applied as they were saved, including on a secondary display. Session windows no longer creep on each launch, and dialogs open beside their window.
+- **Native dialogs.** On Linux and Windows, interpreter output continues while a native message box is open, and Linux file pickers belong to their window.
+- **Session fixes.**
+  - Trace line on an empty input line no longer leaves Ride believing the Session is busy.
+  - Fast Tab completion keeps its suggestion list.
+  - Status output keeps its order.
+  - A pf key acts before keys pressed after it.
+  - Copy with nothing selected leaves the clipboard alone on WebKitGTK.
+  - DevTools no longer reopen on every launch.
+- **Testing.**
+  - The UI suite runs in CI on Linux and Windows, both blocking. It also runs against zero-footprint Ride served by a real interpreter (`npm run test:zf`).
+  - A command sweep checks that no Ride command leaves the Session blocked, in docked and floating modes.
 
 ## Desktop and distribution
 
