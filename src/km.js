@@ -200,6 +200,12 @@
         }, (index) => {
           const i = index - 100;
           if (!(i >= 0 && i < kinds.length)) return;
+          // Checked once the kind is chosen: the line would otherwise answer a
+          // ⎕ or ⍞ request, or be dropped while the interpreter is busy.
+          if (!D.ide.canRunOutputCommand()) {
+            toastr.warning('The Session is not at its prompt; try again when it is.', 'New item');
+            return;
+          }
           D.ide.exec([`      '${kinds[i][1]}'⎕ED'${name}'\n`], 0);
         });
       });
