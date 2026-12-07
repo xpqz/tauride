@@ -443,3 +443,38 @@ test(
     await c.switchToWindow(main);
   },
 );
+
+test(
+  'an editor opened by New item and saved while open leaves the Session free (#264)',
+  async (t) => {
+    const c = t.context.app.client;
+    // Answer New item's two questions in the page: the name, then Function/Operator.
+    await c.execute(() => {
+      D.util.stringDialog = (x, f) => f('nwiFoo');
+      D.util.queueDialog = (x, f) => f(100);
+      D.util.taskDialog = (x, f) => f(100);
+      D.commands.NWI();
+    });
+    let token;
+    await c.waitUntil(async () => {
+      token = await c.execute(() => Object.keys(D.ide.wins).find((k) => +k && D.ide.wins[k].name === 'nwiFoo'));
+      return token;
+    }, { timeout: 10000, timeoutMsg: 'New item did not open an editor on nwiFoo' });
+    await c.execute((k) => {
+      const w = D.ide.wins[k];
+      w.me.setValue(' nwiFoo ← {\n    ⍺+⍵\n }');
+      w.execCommand('FX');
+    }, token);
+    await c.waitUntil(
+      () => c.execute((k) => !!D.ide.wins[k] && !D.ide.saveRequests.has(+k), token),
+      { timeout: 10000, timeoutMsg: 'the save was not answered' },
+    );
+    await c.execute(() => D.ide.exec(['      1 nwiFoo 3\n'], 0));
+    await c.waitUntil(
+      () => c.execute(() => D.ide.wins[0].me.getValue().split('\n').slice(-2)[0] === '4'),
+      { timeout: 10000, timeoutMsg: '1 nwiFoo 3 gave no result while its New item editor was open' },
+    );
+    t.false(await c.execute(() => !!(D.ide.silex && D.ide.silex.busy())), 'nothing is left waiting on the editor');
+    t.true(await c.execute((k) => !!D.ide.wins[k], token), 'the editor is still open');
+  },
+);
