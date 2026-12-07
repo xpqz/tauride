@@ -52,7 +52,10 @@ async function setContentHeight(c, height) {
 // (setContentSize, a 'setSize' step in the main window's sizing queue) only
 // once a contentBounds() round trip returns. A layout sampled before that step
 // has run can be stable at the old width, so a toggle counts the queued resizes
-// and waits for the cog's to be queued and the queue to drain.
+// and waits for the cog's to be queued and the queue to drain. A drained queue
+// means the resize was requested, not that the window manager has applied it,
+// so at normal size, where the cog changes the width, a toggle also waits for
+// the width to change.
 async function queuedResizes(c) {
   return c.execute(() => {
     const w = D.wm.main();
@@ -68,14 +71,16 @@ async function queuedResizes(c) {
   });
 }
 
-async function toggle(c, expanded) {
+async function toggle(c, expanded, resizes = false) {
+  const { width } = await layout(c);
   const before = await queuedResizes(c);
   await (await c.$('#cn_favs .list_sel .cog')).click();
   await c.waitUntil(async () => (await queuedResizes(c)) > before, {
     timeout: 10000, interval: 50, timeoutMsg: 'The cog did not queue its native resize',
   });
   await c.execute(() => D.wm.main().settled());
-  return settledLayout(c, (result) => result.expanded === expanded);
+  return settledLayout(c, (result) => result.expanded === expanded
+    && (!resizes || result.width !== width));
 }
 
 test('cn-normal-height-resizes-after-cog-toggles', async (t) => {
@@ -84,7 +89,7 @@ test('cn-normal-height-resizes-after-cog-toggles', async (t) => {
   await settledLayout(c);
   for (const expanded of [false, true, false]) {
     const current = await layout(c);
-    if (current.expanded !== expanded) await toggle(c, expanded);
+    if (current.expanded !== expanded) await toggle(c, expanded, true);
     if (process.platform === 'darwin') {
       const main = (await t.context.app.getWindowState()).find((w) => w.label === 'main');
       const minimum = main.nativeConstraints.contentMinSize;
@@ -110,14 +115,14 @@ for (const mode of ['fullscreen', 'maximized']) {
     const c = t.context.app.client;
     await (await c.$('#cn_neu')).click();
     const initial = await settledLayout(c);
-    if (initial.expanded) await toggle(c, false);
+    if (initial.expanded) await toggle(c, false, true);
     const normal = await settledLayout(c);
-    const expandedNormal = await toggle(c, true);
+    const expandedNormal = await toggle(c, true, true);
     t.true(expandedNormal.width > normal.width);
     t.true(expandedNormal.viewportWidth > normal.viewportWidth);
     t.is(expandedNormal.height, normal.height);
     t.is(expandedNormal.viewportHeight, normal.viewportHeight);
-    const collapsedNormal = await toggle(c, false);
+    const collapsedNormal = await toggle(c, false, true);
     for (const dimension of ['width', 'height', 'viewportWidth', 'viewportHeight']) {
       t.is(collapsedNormal[dimension], normal[dimension], `Normal ${dimension} did not restore after collapse`);
     }
