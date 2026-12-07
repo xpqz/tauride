@@ -51,9 +51,17 @@ if [ ! -d "$copy" ]; then
   echo "zf-start: copying $install to $copy (once)"
   mkdir -p "$cache"
   tmp=$(mktemp -d "$cache/.copy.XXXXXX")
+  trap 'rm -rf "$tmp"' EXIT
   rsync -a --exclude RIDEapp "$install/" "$tmp/"
   ln -s "$root/_/zf" "$tmp/RIDEapp"
-  mv "$tmp" "$copy" 2>/dev/null || rm -rf "$tmp"
+  # rename(2) fails if another launch has already put a copy in place.
+  node -e '
+    const fs = require("fs"); const [tmp, copy] = process.argv.slice(1);
+    try { fs.renameSync(tmp, copy); } catch (e) {
+      if (!["ENOTEMPTY", "EEXIST"].includes(e.code)) throw e;
+    }' "$tmp" "$copy"
+  rm -rf "$tmp"
+  trap - EXIT
 fi
 
 url="http://127.0.0.1:$port/"
