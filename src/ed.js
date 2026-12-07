@@ -130,10 +130,7 @@ D.Ed = function Ed(ide, opts) { // constructor
       }
       ed.updateTitle();
     }
-    if (wasModified !== ed.isModified) {
-      ed.updateTitle();
-      ed.container.tab.closeElement.toggleClass('modified', ed.isModified);
-    }
+    if (wasModified !== ed.isModified) ed.updateTitle();
   });
 
   let mouseL = 0; let mouseC = 0; let mouseTS = 0;
@@ -487,14 +484,16 @@ D.Ed.prototype = {
   updateTitle() {
     const ed = this;
     const filename = ed.filename ? ` in ${ed.filename}` : '';
+    // A floating editor gets its container after it opens (pendingEditor in
+    // src/ipc.js); its tab then takes the title from the component state.
     if (ed.container) {
       ed.container.setTitle(ed.title);
       ed.container.tab.header.parent.trigger('resize');
       if (ed.filename) ed.container.tab.titleElement[0].title = ed.filename;
+      ed.container.tab.closeElement.toggleClass('modified', ed.isModified);
     }
     const docTitle = `${ed.isModified ? '⬤ ' : ''}${ed.title}${filename} - ${ed.ide.caption}`;
     D.ide.floating && $('title', ed.dom.ownerDocument).text(docTitle);
-    ed.container.tab.closeElement.toggleClass('modified', ed.isModified);
   },
   blockCursor(x) { this.me.updateOptions({ cursorStyle: x ? 'block' : 'line' }); },
   cursorBlinking(x) { this.me.updateOptions({ cursorBlinking: x }); },
