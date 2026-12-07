@@ -404,8 +404,8 @@ that a core file is removed with the copy, then in headless Chrome:
 - runs a system command;
 - creates, saves and runs a function in the editor;
 - opens the tracer on a `⎕STOP`, closes it and resets.
-It is a local check; CI runs the whole UI suite against a real interpreter
-in the `ui-zf` job (`npm run test:zf`). To look at the
+CI runs it in the `ui-linux` job until the `ui-zf` job, which runs the whole
+UI suite against a real interpreter (`npm run test:zf`), is blocking. To look at the
 page by hand, do the same setup and open `http://localhost:<port>` in a
 browser.
 
