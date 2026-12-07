@@ -211,3 +211,11 @@ tauriTest(
     t.false(await c.execute(() => window.sentStack), 'GetSIStack was not sent');
   },
 );
+
+test('Trace line on a blank input line leaves the Session ready for commands (#271)', async (t) => {
+  const c = t.context.app.client;
+  await c.waitUntil(() => c.execute(() => D.ide.canRunOutputCommand()), { timeout: 10000, timeoutMsg: 'not ready at start' });
+  await c.execute(() => D.commands.TC(D.ide.wins[0].me));
+  await new Promise((resolve) => { setTimeout(resolve, 1500); });
+  t.true(await c.execute(() => D.ide.canRunOutputCommand()), 'commands that need a ready prompt still run');
+});

@@ -40,6 +40,9 @@ D.IDE = function IDE(opts = {}) {
       }
       if (name === 'Execute') {
         if (ide.promptType === 0) return;
+        // The interpreter answers a traced blank line with no new prompt, so
+        // nothing would end an input operation begun for it.
+        if (payload.trace && !payload.text.trim()) { send(name, payload); return; }
         const inspection = /^\s*\]it\.([a-z]+)(?:\s+-aplan)?\s*$/i.exec(payload.text);
         const aspect = inspection && ide.inlineInspectionKind(inspection[1]);
         if (!payload.trace && aspect && ide.canInspectInline()) {
