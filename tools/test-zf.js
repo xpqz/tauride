@@ -40,4 +40,11 @@ ava.on('close', (status, signal) => {
   console.log(`zf: ${passed} tests passed (floor ${ZF_MIN_PASSED})`);
   process.exit(status);
 });
-for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => ava.kill(signal));
+// The first signal lets AVA end its workers; a second exits at once.
+let signalled = false;
+const onSignal = (signal) => {
+  if (signalled) process.exit(1);
+  signalled = true;
+  ava.kill(signal);
+};
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, onSignal);
