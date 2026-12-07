@@ -1,5 +1,6 @@
 const test = require('ava');
 const { TauriApplication, resolveDyalog, readClipboard } = require('./_tauri');
+const { zfKeys } = require('./_zf');
 
 exports.resolveDyalog = resolveDyalog;
 exports.readClipboard = readClipboard;
@@ -12,7 +13,11 @@ async function nativeInput(client, command, args) {
     );
   } catch (error) { throw new Error(error.message); }
 }
-exports.keys = async (client, ...keys) => nativeInput(client, 'ui_test_keys', { keys });
+// Under the zero-footprint target, input goes through Playwright's page keyboard
+// and mouse in page CSS pixels. Native frame coordinates have no page meaning.
+const zfOnly = (what) => { throw new Error(`zero-footprint Ride has no native window: ${what}`); };
+exports.keys = async (client, ...keys) => (client.zf ? zfKeys(client.page, keys)
+  : nativeInput(client, 'ui_test_keys', { keys }));
 exports.typeText = async (client, text) => exports.keys(client, text);
 // Commit one edit rather than saving WebDriver's intermediate empty value.
 exports.setFieldValue = async (client, element, value) => client.execute((field, text) => {
@@ -34,6 +39,11 @@ const pointOf = async (client, target) => ((target && typeof target.x === 'numbe
   ? { x: target.x, y: target.y } : center(client, target));
 
 exports.moveTo = async (client, target) => {
+  if (client.zf) {
+    const { x, y } = await pointOf(client, target);
+    await client.page.mouse.move(x, y);
+    return;
+  }
   await nativeInput(client, 'ui_test_move_to', await pointOf(client, target));
 };
 
@@ -48,7 +58,13 @@ exports.parkPointer = async (client) => {
   });
 };
 
-exports.clickAt = (client, x, y, frame = 'webview') => nativeInput(client, 'ui_test_click', { x, y, frame });
+exports.clickAt = (client, x, y, frame = 'webview') => {
+  if (client.zf) {
+    if (frame !== 'webview') zfOnly(`a click in the ${frame} frame`);
+    return client.page.mouse.click(x, y);
+  }
+  return nativeInput(client, 'ui_test_click', { x, y, frame });
+};
 exports.click = async (client, target) => {
   const { x, y } = await pointOf(client, target);
   await exports.clickAt(client, x, y);
@@ -57,13 +73,23 @@ exports.click = async (client, target) => {
 exports.drag = async (client, from, to, { steps = 20, frame = 'webview', failAfterPress = false } = {}) => {
   const start = await pointOf(client, from);
   const end = await pointOf(client, to);
+  if (client.zf) {
+    if (frame !== 'webview') zfOnly(`a drag in the ${frame} frame`);
+    if (failAfterPress) zfOnly('a drag that fails after the press');
+    const { mouse } = client.page;
+    await mouse.move(start.x, start.y);
+    await mouse.down();
+    try { await mouse.move(end.x, end.y, { steps }); } finally { await mouse.up(); }
+    return;
+  }
   await nativeInput(client, 'ui_test_drag', {
     from: [start.x, start.y], to: [end.x, end.y], steps, frame, failAfterPress,
   });
 };
 
 // Window geometry in logical points: `{ outer: {x, y, width, height}, inset: {left, top}, scale }`.
-exports.frame = (client) => nativeInput(client, 'ui_test_frame', {});
+exports.frame = (client) => (client.zf ? zfOnly('window geometry')
+  : nativeInput(client, 'ui_test_frame', {}));
 
 exports.inWin = function inWin(id, s) {
   const w = D.ide.wins[id];

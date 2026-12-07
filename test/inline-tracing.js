@@ -2,8 +2,8 @@ const test = require('ava');
 const { Key } = require('webdriverio');
 const { tfw, keys } = require('./_utils');
 const { tauriOnly } = require('./_target');
-// input: Task 5; focus() also uses __TAURI__ to focus the window
-const inputTest = tauriOnly(test);
+// focus() uses __TAURI__ to focus the window.
+const focusTest = tauriOnly(test);
 
 tfw.init({ src: 'se', interpreter: true });
 const nativeTest = process.platform === 'darwin' ? tauriOnly(test) : test.skip;
@@ -78,7 +78,7 @@ async function inspect(c, command, special, expected) {
   );
 }
 
-inputTest('inline views reuse live values, preserve drafts and retain tracer focus after function formatting', async (t) => {
+focusTest('inline views reuse live values, preserve drafts and retain tracer focus after function formatting', async (t) => {
   const c = t.context.app.client;
   const tracer = await beginInline(c);
   await c.execute(() => {
@@ -177,7 +177,7 @@ inputTest('inline views reuse live values, preserve drafts and retain tracer foc
     && D.ide.promptType === 1 && D.ide.quiescent());
 });
 
-inputTest('Next Primitive enters inline mode in a named function', async (t) => {
+focusTest('Next Primitive enters inline mode in a named function', async (t) => {
   const c = t.context.app.client;
   await ready(c);
   await focus(c);
@@ -200,7 +200,7 @@ inputTest('Next Primitive enters inline mode in a named function', async (t) => 
   await inspect(c, 'ITR', 17, '3');
 });
 
-inputTest('missing monadic operands remain valid inline views', async (t) => {
+focusTest('missing monadic operands remain valid inline views', async (t) => {
   const c = t.context.app.client;
   await ready(c);
   await focus(c);

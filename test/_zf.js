@@ -73,6 +73,92 @@ const stopInterpreter = (apl) => new Promise((resolve) => {
   apl.stop();
 });
 
+// WebDriver key code points as Playwright key names. A modifier is held
+// until the end of the sequence, as the Tauri target's ui_test_keys holds it.
+const MODIFIERS = {
+  '\uE008': 'Shift', '\uE009': 'Control', '\uE00A': 'Alt', '\uE03D': 'Meta',
+};
+const SPECIAL = {
+  '\uE007': 'Enter',
+  '\uE00C': 'Escape',
+  '\uE004': 'Tab',
+  '\uE003': 'Backspace',
+  '\uE017': 'Delete',
+  '\uE011': 'Home',
+  '\uE010': 'End',
+  '\uE00E': 'PageUp',
+  '\uE00F': 'PageDown',
+  '\uE012': 'ArrowLeft',
+  '\uE013': 'ArrowUp',
+  '\uE014': 'ArrowRight',
+  '\uE015': 'ArrowDown',
+};
+for (let i = 1; i <= 12; i += 1) SPECIAL[String.fromCharCode(0xE030 + i)] = `F${i}`;
+
+// The steps of a WebDriver key sequence, with the semantics of send_keys in
+// src-tauri/src/ui_tests.rs: a modifier is held until the end, a special key
+// is pressed, and another character is pressed under a modifier and typed
+// otherwise.
+function zfKeySequence(keys) {
+  const steps = [];
+  const held = [];
+  keys.forEach((value) => {
+    for (const ch of value) {
+      if (MODIFIERS[ch]) {
+        steps.push({ down: MODIFIERS[ch] });
+        held.push(MODIFIERS[ch]);
+      } else if (SPECIAL[ch]) {
+        steps.push({ press: SPECIAL[ch] });
+      } else if (ch >= '\uE000' && ch <= '\uF8FF') {
+        throw new Error(`Unsupported WebDriver key U+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`);
+      } else {
+        steps.push(held.length ? { press: ch } : { type: ch });
+      }
+    }
+  });
+  held.reverse().forEach((key) => steps.push({ up: key }));
+  return steps;
+}
+
+// Ride applies some edits, such as a prefix-key substitution, in a timer after
+// the keystroke. Each step is followed by a pause, so the next key, in this
+// call or the next, lands after that edit, as typed keys do.
+const KEY_INTERVAL = 20;
+
+// A letter or digit pressed under a modifier is its physical key, as on the
+// Tauri target, so that Shift gives the shifted character: Playwright types a
+// single-character key name literally.
+const physicalKey = (key) => {
+  if (/^[a-z]$/.test(key)) return `Key${key.toUpperCase()}`;
+  if (/^[0-9]$/.test(key)) return `Digit${key}`;
+  return key;
+};
+
+// Plays a key sequence on the page's keyboard. Held modifiers are released
+// even when a step fails, so the next sequence starts with none held.
+async function zfKeys(page, keys) {
+  const steps = zfKeySequence(keys);
+  const down = [];
+  try {
+    for (const step of steps) {
+      if (step.down) {
+        await page.keyboard.down(step.down);
+        down.push(step.down);
+      } else if (step.up) {
+        await page.keyboard.up(step.up);
+        down.splice(down.lastIndexOf(step.up), 1);
+      } else if (step.press) {
+        await page.keyboard.press(physicalKey(step.press));
+      } else {
+        await page.keyboard.type(step.type);
+      }
+      await delay(KEY_INTERVAL);
+    }
+  } finally {
+    for (const key of down.reverse()) await page.keyboard.up(key).catch(() => {});
+  }
+}
+
 // WebdriverIO's element-with-text selectors, `tag=text` and `tag*=text`
 // (an `a` without a tag), as Playwright XPath selectors; other selectors are
 // CSS and pass through.
@@ -131,6 +217,7 @@ function makeClient(page) {
         .waitFor({ state: reverse ? 'detached' : 'attached', timeout }).then(() => true),
       isDisplayed: () => locator().isVisible(),
       getValue: () => locator().inputValue({ timeout: WAIT }),
+      getText: () => locator().innerText({ timeout: WAIT }),
     };
   };
   const client = {
@@ -243,10 +330,13 @@ class ZfApplication {
       this.page.on('pageerror', (e) => { line(`[page error] ${e.message}\n`); });
       this.client = makeClient(this.page);
       await this.page.goto(this.apl.base);
-      // promptType starts at 1, so the first prompt is promptReceived.
+      // promptType starts at 1, so the first prompt is promptReceived. The
+      // HTML menu bar arrives with the interpreter's configuration reply and
+      // moves the panes down when it does, so it is part of being ready.
       await this.page.waitForFunction(
         () => window.D && D.ide && D.ide.connected && D.ide.promptReceived
-          && D.ide.promptType === 1 && D.ide.wins[0],
+          && D.ide.promptType === 1 && D.ide.wins[0]
+          && document.querySelector('body > div.menu'),
         null,
         { timeout: this.options.timeout || 30000 },
       );
@@ -294,4 +384,4 @@ ZfApplication.zf = true;
 // The zero-footprint bundle the interpreter serves (npm run build:zf).
 ZfApplication.bundle = path.resolve(__dirname, '..', '_', 'zf');
 
-module.exports = { ZfApplication };
+module.exports = { ZfApplication, zfKeySequence, zfKeys };

@@ -6,8 +6,6 @@ const {
 const { tauriOnly } = require('./_target');
 
 const tauriTest = tauriOnly(test);
-// input: Task 5
-const inputTest = tauriOnly(test);
 
 tfw.init({ src: 'se', interpreter: true });
 
@@ -51,7 +49,7 @@ async function keysThenReady(c, ...pressed) {
   );
 }
 
-inputTest(
+test(
   'se-simple-expression',
   async (t) => {
     const { app } = t.context;
@@ -72,7 +70,7 @@ inputTest(
   },
 );
 
-inputTest(
+test(
   'se-prefix-completion',
   async (t) => {
     const { app } = t.context;
@@ -98,7 +96,7 @@ inputTest(
   },
 );
 
-inputTest(
+test(
   'se-type-ahead',
   async (t) => {
     const { app } = t.context;
@@ -120,7 +118,8 @@ inputTest(
   },
 );
 
-inputTest(
+// keysThenReady counts prompts through nodeRequire of src/cn.
+tauriTest(
   'se-quad-output-while-tracing',
   async (t) => {
     const { app } = t.context;

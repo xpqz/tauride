@@ -6,8 +6,6 @@ const {
 const { tauriOnly } = require('./_target');
 
 const tauriTest = tauriOnly(test);
-// input: Task 5
-const inputTest = tauriOnly(test);
 
 tfw.init({ src: 'ed', interpreter: true });
 
@@ -64,8 +62,8 @@ async function copiedText(c, expected, suffix = false) {
   return text;
 }
 
-// input: Task 5; also reads the OS clipboard
-inputTest(
+// Reads the OS clipboard.
+tauriTest(
   'ed-uses-os-eol',
   async (t) => {
     const { app } = t.context;
@@ -191,7 +189,7 @@ tauriTest(
   },
 );
 
-inputTest(
+test(
   'ed-set-stops-in-traced-script',
   async (t) => {
     const { app } = t.context;
@@ -231,7 +229,7 @@ inputTest(
   },
 );
 
-inputTest(
+test(
   'ed-set-stops-in-traced-script-with-ilf',
   async (t) => {
     const { app } = t.context;
@@ -271,7 +269,7 @@ inputTest(
   },
 );
 
-inputTest(
+test(
   'the first prompt after the session log leaves an open editor its focus',
   async (t) => {
     const c = t.context.app.client;
@@ -289,7 +287,7 @@ inputTest(
   },
 );
 
-inputTest(
+test(
   'a stop leaves the focus in the session when its tracer arrives late',
   async (t) => {
     const c = t.context.app.client;

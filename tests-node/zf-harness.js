@@ -12,7 +12,7 @@ const chrome = process.env.CHROME || {
 
 // The page becomes ready a little after it loads, as Ride does once the
 // interpreter's first prompt arrives.
-const PAGE = `<!doctype html><meta charset="utf-8"><input id="x" value="v"><input class="y"><input class="y" value="second">
+const PAGE = `<!doctype html><meta charset="utf-8"><input id="x" value="v"><input class="y"><input class="y" value="second"><input id="k">
 <b onclick="window.clicked = this.textContent">⍣</b><b>\xA0</b><b>say "it's"</b><a>a link</a>
 <script>
 window.prefsAtStart = JSON.stringify({ ...localStorage });
@@ -20,6 +20,7 @@ window.D = { ide: { connected: false, promptType: 0, wins: [] } };
 window.clicks = 0;
 document.getElementById('x').onclick = () => { window.clicks += 1; };
 setTimeout(() => { Object.assign(D.ide, { connected: true, promptReceived: true, promptType: 1, wins: [{}] }); }, 200);
+setTimeout(() => { document.body.insertAdjacentHTML('afterbegin', '<div class="menu"></div>'); window.menuAt = Date.now(); }, 400);
 console.log('page says hi');
 </script>`;
 
@@ -62,6 +63,10 @@ test('ZfApplication', { skip }, async (t) => {
     const cwd = fs.realpathSync(/fixture cwd (.+)/.exec(app.output)[1]);
     assert.equal(path.dirname(path.dirname(cwd)), fs.realpathSync(os.tmpdir()));
     assert.match(path.basename(path.dirname(cwd)), /^zf-real-/);
+  });
+
+  await t.test('start() waits for the menu bar after the first prompt', async () => {
+    assert.equal(typeof await client.execute(() => window.menuAt), 'number');
   });
 
   await t.test('start() called twice starts one interpreter', () => {
@@ -112,6 +117,18 @@ test('ZfApplication', { skip }, async (t) => {
     assert.equal(await text('*=link'), 'a link');
     assert.equal((await client.$$('b*=it')).length, 1);
     assert.equal(await client.$('b=none').isDisplayed(), false);
+  });
+
+  await t.test('getText reads the rendered text', async () => {
+    assert.equal(await client.$('b*=say').getText(), 'say "it\'s"');
+  });
+
+  await t.test('zfKeys types, holds modifiers to the end and releases them', async () => {
+    const { zfKeys } = require('../test/_zf'); // eslint-disable-line global-require
+    await client.$('#k').click();
+    await zfKeys(client.page, ['a<', '\uE008', 'p1']);
+    await zfKeys(client.page, ['b']);
+    assert.equal(await client.$('#k').getValue(), 'a<P!b');
   });
 
   await t.test('waitUntil rejects with timeoutMsg', async () => {
