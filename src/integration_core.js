@@ -101,6 +101,11 @@
     }
   };
   const ms = (m) => (m.timeout === undefined ? DEFAULT_TIMEOUT : +m.timeout);
+  // The timeout the client asked for, for messages: after a settle wait a
+  // handler is given only what is left of it. It is kept under a symbol, which
+  // no request can set.
+  const ASKED = Symbol('askedTimeout');
+  const asked = (m) => (m[ASKED] === undefined ? ms(m) : m[ASKED]);
 
   // io: send(frame) to the client; append(lines) to the transcript;
   // transcript() its path; transcriptStatus() -> Promise<{size, rotated}>;
@@ -307,7 +312,7 @@
       }, () => {
         release(owner);
         f.prompt = prompt;
-        fail('timeout', `no prompt within ${timeout} ms`, { partial: result() });
+        fail('timeout', `no prompt within ${asked(m)} ms`, { partial: result() });
       });
       act(() => io.exec(text));
     };
@@ -368,7 +373,7 @@
           release(owner);
           ok({ token });
           return true;
-        }, () => { release(owner); fail('timeout', `no window within ${timeout} ms`); });
+        }, () => { release(owner); fail('timeout', `no window within ${asked(m)} ms`); });
         act(() => io.edit(name));
       },
       save(m, ok, fail) {
@@ -388,7 +393,7 @@
           if (y.err) fail('save', `the interpreter refused the change (err ${y.err})`, { token: m.token, err: y.err });
           else ok({ token: m.token, saved: true });
           return true;
-        }, () => { release(owner); fail('timeout', `no ReplySaveChanges within ${timeout} ms`); });
+        }, () => { release(owner); fail('timeout', `no ReplySaveChanges within ${asked(m)} ms`); });
         // The editor sends nothing when neither text nor stops changed.
         if (!act(() => io.save(m.token, lines, m.stops))) {
           remove(waiter);
@@ -433,7 +438,7 @@
           release(owner);
           ok(r);
           return true;
-        }, () => { release(owner); fail('timeout', `no highlight, close or prompt within ${timeout} ms`); });
+        }, () => { release(owner); fail('timeout', `no highlight, close or prompt within ${asked(m)} ms`); });
         act(() => io.trace(m.token, m.action));
       },
       stack(m, ok, fail) {
@@ -443,7 +448,7 @@
           if (kind !== 'recv' || x !== 'ReplyGetSIStack') return false;
           ok({ ...y });
           return true;
-        }, () => fail('timeout', `no ReplyGetSIStack within ${timeout} ms`));
+        }, () => fail('timeout', `no ReplyGetSIStack within ${asked(m)} ms`));
         io.stack();
       },
       value(m, ok, fail) {
@@ -466,7 +471,7 @@
           if (stale > 0) { stale -= 1; return false; }
           fail('not_found', `${m.name} has no value`);
           return true;
-        }, () => fail('timeout', `no ValueTip within ${timeout} ms`));
+        }, () => fail('timeout', `no ValueTip within ${asked(m)} ms`));
       },
       async last_error(m, ok, fail) {
         const bundle = io.lastError ? await io.lastError(m.error_id) : null;
@@ -484,7 +489,7 @@
           if (kind !== 'event' || r.seq <= since || !matches(r, q)) return false;
           ok(r);
           return true;
-        }, () => fail('timeout', `no matching event within ${timeout} ms`));
+        }, () => fail('timeout', `no matching event within ${asked(m)} ms`));
       },
     };
 
@@ -600,7 +605,7 @@
           if (spec.level === 'control' && level !== 'control') { fail('refused', `${req} needs control`); return; }
           if (!settled) { fail('timeout', `the session was still handling the interpreter's messages after ${timeout} ms`); return; }
           // The handler's own wait gets what is left of the timeout.
-          fields = { ...m, timeout: Math.max(1, deadline - Date.now()) };
+          fields = { ...m, timeout: Math.max(1, deadline - Date.now()), [ASKED]: timeout };
         }
       } catch (e) {
         if (pendingActions.has(pending)) cancel('closed');

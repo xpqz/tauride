@@ -732,6 +732,30 @@ test('value honours the request timeout', async (t) => {
   assert.match(last(io).err.message, /within 20 ms/);
 });
 
+test('a timeout message names the timeout asked for, not the time left after settling', async (t) => {
+  const { io, c } = setup(t, 'observe');
+  io.ideState.quiescent = false;
+  const pending = req(c, {
+    id: 1, req: 'value', name: 'foo', timeout: 200,
+  });
+  await new Promise((r) => { setTimeout(r, 50); });
+  io.ideState.quiescent = true;
+  await pending;
+  await new Promise((r) => { setTimeout(r, 250); });
+  assert.equal(last(io).err.code, 'timeout');
+  assert.match(last(io).err.message, /within 200 ms/);
+});
+
+test('a request cannot set the timeout its messages report', async (t) => {
+  const { io, c } = setup(t, 'observe');
+  await req(c, {
+    id: 1, req: 'wait', match: { kind: 'output' }, timeout: 20, askedTimeout: 900,
+  });
+  await new Promise((r) => { setTimeout(r, 60); });
+  assert.equal(last(io).err.code, 'timeout');
+  assert.match(last(io).err.message, /within 20 ms/);
+});
+
 test('interrupt reports the prompt and is never confirmed', async (t) => {
   const asked = [];
   const { io, c } = setup(t, 'control', {
