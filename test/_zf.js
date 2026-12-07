@@ -73,6 +73,23 @@ const stopInterpreter = (apl) => new Promise((resolve) => {
   apl.stop();
 });
 
+// WebdriverIO's element-with-text selectors, `tag=text` and `tag*=text`
+// (an `a` without a tag), as Playwright XPath selectors; other selectors are
+// CSS and pass through.
+const xpathLiteral = (text) => {
+  if (!text.includes('"')) return `"${text}"`;
+  if (!text.includes("'")) return `'${text}'`;
+  return `concat(${text.split('"').map((part) => `"${part}"`).join(', \'"\', ')})`;
+};
+const locatorSelector = (selector) => {
+  const m = /^([a-zA-Z][\w-]*)?(\*?)=([\s\S]+)$/.exec(selector);
+  if (!m) return selector;
+  const [, tag = 'a', partial, text] = m;
+  return partial
+    ? `xpath=//${tag}[contains(., ${xpathLiteral(text)})]`
+    : `xpath=//${tag}[normalize-space() = ${xpathLiteral(text)}]`;
+};
+
 // Runs in the page: calls the function whose source is src with args, where
 // an element marker stands for the element it names, and reports the result
 // or the thrown message.
@@ -81,7 +98,15 @@ async function runInPage([src, args]) {
     const resolved = args.map((a) => {
       if (!a || typeof a !== 'object' || !a.zfElement) return a;
       const [selector, index] = a.zfElement;
-      const found = document.querySelectorAll(selector)[index];
+      const found = selector.startsWith('xpath=')
+        ? document.evaluate(
+          selector.slice(6),
+          document,
+          null,
+          XPathResult.ORDERED_NODE_SNAPSHOT_TYPE,
+          null,
+        ).snapshotItem(index)
+        : document.querySelectorAll(selector)[index];
       if (!found) throw new Error(`no such element: ${selector}`);
       return found;
     });
@@ -93,7 +118,8 @@ async function runInPage([src, args]) {
 }
 
 function makeClient(page) {
-  const element = (selector, index = 0) => {
+  const element = (wdioSelector, index = 0) => {
+    const selector = locatorSelector(wdioSelector);
     const locator = () => page.locator(selector).nth(index);
     return {
       selector,
@@ -149,7 +175,7 @@ function makeClient(page) {
     },
     $: (selector) => element(selector),
     async $$(selector) {
-      const n = await page.locator(selector).count();
+      const n = await page.locator(locatorSelector(selector)).count();
       return Array.from({ length: n }, (_, i) => element(selector, i));
     },
     getUrl: async () => page.url(),

@@ -12,7 +12,8 @@ const chrome = process.env.CHROME || {
 
 // The page becomes ready a little after it loads, as Ride does once the
 // interpreter's first prompt arrives.
-const PAGE = `<!doctype html><input id="x" value="v"><input class="y"><input class="y" value="second">
+const PAGE = `<!doctype html><meta charset="utf-8"><input id="x" value="v"><input class="y"><input class="y" value="second">
+<b onclick="window.clicked = this.textContent">⍣</b><b>\xA0</b><b>say "it's"</b><a>a link</a>
 <script>
 window.prefsAtStart = JSON.stringify({ ...localStorage });
 window.D = { ide: { connected: false, promptType: 0, wins: [] } };
@@ -94,6 +95,17 @@ test('ZfApplication', { skip }, async (t) => {
     assert.equal(ys.length, 2);
     assert.equal(await ys[1].getValue(), 'second');
     assert.equal(await client.execute((el) => el.value, ys[1]), 'second');
+  });
+
+  await t.test('tag=text and tag*=text select by text, as in WebdriverIO', async () => {
+    await client.$('b=⍣').click();
+    assert.equal(await client.execute(() => window.clicked), '⍣');
+    const text = (selector) => client.execute((el) => el.textContent, client.$(selector));
+    assert.equal(await text('b=\xA0'), '\xA0');
+    assert.equal(await text('b=say "it\'s"'), 'say "it\'s"');
+    assert.equal(await text('*=link'), 'a link');
+    assert.equal((await client.$$('b*=it')).length, 1);
+    assert.equal(await client.$('b=none').isDisplayed(), false);
   });
 
   await t.test('waitUntil rejects with timeoutMsg', async () => {
