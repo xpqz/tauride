@@ -388,7 +388,8 @@ interpreter (`RIDE_TEST_DYALOG`, else `dyalog` on PATH). `[DYALOG]` is
 resolved from the real path of the binary, so the script copies the
 installation without `RIDEapp` into a temporary directory and points
 `RIDEapp` there at the tree. It starts the copy with `ENABLE_CEF=0` and
-`RIDE_INIT=HTTP:127.0.0.1:<port>` (loopback only), then in headless Chrome:
+`RIDE_INIT=HTTP:127.0.0.1:<port>` (loopback only), in the copy's directory so
+that a core file is removed with the copy, then in headless Chrome:
 - connects;
 - executes a line;
 - reports an error;
