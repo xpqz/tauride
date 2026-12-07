@@ -31,7 +31,7 @@ const launched = (() => {
 const wrapperTest = launched ? quitTest : test.skip;
 // Closing a Session ends what it spawned through process groups, which
 // Windows does not have.
-const launcherTest = launched && process.platform !== 'win32' ? test : test.skip;
+const launcherTest = launched && process.platform !== 'win32' ? tauriOnly(test, 'process control') : test.skip;
 const wait = (c, predicate, ...args) => c.waitUntil(
   () => c.execute(predicate, ...args),
   { timeout: 10000 },
