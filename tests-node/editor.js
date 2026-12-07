@@ -298,3 +298,13 @@ test('embedded newlines retain one editor source line and make the entity read o
     assert.equal(ed.isReadOnlyEntity, readonly);
   }
 });
+
+test('an editor updates its title before its GoldenLayout container exists (#268)', () => {
+  const { D } = load();
+  // A floating editor gets its container 100 ms after it is created
+  // (pendingEditor in src/ipc.js); open may call updateTitle before then.
+  const ed = {
+    title: 'test', filename: '', isModified: false, container: undefined, ide: { caption: 'CLEAR WS' },
+  };
+  assert.doesNotThrow(() => D.Ed.prototype.updateTitle.call(ed));
+});
