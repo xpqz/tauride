@@ -321,8 +321,9 @@ class ZfApplication {
       this.apl = await startInterpreter(installation(), {
         port: await freePort(),
         env: { LOG_FILE: path.join(this.scratch, 'dyalog*.dlf') },
+        // Tracked from the spawn, so a cancel while it starts still ends it.
+        onSpawn: (apl) => { interpreters.add(apl); },
       });
-      interpreters.add(this.apl);
       this.interpreterOutput = this.apl.output();
       const record = (d) => {
         this.interpreterOutput = (this.interpreterOutput + d).slice(-OUTPUT_LIMIT);

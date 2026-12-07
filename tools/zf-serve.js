@@ -40,7 +40,9 @@ const copyInstallation = (launcher, bundle) => {
 // env is added to the interpreter's environment; it cannot change the
 // settings that bind the interpreter to loopback. The interpreter runs in the
 // launcher's directory, so a core file it writes goes with the copy.
-const startInterpreter = async (copy, { port, env = {} }) => {
+// onSpawn(handle) is called as soon as the interpreter is spawned, before it
+// serves, so a caller can stop it if it is cancelled while it waits.
+const startInterpreter = async (copy, { port, env = {}, onSpawn }) => {
   const base = `http://127.0.0.1:${port}/`;
   const child = spawn(copy.launcher, ['+s', '-q'], {
     cwd: path.dirname(copy.launcher),
@@ -57,10 +59,14 @@ const startInterpreter = async (copy, { port, env = {} }) => {
   child.stderr.on('data', (d) => { out += d; });
   // The launcher and the interpreter share the group the detached spawn leads.
   const stop = () => { try { process.kill(-child.pid, 'SIGKILL'); } catch (_) { /* ended */ } };
+  const handle = {
+    child, base, output: () => out, stop,
+  };
   await new Promise((ok, no) => {
     child.once('spawn', ok);
     child.once('error', (e) => no(new Error(`cannot run the interpreter: ${e.message}`)));
   });
+  if (onSpawn) onSpawn(handle);
   try {
     for (let end = Date.now() + WAIT_MS; ; await sleep(200)) {
       try { if ((await fetch(base)).ok) break; } catch (_) { /* not serving yet */ }
@@ -70,9 +76,7 @@ const startInterpreter = async (copy, { port, env = {} }) => {
     stop();
     throw e;
   }
-  return {
-    child, base, output: () => out, stop,
-  };
+  return handle;
 };
 
 module.exports = { resolveLauncher, copyInstallation, startInterpreter };

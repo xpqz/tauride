@@ -60,7 +60,7 @@ const main = async () => {
     console.log(`serving ${dir} from a copy of ${path.dirname(real)} at http://127.0.0.1:${port}/`);
     // A launcher that cannot be run rejects here, inside the try, so the copy
     // is still removed.
-    owned.apl = await startInterpreter(owned.copy, { port });
+    owned.apl = await startInterpreter(owned.copy, { port, onSpawn: (apl) => { owned.apl = apl; } });
     const { base } = owned.apl;
     browser = await launch({ onStart: (close) => { owned.closeBrowser = close; } });
     const {
