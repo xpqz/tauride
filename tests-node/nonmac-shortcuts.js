@@ -22,6 +22,15 @@ function load({ platform = 'win', language = 'en-US' } = {}) {
   return frontend;
 }
 
+test('the key map is complete once prf_shc.js has loaded, before any timer runs', () => {
+  ['win', 'linux', 'darwin'].forEach((platform) => {
+    const { D } = loadFrontend({
+      platform, electron: false, files, extra: { setTimeout() {}, J: {}, document: {} },
+    });
+    assert.equal(D.keyMap.dyalog.Enter, 'ER', `${platform} Enter executes`);
+  });
+});
+
 function keyFor(D, command) { return plain(D.effectiveKeys()[command]); }
 
 test('Windows and Linux default shortcuts use Ctrl, and macOS-only bindings stay unbound', () => {

@@ -127,9 +127,8 @@
     D.keyMap.dyalog = D.prfShcCore.invertKeys(D.effectiveKeys(x));
   };
   D.prf.keys(updKeys);
-  D.keyMap.dyalog = {}; // temporarily set keyMap.dyalog to something
-  // wait until D.db is initialised in init.js, then set the real keymap
-  setTimeout(() => { updKeys(D.prf.keys()); }, 1);
+  // Editors bind their keys from this map when they are created.
+  updKeys(D.prf.keys());
 
   D.prf_tabs.shc = {
     name: 'Shortcuts',
