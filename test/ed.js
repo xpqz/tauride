@@ -523,6 +523,11 @@ test(
       () => c.execute(() => Object.values(D.ide.wins).some((w) => w.name === 'nwiBoom')),
       { timeout: 10000, timeoutMsg: 'no editor window for nwiBoom' },
     );
+    // The window exists before Monaco is ready and open runs; send only at a ready prompt.
+    await c.waitUntil(
+      () => c.execute(() => D.ide.promptType === 1 && D.ide.quiescent()),
+      { timeout: 10000, timeoutMsg: 'the Session did not return to a ready prompt after the failed open' },
+    );
     await c.execute(() => D.ide.exec(['      2+2'], 0));
     await c.waitUntil(
       async () => (await c.execute(sessionLastLines, 2))[0] === '4',
