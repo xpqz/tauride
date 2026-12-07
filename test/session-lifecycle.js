@@ -26,6 +26,9 @@ const launched = (() => {
   } catch (_) { return false; }
 })();
 const wrapperTest = launched ? quitTest : test.skip;
+// Closing a Session ends what it spawned through process groups, which
+// Windows does not have.
+const launcherTest = launched && process.platform !== 'win32' ? test : test.skip;
 const wait = (c, predicate, ...args) => c.waitUntil(
   () => c.execute(predicate, ...args),
   { timeout: 10000 },
@@ -184,6 +187,35 @@ wrapperTest('an interpreter whose wrapper was killed is reaped when Tauride quit
   await processes.waitForExit(session.owned, 15000);
   await c.waitUntil(() => !app.isRunning(), { timeout: 15000, timeoutMsg: 'Tauride did not exit after Quit' });
   t.is(app.child.exitCode, 0, 'Quit exits Tauride successfully');
+});
+
+launcherTest('closing a Session whose launcher was killed reaps its interpreter and preserves the sibling', async (t) => {
+  const first = await track(t);
+  const keeper = await sibling(t);
+  const { app } = t.context;
+  const c = app.client;
+  const wrapper = Number(execFileSync('ps', ['-p', String(first.owned.pid), '-o', 'ppid=']).toString().trim());
+  if (wrapper <= 1 || wrapper === app.child.pid) {
+    t.fail(`the interpreter's parent is pid ${wrapper}, not a launcher`);
+    return;
+  }
+  const wrapperProcess = await processes.track(wrapper);
+  process.kill(wrapper, 'SIGTERM');
+  await processes.waitForExit(wrapperProcess, 5000);
+  t.true(await processes.alive(first.owned), 'the interpreter outlives its wrapper, as Dyalog ignores SIGTERM');
+  await c.waitUntil(
+    () => /\[ui-test-dialog\] .*Interpreter received SIGTERM/.test(app.output),
+    { timeout: 10000, timeoutMsg: 'the ended wrapper is not reported' },
+  );
+  await c.switchToWindow(first.label);
+  // macOS has no direct answer to a native box for tests; Enter dismisses it.
+  if (process.platform === 'darwin') {
+    await c.execute((chord) => window.__TAURI_INTERNALS__.invoke('ui_test_keys', { keys: chord }), [Key.Enter]);
+  } else {
+    await c.execute(() => window.__TAURI_INTERNALS__.invoke('ui_test_answer_message', { response: 0 }));
+  }
+  await close(t, keeper, first);
+  await survivor(t, keeper, '#lifecycle259');
 });
 
 posixTest('killing a detached spawn ends its whole process group', async (t) => {
