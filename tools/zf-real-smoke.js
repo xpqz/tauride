@@ -13,20 +13,12 @@
 //
 // It fails on a step that times out, an uncaught page error, a console error
 // or a request the server could not answer.
-const fs = require('fs');
-const os = require('os');
 const net = require('net');
 const path = require('path');
-const { spawn, execFileSync } = require('child_process');
 const { launch, sleep, WAIT_MS } = require('./zf-chrome');
+const { resolveLauncher, copyInstallation, startInterpreter } = require('./zf-serve');
 
 const dir = path.resolve(process.argv[2] || path.join(__dirname, '..', '_', 'zf'));
-
-const launcher = () => {
-  const named = process.env.RIDE_TEST_DYALOG
-    || execFileSync(process.platform === 'win32' ? 'where' : 'which', ['dyalog']).toString().split(/\r?\n/)[0].trim();
-  return fs.realpathSync(named);
-};
 
 const freePort = () => new Promise((resolve) => {
   const s = net.createServer();
@@ -40,20 +32,15 @@ const freePort = () => new Promise((resolve) => {
 // the browser, the interpreter's process group and the installation copy. It
 // runs on success, on failure and on SIGINT or SIGTERM, and only once.
 const owned = {
-  closeBrowser: null, apl: null, tmp: null,
+  closeBrowser: null, apl: null, copy: null,
 };
 let cleaned;
 const cleanup = () => {
   if (!cleaned) {
     cleaned = (async () => {
       if (owned.closeBrowser) await owned.closeBrowser().catch(() => {});
-      // The launcher and the interpreter share the group the detached spawn leads.
-      if (owned.apl) { try { process.kill(-owned.apl.pid, 'SIGKILL'); } catch (_) { /* ended */ } }
-      if (owned.tmp) {
-        fs.rmSync(owned.tmp, {
-          recursive: true, force: true, maxRetries: 10, retryDelay: 100,
-        });
-      }
+      if (owned.apl) owned.apl.stop();
+      if (owned.copy) owned.copy.remove();
     })();
   }
   return cleaned;
@@ -67,35 +54,14 @@ const main = async () => {
   const failed = [];
   let browser;
   try {
-    const real = launcher();
-    const install = path.dirname(real);
-    owned.tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'zf-real-'));
-    const copy = path.join(owned.tmp, 'dyalog');
-    fs.cpSync(install, copy, { recursive: true, filter: (src) => src !== path.join(install, 'RIDEapp') });
-    fs.symlinkSync(dir, path.join(copy, 'RIDEapp'));
+    const real = resolveLauncher();
+    owned.copy = copyInstallation(real, dir);
     const port = await freePort();
-    const base = `http://127.0.0.1:${port}/`;
-    console.log(`serving ${dir} from a copy of ${install} at ${base}`);
-    owned.apl = spawn(path.join(copy, path.basename(real)), ['+s', '-q'], {
-      env: {
-        ...process.env, ENABLE_CEF: '0', RIDE_INIT: `HTTP:127.0.0.1:${port}`, TRACE_ON_ERROR: '1',
-      },
-      detached: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    let aplOut = '';
-    owned.apl.stdout.on('data', (d) => { aplOut += d; });
-    owned.apl.stderr.on('data', (d) => { aplOut += d; });
-    // A launcher that cannot be run reports it here, inside the try, so the
-    // copy is still removed.
-    await new Promise((ok, no) => {
-      owned.apl.once('spawn', ok);
-      owned.apl.once('error', (e) => no(new Error(`cannot run the interpreter: ${e.message}`)));
-    });
-    for (let end = Date.now() + WAIT_MS; ; await sleep(200)) {
-      try { if ((await fetch(base)).ok) break; } catch (_) { /* not serving yet */ }
-      if (Date.now() > end) throw new Error(`the interpreter did not serve ${base}\n${aplOut}`);
-    }
+    console.log(`serving ${dir} from a copy of ${path.dirname(real)} at http://127.0.0.1:${port}/`);
+    // A launcher that cannot be run rejects here, inside the try, so the copy
+    // is still removed.
+    owned.apl = await startInterpreter(owned.copy, { port, onSpawn: (apl) => { owned.apl = apl; } });
+    const { base } = owned.apl;
     browser = await launch({ onStart: (close) => { owned.closeBrowser = close; } });
     const {
       cdp, evaluate, until, enter, escape,

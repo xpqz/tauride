@@ -1,5 +1,8 @@
 const test = require('ava');
 const { tfw } = require('./_utils');
+const { tauriOnly } = require('./_target');
+
+const tauriTest = tauriOnly(test, 'helper windows');
 
 tfw.init({ src: 'se', interpreter: true });
 
@@ -32,7 +35,7 @@ async function ready(c, message = 'Interpreter did not become ready') {
   );
 }
 
-test('automatic session starts without a splash or unused helper webviews', async (t) => {
+tauriTest('automatic session starts without a splash or unused helper webviews', async (t) => {
   const c = t.context.app.client;
   t.deepEqual(await labels(c), ['main']);
   t.true(await c.execute(() => D.ide.connected && D.ide.promptType === 1
@@ -40,7 +43,7 @@ test('automatic session starts without a splash or unused helper webviews', asyn
   t.false(await c.execute(() => !!document.getElementById('splash')));
 });
 
-test('Preferences opens once on demand, survives rapid requests and reuses its webview', async (t) => {
+tauriTest('Preferences opens once on demand, survives rapid requests and reuses its webview', async (t) => {
   const c = t.context.app.client;
   const main = await c.getWindowHandle();
   t.deepEqual(await labels(c), [main]);
@@ -69,7 +72,7 @@ test('Preferences opens once on demand, survives rapid requests and reuses its w
   await (await c.$('#prf_dlg')).waitForDisplayed();
 });
 
-test('Status opens on demand, retains output and theme, and reuses its webview', async (t) => {
+tauriTest('Status opens on demand, retains output and theme, and reuses its webview', async (t) => {
   const c = t.context.app.client;
   const main = await c.getWindowHandle();
   t.deepEqual(await labels(c), [main]);
@@ -101,7 +104,7 @@ test('Status opens on demand, retains output and theme, and reuses its webview',
   t.true(await c.execute(() => document.getElementById('status').textContent.includes('lazy status marker')));
 });
 
-test('status arriving before its first handshake is kept in order while auto show is off', async (t) => {
+tauriTest('status arriving before its first handshake is kept in order while auto show is off', async (t) => {
   const c = t.context.app.client;
   const main = await c.getWindowHandle();
   await c.execute(() => {
@@ -126,7 +129,7 @@ test('status arriving before its first handshake is kept in order while auto sho
   await c.switchToWindow(main);
 });
 
-test('hiding Status during first creation remains hidden after handshake', async (t) => {
+tauriTest('hiding Status during first creation remains hidden after handshake', async (t) => {
   const c = t.context.app.client;
   const main = await c.getWindowHandle();
   await c.execute(() => {
@@ -147,7 +150,7 @@ test('hiding Status during first creation remains hidden after handshake', async
   await c.switchToWindow(main);
 });
 
-test('first interpreter string dialog is delivered and reused without a duplicate window', async (t) => {
+tauriTest('first interpreter string dialog is delivered and reused without a duplicate window', async (t) => {
   const c = t.context.app.client;
   const main = await c.getWindowHandle();
   t.deepEqual(await labels(c), [main]);
@@ -200,7 +203,7 @@ test('first interpreter string dialog is delivered and reused without a duplicat
   t.deepEqual(await labels(c), [main, dialog].sort());
 });
 
-test('dialog replies stay with their session when two owners request one concurrently', async (t) => {
+tauriTest('dialog replies stay with their session when two owners request one concurrently', async (t) => {
   const c = t.context.app.client;
   const first = await c.getWindowHandle();
   await c.execute(() => {
@@ -269,7 +272,7 @@ test('dialog replies stay with their session when two owners request one concurr
   t.deepEqual(await c.execute(() => window.firstDialogReplies[0]), { token: 14111, value: 'owner one' });
 });
 
-test('closing a dialog owner during first creation removes its helper and preserves the sibling', async (t) => {
+tauriTest('closing a dialog owner during first creation removes its helper and preserves the sibling', async (t) => {
   const c = t.context.app.client;
   const first = await c.getWindowHandle();
   const secondId = await c.execute(() => {

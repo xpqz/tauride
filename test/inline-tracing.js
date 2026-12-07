@@ -1,9 +1,10 @@
 const test = require('ava');
 const { Key } = require('webdriverio');
 const { tfw, keys } = require('./_utils');
+const { tauriOnly } = require('./_target');
 
 tfw.init({ src: 'se', interpreter: true });
-const nativeTest = process.platform === 'darwin' ? test : test.skip;
+const nativeTest = process.platform === 'darwin' ? tauriOnly(test, 'native menu') : test.skip;
 const views = [
   ['ITL', 16], ['ITF', 19], ['ITR', 17], ['ITA', 18], ['ITRES', 22],
   ['ITPL', 20], ['ITPF', 24], ['ITPR', 21], ['ITPA', 23],
@@ -13,7 +14,9 @@ const wait = (c, predicate, ...args) => c.waitUntil(
   { timeout: 15000 },
 );
 
+// Zero-footprint Ride's page has the focus of its headless browser already.
 async function focus(c) {
+  if (c.zf) return;
   await wait(c, async () => {
     const current = window.__TAURI__.webviewWindow.getCurrentWebviewWindow();
     await current.setFocus();

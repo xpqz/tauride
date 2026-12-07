@@ -1,6 +1,9 @@
 const test = require('ava');
 const { Key } = require('webdriverio');
 const { tfw, readClipboard, setFieldValue } = require('./_utils');
+const { tauriOnly } = require('./_target');
+
+const tauriTest = tauriOnly(test, 'helper windows');
 
 tfw.init({ src: 'se', interpreter: true });
 
@@ -162,7 +165,7 @@ async function mainEditorState(c) {
   });
 }
 
-test('About Find count is readable in both themes', async (t) => {
+tauriTest('About Find count is readable in both themes', async (t) => {
   const c = t.context.app.client;
   await openWindow(c, 'ABT');
   await (await button(c, 'Find')).click();
@@ -199,7 +202,7 @@ test('About Find count is readable in both themes', async (t) => {
   t.true(countContrast.dark >= 4.5, 'the match count is readable in the dark theme');
 });
 
-test('About distinguishes Copy from Copy All and supports Find', async (t) => {
+tauriTest('About distinguishes Copy from Copy All and supports Find', async (t) => {
   const c = t.context.app.client;
   const main = await c.getWindowHandle();
   const baseline = await c.getWindowHandles();
@@ -301,7 +304,7 @@ test('About distinguishes Copy from Copy All and supports Find', async (t) => {
   );
 });
 
-test('Log retains an active match and selection as protocol messages arrive', async (t) => {
+tauriTest('Log retains an active match and selection as protocol messages arrive', async (t) => {
   const c = t.context.app.client;
   const main = await c.getWindowHandle();
   const log = await openWindow(c, 'LOG');
@@ -485,7 +488,7 @@ test('Log retains an active match and selection as protocol messages arrive', as
 });
 
 if (process.platform === 'darwin') {
-  test('native Edit menu targets the active diagnostic window and still reaches the main editor', async (t) => {
+  tauriTest('native Edit menu targets the active diagnostic window and still reaches the main editor', async (t) => {
     const c = t.context.app.client;
     const main = await c.getWindowHandle();
     const baseline = await c.getWindowHandles();

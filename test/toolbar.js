@@ -1,5 +1,8 @@
 const test = require('ava');
 const { tfw } = require('./_utils');
+const { tauriOnly } = require('./_target');
+
+const tauriTest = tauriOnly(test, 'floating windows');
 
 tfw.init({ src: 'se', interpreter: true });
 
@@ -101,7 +104,7 @@ test('toolbar-menu-command-and-preferences-update-existing-and-new-editors-and-t
   t.false(current.checked);
 });
 
-test('toolbar-preference-propagates-between-main-and-floating-editors-and-tracers', async (t) => {
+tauriTest('toolbar-preference-propagates-between-main-and-floating-editors-and-tracers', async (t) => {
   const c = t.context.app.client;
   const main = await c.getWindowHandle();
   await c.execute(() => {

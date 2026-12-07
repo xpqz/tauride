@@ -1,5 +1,8 @@
 const test = require('ava');
 const { tfw } = require('./_utils');
+const { tauriOnly } = require('./_target');
+
+const tauriTest = tauriOnly(test, 'native theme');
 
 // prefs.json from before follow-system existed. The harness's own profile
 // ({ sqp: '0' }) is one on Default, which prefs.json stores as no
@@ -19,7 +22,7 @@ async function themeState(c) {
   }));
 }
 
-test('a profile on Default keeps Default rather than following the system', async (t) => {
+tauriTest('a profile on Default keeps Default rather than following the system', async (t) => {
   t.deepEqual(
     await themeState(t.context.app.client),
     {
@@ -28,7 +31,7 @@ test('a profile on Default keeps Default rather than following the system', asyn
   );
 });
 
-test('a profile that chose Nord keeps it', async (t) => {
+tauriTest('a profile that chose Nord keeps it', async (t) => {
   t.deepEqual(
     await themeState(t.context.app.client),
     {

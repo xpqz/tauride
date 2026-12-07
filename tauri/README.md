@@ -60,6 +60,29 @@ There, set `RIDE_TEST_DYALOG=/usr/local/bin/dyalog` to use the Dyalog app's inte
     npm run test:layout
     npm run test:unit
 
+`npm run test:zf` runs the same suite against zero-footprint Ride: it builds the
+browser-only bundle (`npm run build:zf`), then runs AVA with `RIDE_TEST_TARGET=zf`.
+`test/_zf.js` then stands in for `TauriApplication`: a Dyalog interpreter serves
+the bundle on loopback and headless Chrome, driven through Playwright, loads it.
+It needs the interpreter described above and Chrome (`CHROME` names an
+executable otherwise). It runs on macOS and Linux only for now:
+`tools/zf-serve.js` points the interpreter at the bundle through a directory
+symlink and ends it by killing its process group. Arguments select test files,
+as for `npm test`; an AVA flag that takes a value must be written
+`--flag=value`, since in `--match foo` the `foo` is taken as a file. A run
+of the whole suite fails if fewer tests pass than `ZF_MIN_PASSED` in
+`tools/test-zf.js`. Under this target the input helpers in `test/_utils.js`
+(`keys`, `click`, `moveTo`, `drag`) use Playwright's page keyboard and mouse, with
+points in page CSS pixels; a call that needs native frame coordinates or window
+geometry throws. In `test/_target.js`, `tauriOnly(test, reason)` skips a test
+under this target because it needs OS-level input (the native pointer commands,
+window manager shortcuts, frame-relative clicks and drags), native windows,
+menus, dialogs, processes, the OS clipboard, window focus or geometry, or Tauri
+commands; `reason` names the main one (`'native menu'`, `'floating windows'`)
+and is required. `zfFailing(test, issue)` marks a test that fails under it
+because of the filed issue numbered `issue`, also required; it passes again once
+the issue is fixed.
+
 `lint` runs ESLint (`.eslintrc.json`, airbnb) over `src/`, `tauri/`, `tools/`,
 `tests-node/` and `test/` and fails on any problem, warnings included, and on an
 `eslint-disable` directive that no longer suppresses anything. `lib/`, `_/`,
@@ -83,7 +106,9 @@ or interpreter, including session, editor, tokenizer, floating-window IPC and
 app lifecycle checks. CI runs these regressions and the connection-screen cases
 under Xvfb on Linux, and compiles the test app on all three platforms. The `ui-linux`
 job installs a pinned Dyalog package and runs the full interpreter suite and
-`test:layout` under Xvfb, with openbox managing the windows. macOS and Windows run
+`test:layout` under Xvfb, with openbox managing the windows. The `ui-zf` job
+runs `npm run test:zf` against the same package and the runner's Chrome; it is
+non-blocking until it has three green runs on main. macOS and Windows run
 the interpreter suite only where Dyalog is installed.
 
 Without a window manager, an X11 display gives no window focus and does not
@@ -375,16 +400,26 @@ interpreter (`RIDE_TEST_DYALOG`, else `dyalog` on PATH). `[DYALOG]` is
 resolved from the real path of the binary, so the script copies the
 installation without `RIDEapp` into a temporary directory and points
 `RIDEapp` there at the tree. It starts the copy with `ENABLE_CEF=0` and
-`RIDE_INIT=HTTP:127.0.0.1:<port>` (loopback only), then in headless Chrome:
+`RIDE_INIT=HTTP:127.0.0.1:<port>` (loopback only), in the copy's directory so
+that a core file is removed with the copy, then in headless Chrome:
 - connects;
 - executes a line;
 - reports an error;
 - runs a system command;
 - creates, saves and runs a function in the editor;
 - opens the tracer on a `⎕STOP`, closes it and resets.
-CI's ui-linux job runs it against the Dyalog it installs. To look at the
+CI runs it in the `ui-linux` job until the `ui-zf` job, which runs the whole
+UI suite against a real interpreter (`npm run test:zf`), is blocking. To look at the
 page by hand, do the same setup and open `http://localhost:<port>` in a
 browser.
+
+An interpreter serving zero-footprint Ride needs a terminal or an open stdin.
+With stdin on `/dev/null` or a closed pipe (a systemd service,
+`nohup … < /dev/null`, a container started without `-i`), Dyalog ends a `⍞`
+answer in NONCE ERROR and runs it as a new line (#265). It also rejects
+ExitMultilineInput at a `∇` prompt (#263). Keep stdin open, for example
+`tail -f /dev/null | dyalog …`. The test harness (`tools/zf-serve.js`) gives
+it a stdin pipe for the same reason.
 
 In this mode only the serving interpreter is available (no New Session),
 preferences live in browser storage, window captions cannot be set, and

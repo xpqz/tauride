@@ -1,5 +1,8 @@
 const test = require('ava');
 const { tfw } = require('./_utils');
+const { tauriOnly } = require('./_target');
+
+const tauriTest = tauriOnly(test, 'window geometry');
 
 tfw.init({ src: 'se', interpreter: true });
 
@@ -67,7 +70,7 @@ test('input-state-real-interpreter-busy-ready-text-expression-and-multiline', as
   t.is((await display(c)).text, 'Ready');
 });
 
-test('input-state-accessible-current-while-hidden-narrow-layout-and-disconnection', async (t) => {
+tauriTest('input-state-accessible-current-while-hidden-narrow-layout-and-disconnection', async (t) => {
   const c = t.context.app.client;
   t.is((await display(c)).text, 'Ready');
   t.deepEqual(await c.execute(() => {

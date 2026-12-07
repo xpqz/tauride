@@ -7,13 +7,16 @@ const { Key } = require('webdriverio');
 const processes = require('./_processes');
 const { TauriApplication, resolveDyalog } = require('./_tauri');
 const { focusObservable } = require('./_layout_driver');
+const { tauriOnly } = require('./_target');
+
+const tauriTest = tauriOnly(test, 'process control');
 
 // The process-group probe spawns /bin/sh and relies on POSIX process groups.
-const posixTest = process.platform === 'win32' ? test.skip : test;
-const macTest = process.platform === 'darwin' ? test : test.skip;
+const posixTest = process.platform === 'win32' ? test.skip : tauriOnly(test, 'process control');
+const macTest = process.platform === 'darwin' ? tauriOnly(test, 'process control') : test.skip;
 // Quit is a physical Cmd-Q or Ctrl-Q, so the window must hold the OS focus.
 const quitTest = process.platform === 'darwin'
-  || (process.platform === 'linux' && focusObservable()) ? test : test.skip;
+  || (process.platform === 'linux' && focusObservable()) ? tauriOnly(test, 'process control') : test.skip;
 const quitChord = [process.platform === 'darwin' ? Key.Command : Key.Control, 'q'];
 // The wrapper test needs a launcher that runs the interpreter as its child,
 // as mapl does; RIDE_TEST_DYALOG may name the interpreter itself.
@@ -109,7 +112,7 @@ test.afterEach.always(async (t) => {
   }
 });
 
-test('repeated native Session closes reap their interpreters and preserve the sibling', async (t) => {
+tauriTest('repeated native Session closes reap their interpreters and preserve the sibling', async (t) => {
   const first = await track(t);
   const keeper = await sibling(t);
   await close(t, keeper, first);
@@ -236,7 +239,7 @@ posixTest('killing a detached spawn ends its whole process group', async (t) => 
   t.pass('the member that ignores SIGTERM ended with its leader');
 });
 
-test('closing a busy local Session reaps its interpreter and preserves the sibling', async (t) => {
+tauriTest('closing a busy local Session reaps its interpreter and preserves the sibling', async (t) => {
   const first = await track(t);
   const keeper = await sibling(t);
   const c = t.context.app.client;
