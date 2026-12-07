@@ -941,10 +941,17 @@ D.IDE = function IDE(opts = {}) {
       const ed = new D.Ed(ide, editorOpts);
       ed.focusTS = +new Date();
       ide.wins[w] = ed;
+      // The queue is unblocked even if open fails, or one editor's error would
+      // hold every later message, the Session's included.
       ed.me_ready.then(() => {
-        ed.open(ee);
-        ide.unblock();
-        ide.refreshInlineInspectionState();
+        try { ed.open(ee); } catch (e) {
+          // eslint-disable-next-line no-console -- reported in the webview log
+          console.error(e);
+          toastr.error(e.message, `Opening ${ee.name}`);
+        } finally {
+          ide.unblock();
+          ide.refreshInlineInspectionState();
+        }
       });
       // add to golden layout:
       const tc = !!ee.debugger;

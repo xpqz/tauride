@@ -48,12 +48,21 @@
         const { editorOpts, ee } = pe;
         const ed = new D.Ed(D.ide, editorOpts);
         D.ide.wins[ed.id] = ed;
+        // unblock is sent even if open fails, or the main window's queue would
+        // hold every later message, the Session's included.
         ed.me_ready.then(() => {
-          ed.open(ee);
-          ed.updSize();
-          ed.refresh();
-          rm.emit('unblock', ed.id);
-          ed.meIsReady = true;
+          try {
+            ed.open(ee);
+            ed.updSize();
+            ed.refresh();
+          } catch (e) {
+            // eslint-disable-next-line no-console -- reported in the webview log
+            console.error(e);
+            toastr.error(e.message, `Opening ${ee.name}`);
+          } finally {
+            rm.emit('unblock', ed.id);
+            ed.meIsReady = true;
+          }
         });
         setTimeout(() => {
           const glr = D.ide.gl.root;
