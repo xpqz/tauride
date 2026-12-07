@@ -11,6 +11,9 @@ const { tauriOnly } = require('./_target');
 
 // Commands that cannot run unattended, with the reason.
 const EXCLUDED = {
+  CT: 'uses the system clipboard; the clipboard tests cover it',
+  CP: 'uses the system clipboard; the clipboard tests cover it',
+  PT: 'pastes whatever is on the system clipboard into the Session',
   QIT: 'quits Tauride',
   CLS: 'closes the Session window on macOS',
   CNC: 'opens the connection screen for a new session',
@@ -46,7 +49,7 @@ const TAURI_ONLY = {
 };
 
 const SWEPT = [
-  ...`TB BT CT CP PT SA CVH RDO UND PRF ABT CAM CAW NWI DK QCP ASW LBR TTB SBR SSW WI SI FUL
+  ...`TB BT SA CVH RDO UND PRF ABT CAM CAW NWI DK QCP ASW LBR TTB SBR SSW WI SI FUL
   EXP LL RL LOG TIP SC RP PV NX TGC AO DO DBG WSE POE AGO AGC AGN AGR AGF AGK PAT UAT ZM ZMI
   ZMO ZMR RLB DMN DMP IT ITL ITF ITR ITA ITRES ITPL ITPF ITPR ITPA BXQ BXH RWQ RWH CBP EMI MA
   AC VAL indentOrComplete indentMoreOrAutocomplete STL TVO TVB JBK QT ER EP UC DC RC LC US DS
@@ -80,8 +83,6 @@ const stubDialogs = () => app.client.execute(() => {
   $.confirm = (m, t, f) => later(() => f && f(0));
   window.alert = () => {};
   window.confirm = () => false;
-  // PT pastes the OS clipboard into the input line, which ER, TC and IT would execute.
-  navigator.clipboard.writeText('⍝ pasted by the command sweep').catch(() => {});
   window.sweepPrefs = Object.fromEntries(Object.keys(D.prf)
     .filter((k) => typeof D.prf[k] === 'function').map((k) => [k, JSON.stringify(D.prf[k]())]));
 });
@@ -117,11 +118,13 @@ const leftOpen = () => app.client.execute(() => {
 });
 
 test.after.always(async () => { if (app) await app.stop(); });
-// A command that broke the Session would fail every later one, so the next
-// one gets a new app.
 test.afterEach.always(async () => {
-  if (!app || await ready().catch(() => false)) return;
-  await use(appMode, { fresh: true });
+  if (!app) return;
+  // Reused only when it is ready and nothing was left open, or a row that
+  // failed would fail the rows after it too.
+  const clean = await ready().catch(() => false)
+    && !(await leftOpen().catch(() => ['unknown'])).length;
+  if (!clean) await use(appMode, { fresh: true });
 });
 
 test.serial('every command is swept or excluded', async (t) => {
