@@ -112,9 +112,9 @@ test('floating editors do not present an unsynchronized session input state', ()
   assert.equal(I.sb_busy.hidden, true);
 });
 
-test('browser socket closure calls die on its captured IDE', () => {
+test('browser socket closure calls die on its captured IDE', async () => {
   const init = fs.readFileSync(path.join(root, 'src/init.js'), 'utf8');
-  const start = init.indexOf('      const ws = new WebSocket');
+  const start = init.indexOf('      let ws;');
   const end = init.indexOf('\n    }\n    // Tauri', start);
   const sockets = [];
   const D = {
@@ -134,12 +134,15 @@ test('browser socket closure calls die on its captured IDE', () => {
     WebSocket,
     I: { splash: {} },
     loc: { protocol: 'http:', host: 'localhost' },
+    document: { fonts: [], styleSheets: [] },
+    setTimeout() {},
   });
   const connect = vm.runInContext(`(() => {${init.slice(start, end)}})`, context);
   connect();
   const first = D.ide;
   connect();
   const second = D.ide;
+  await new Promise((resolve) => { setImmediate(resolve); });
   assert.equal(typeof sockets[0].onclose, 'function', 'browser disconnect must retire its session');
   sockets[0].onclose();
   assert.equal(first.deaths, 1);

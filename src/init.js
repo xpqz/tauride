@@ -179,23 +179,46 @@ const Console = console;
           .catch((error) => $.err(error.message, 'Connection'));
       }
     } else {
-      const ws = new WebSocket((loc.protocol === 'https:' ? 'wss://' : 'ws://') + loc.host);
+      let ws;
       const q = [];
       // q:send queue
-      const flush = () => { while (ws.readyState === 1 && q.length) ws.send(q.shift()); };
+      const flush = () => { while (ws && ws.readyState === 1 && q.length) ws.send(q.shift()); };
       D.send = (x, y) => { q.push(JSON.stringify([x, y])); flush(); };
-      ws.onopen = () => {
-        ws.send('SupportedProtocols=2');
-        ws.send('UsingProtocol=2');
-        ws.send('["Identify",{"apiVersion":1,"identity":1}]');
-        ws.send('["Connect",{"remoteId":2}]');
-        ws.send('["GetWindowLayout",{}]');
-      };
-      ws.onmessage = (x) => { if (x.data[0] === '[') { const [c, h] = JSON.parse(x.data); D.recv(c, h); } };
-      ws.onerror = (x) => { Console.info('ws error:', x); };
       const ide = new D.IDE();
       D.ide2 = ide;
-      ws.onclose = () => { ide.die(); };
+      const connect = () => {
+        ws = new WebSocket((loc.protocol === 'https:' ? 'wss://' : 'ws://') + loc.host);
+        ws.onopen = () => {
+          ws.send('SupportedProtocols=2');
+          ws.send('UsingProtocol=2');
+          ws.send('["Identify",{"apiVersion":1,"identity":1}]');
+          ws.send('["Connect",{"remoteId":2}]');
+          ws.send('["GetWindowLayout",{}]');
+        };
+        ws.onmessage = (x) => { if (x.data[0] === '[') { const [c, h] = JSON.parse(x.data); D.recv(c, h); } };
+        ws.onerror = (x) => { Console.info('ws error:', x); };
+        ws.onclose = () => { ide.die(); };
+      };
+      // Dyalog stops serving files once the WebSocket opens, so fetch now the
+      // fonts and images the stylesheets would otherwise load on first use.
+      D.preloaded = [];
+      const loads = [...document.fonts].map((f) => f.load());
+      [...document.styleSheets].forEach((ss) => {
+        let rules;
+        try { rules = ss.cssRules; } catch (e) { return; }
+        [...rules].forEach((r) => {
+          if (r.type !== CSSRule.STYLE_RULE) return;
+          [...r.cssText.matchAll(/url\("?([^")]+)"?\)/g)].forEach(([, u]) => {
+            if (u.startsWith('data:')) return;
+            const img = new Image();
+            loads.push(new Promise((done) => { img.onload = done; img.onerror = done; }));
+            img.src = new URL(u, ss.href || loc.href).href;
+            D.preloaded.push(img);
+          });
+        });
+      });
+      const timeout = new Promise((done) => { setTimeout(done, 5000); });
+      Promise.race([Promise.allSettled(loads), timeout]).then(connect);
     }
     // Tauri on macOS: Cmd-Q quits every session, not just this window's, and
     // asks once rather than once per session.

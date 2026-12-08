@@ -1,6 +1,6 @@
 const test = require('ava');
 const { tfw } = require('./_utils');
-const { tauriOnly } = require('./_target');
+const { target, tauriOnly } = require('./_target');
 
 const tauriTest = tauriOnly(test, 'Tauri commands');
 
@@ -66,4 +66,15 @@ tauriTest('the APL font list offers installed fonts and stores the names local()
     async () => c.execute(() => D.prf.customAplFont() === 'No Such APL Font'),
     { timeout: 10000, timeoutMsg: 'The typed font name was not saved' },
   );
+});
+
+// Dyalog refuses new HTTP connections once the session's WebSocket is open,
+// and Firefox fetches fonts and images on new connections.
+const zfTest = target === 'zf' ? test : test.skip;
+zfTest('zero-footprint Ride fetches stylesheet fonts and images before connecting', async (t) => {
+  const c = t.context.app.client;
+  t.deepEqual(await c.execute(() => [...document.fonts]
+    .filter((f) => f.status === 'unloaded').map((f) => f.family)), []);
+  t.true(await c.execute(() => performance.getEntriesByType('resource')
+    .some((e) => new URL(e.name).pathname === '/style/img/dlg_warn.png')));
 });
