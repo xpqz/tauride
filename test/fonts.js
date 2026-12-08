@@ -73,8 +73,9 @@ tauriTest('the APL font list offers installed fonts and stores the names local()
 const zfTest = target === 'zf' ? test : test.skip;
 zfTest('zero-footprint Ride fetches stylesheet fonts and images before connecting', async (t) => {
   const c = t.context.app.client;
-  t.deepEqual(await c.execute(() => [...document.fonts]
-    .filter((f) => f.status === 'unloaded').map((f) => f.family)), []);
-  t.true(await c.execute(() => performance.getEntriesByType('resource')
-    .some((e) => new URL(e.name).pathname === '/style/img/dlg_warn.png')));
+  const faces = await c.execute(() => [...document.fonts].map((f) => [f.family, f.status]));
+  t.true(faces.some(([family]) => family === 'codicon'));
+  t.deepEqual(faces.filter(([, status]) => status !== 'loaded'), []);
+  t.true(await c.execute(() => D.preloaded.some((img) => img.complete && img.naturalWidth > 0
+    && new URL(img.src).pathname === '/style/img/dlg_warn.png')));
 });
