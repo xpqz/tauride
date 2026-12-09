@@ -13,18 +13,22 @@
 use crate::net::{adopt, cancelled, emit, register, Net, Out};
 use russh::client;
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Manager, Runtime};
 
 pub struct Ssh<R: Runtime> {
+    /// Ids whose connection is being made. `ssh_end` takes an id out, and a
+    /// connection whose id is gone stops: it accepts no key, sends no
+    /// credentials and keeps no client. Locked before `clients`.
+    connecting: Mutex<HashSet<String>>,
     clients: Mutex<HashMap<String, Arc<client::Handle<Handler<R>>>>>,
 }
 
 impl<R: Runtime> Default for Ssh<R> {
     fn default() -> Self {
-        Ssh { clients: Mutex::new(HashMap::new()) }
+        Ssh { connecting: Mutex::new(HashSet::new()), clients: Mutex::new(HashMap::new()) }
     }
 }
 
@@ -35,6 +39,9 @@ enum Ask {
     /// The answer, and a count of the times it was asked for.
     #[cfg(test)]
     Answer(bool, Arc<AtomicU32>),
+    /// Ends the connection, as the connecting box's Cancel does, then accepts.
+    #[cfg(test)]
+    EndThenAccept,
 }
 
 /// Where host keys are recorded and how an unknown one is asked about.
@@ -75,11 +82,20 @@ impl<R: Runtime> Handler<R> {
                 answer.is_ok_and(|a| a["response"] == 0)
             }
             #[cfg(test)]
+            Ask::EndThenAccept => {
+                ssh_end(self.app.clone(), self.id.clone()).await;
+                true
+            }
+            #[cfg(test)]
             Ask::Answer(answer, asked) => {
                 asked.fetch_add(1, Ordering::Relaxed);
                 *answer
             }
         }
+    }
+
+    fn connecting(&self) -> bool {
+        self.app.state::<Ssh<R>>().connecting.lock().unwrap().contains(&self.id)
     }
 
     fn refuse(&self, reason: String) -> Result<bool, russh::Error> {
@@ -95,33 +111,37 @@ impl<R: Runtime> client::Handler for Handler<R> {
         &mut self,
         key: &russh::keys::PublicKeyOrCertificate,
     ) -> Result<bool, Self::Error> {
-        use russh::keys::{known_hosts, HashAlg, PublicKey, PublicKeyOrCertificate};
+        use russh::keys::{HashAlg, PublicKey, PublicKeyOrCertificate};
         let key = match key {
             PublicKeyOrCertificate::PublicKey { key, .. } => key.clone(),
             PublicKeyOrCertificate::Certificate(c) => PublicKey::new(c.public_key().clone(), ""),
         };
         let (host, port, path) = (self.host.clone(), self.port, self.host_keys.path.clone());
-        let recorded = match known_hosts::known_host_keys_path(&host, port, &path) {
+        let recorded = match recorded_keys(&host, port, &path) {
             Ok(recorded) => recorded,
-            Err(e) => return self.refuse(format!("ssh {host}: cannot read {}: {e}", path.display())),
+            Err(e) => return self.refuse(e),
         };
-        if recorded.iter().any(|(_, k)| k.key_data() == key.key_data()) {
+        if recorded.iter().any(|k| k.key_data() == key.key_data()) {
             return Ok(true);
-        }
-        // A key of another type counts as a change too: the server chooses the type it offers.
-        if let Some((line, _)) = recorded.first() {
-            return self.refuse(format!(
-                "The host key of {host} has changed: it is not the one on line {line} of {}. \
-                 The connection may be intercepted, or the server has a new key; remove that line to accept it.",
-                path.display()
-            ));
         }
         let fingerprint = key.fingerprint(HashAlg::Sha256).to_string();
         let algorithm = key.algorithm();
-        if !self.accepts_unknown(algorithm.as_str(), &fingerprint).await {
+        // A key of another type counts as a change too: the server chooses the type it offers.
+        if !recorded.is_empty() {
+            return self.refuse(format!(
+                "The host key of {host} has changed: its {algorithm} key {fingerprint} is not the one recorded in {}. \
+                 The connection may be intercepted, or the server has a new key; remove the host's entry there to accept it.",
+                path.display()
+            ));
+        }
+        let accepted = self.accepts_unknown(algorithm.as_str(), &fingerprint).await;
+        if !self.connecting() {
+            return self.refuse(format!("The connection to {host} was cancelled."));
+        }
+        if !accepted {
             return self.refuse(format!("The host key of {host} ({algorithm} {fingerprint}) was not accepted."));
         }
-        if let Err(e) = known_hosts::learn_known_hosts_path(&host, port, &key, &path) {
+        if let Err(e) = record_key(&host, port, &key, &path) {
             eprintln!("tauride: cannot record the host key of {host} in {}: {e}", path.display());
         }
         Ok(true)
@@ -168,6 +188,41 @@ fn handle<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<Arc<client::Handle
         .ok_or_else(|| ssh_err(format!("ssh client {id} is not connected")))
 }
 
+/// The user's `known_hosts`, given their home directory. Without one there is
+/// no such file: a relative path would name one in the working directory.
+fn known_hosts_file(home: Option<std::ffi::OsString>) -> Result<std::path::PathBuf, Value> {
+    match home.filter(|h| !h.is_empty()) {
+        Some(home) => Ok(std::path::Path::new(&home).join(".ssh").join("known_hosts")),
+        None => Err(ssh_err("ssh: the home directory is not known, so host keys cannot be checked")),
+    }
+}
+
+/// The keys `path` records for the host. Host names compare without regard
+/// to case, and OpenSSH records them in lower case.
+fn recorded_keys(host: &str, port: u16, path: &std::path::Path) -> Result<Vec<russh::keys::PublicKey>, String> {
+    let unreadable = |e: &dyn std::fmt::Display| format!("ssh {host}: cannot read {}: {e}", path.display());
+    // russh reads a file it cannot open as one with no records.
+    match std::fs::File::open(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(unreadable(&e)),
+        _ => {}
+    }
+    russh::keys::known_hosts::known_host_keys_path(&host.to_lowercase(), port, path)
+        .map(|keys| keys.into_iter().map(|(_, key)| key).collect())
+        .map_err(|e| unreadable(&e))
+}
+
+/// Appends the host's key to `path`. A directory made for it is the user's alone.
+fn record_key(host: &str, port: u16, key: &russh::keys::PublicKey, path: &std::path::Path) -> Result<(), String> {
+    if let Some(dir) = path.parent().filter(|d| !d.exists()) {
+        let mut builder = std::fs::DirBuilder::new();
+        builder.recursive(true);
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+        builder.create(dir).map_err(|e| e.to_string())?;
+    }
+    russh::keys::known_hosts::learn_known_hosts_path(&host.to_lowercase(), port, key, path).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn ssh_connect<R: Runtime>(
@@ -182,9 +237,9 @@ pub async fn ssh_connect<R: Runtime>(
     passphrase: Option<String>,
     try_keyboard: bool,
 ) -> Result<(), Value> {
-    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).unwrap_or_default();
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
     let host_keys = HostKeys {
-        path: std::path::Path::new(&home).join(".ssh").join("known_hosts"),
+        path: known_hosts_file(home)?,
         ask: Ask::Dialog(crate::win::id_of(window.label())),
     };
     connect_with(app, id, host, port, username, password, private_key, passphrase, try_keyboard, host_keys).await
@@ -207,9 +262,9 @@ async fn connect_with<R: Runtime>(
     // A server offers the first key type the client lists that it has, so the
     // types on record for this host go first; otherwise a host recorded under
     // one type would present another and look changed.
-    let recorded = russh::keys::known_hosts::known_host_keys_path(&host, port, &host_keys.path).unwrap_or_default();
+    let recorded = recorded_keys(&host, port, &host_keys.path).map_err(ssh_err)?;
     let on_record = |a: &russh::keys::Algorithm| {
-        recorded.iter().any(|(_, k)| match (a, k.algorithm()) {
+        recorded.iter().any(|k| match (a, k.algorithm()) {
             (russh::keys::Algorithm::Rsa { .. }, russh::keys::Algorithm::Rsa { .. }) => true,
             (a, recorded) => *a == recorded,
         })
@@ -218,6 +273,16 @@ async fn connect_with<R: Runtime>(
     config.preferred.key = first.into_iter().chain(rest).collect();
     let config = Arc::new(config);
     let refused = Arc::new(Mutex::new(None));
+    let cancelled = || ssh_err(format!("The connection to {host} was cancelled."));
+    app.state::<Ssh<R>>().connecting.lock().unwrap().insert(id.clone());
+    // The id stops being a connection in the making however this returns.
+    struct Connecting<R: Runtime>(AppHandle<R>, String);
+    impl<R: Runtime> Drop for Connecting<R> {
+        fn drop(&mut self) {
+            self.0.state::<Ssh<R>>().connecting.lock().unwrap().remove(&self.1);
+        }
+    }
+    let _connecting = Connecting(app.clone(), id.clone());
     let handler = Handler {
         app: app.clone(),
         id: id.clone(),
@@ -263,7 +328,20 @@ async fn connect_with<R: Runtime>(
     if !ok {
         return Err(ssh_err("All configured authentication methods failed"));
     }
-    app.state::<Ssh<R>>().clients.lock().unwrap().insert(id, Arc::new(h));
+    let h = Arc::new(h);
+    let kept = {
+        let state = app.state::<Ssh<R>>();
+        let mut connecting = state.connecting.lock().unwrap();
+        let kept = connecting.remove(&id);
+        if kept {
+            state.clients.lock().unwrap().insert(id, h.clone());
+        }
+        kept
+    };
+    if !kept {
+        let _ = h.disconnect(russh::Disconnect::ByApplication, "", "en").await;
+        return Err(cancelled());
+    }
     Ok(())
 }
 
@@ -370,7 +448,12 @@ pub async fn ssh_forward_in<R: Runtime>(app: AppHandle<R>, id: String, bind_addr
 
 #[tauri::command]
 pub async fn ssh_end<R: Runtime>(app: AppHandle<R>, id: String) {
-    let h = app.state::<Ssh<R>>().clients.lock().unwrap().remove(&id);
+    let h = {
+        let state = app.state::<Ssh<R>>();
+        state.connecting.lock().unwrap().remove(&id);
+        let h = state.clients.lock().unwrap().remove(&id);
+        h
+    };
     if let Some(h) = h {
         let _ = h.disconnect(russh::Disconnect::ByApplication, "", "en").await;
     }
@@ -569,12 +652,14 @@ mod tests {
         /// What the user answers when asked about an unknown key, and how often they were asked.
         accept: bool,
         asked: Arc<AtomicU32>,
+        /// The connection is ended while the user is being asked.
+        end_while_asked: bool,
         _server: tauri::async_runtime::JoinHandle<()>,
     }
 
     impl Fixture {
         fn known_hosts(&self) -> std::path::PathBuf {
-            self.dir.path().join("known_hosts")
+            self.dir.path().join(".ssh").join("known_hosts")
         }
     }
 
@@ -598,7 +683,7 @@ mod tests {
             let _ = server::Server::run_on_socket(&mut srv, config, &listener).await;
         });
         let dir = crate::testutil::TempDir::new("ssh");
-        Fixture { h, port, rules, dir, accept: true, asked: Arc::new(AtomicU32::new(0)), _server: task }
+        Fixture { h, port, rules, dir, accept: true, asked: Arc::new(AtomicU32::new(0)), end_while_asked: false, _server: task }
     }
 
     #[derive(Default)]
@@ -610,17 +695,22 @@ mod tests {
     }
 
     async fn connect(f: &Fixture, id: &str, c: Creds) -> Result<(), Value> {
+        connect_to(f, "127.0.0.1", id, c).await
+    }
+
+    async fn connect_to(f: &Fixture, host: &str, id: &str, c: Creds) -> Result<(), Value> {
+        let ask = if f.end_while_asked { Ask::EndThenAccept } else { Ask::Answer(f.accept, f.asked.clone()) };
         connect_with(
             f.h.handle(),
             id.into(),
-            "127.0.0.1".into(),
+            host.into(),
             f.port,
             "user".into(),
             c.password.map(String::from),
             c.key,
             c.passphrase.map(String::from),
             c.keyboard,
-            HostKeys { path: f.known_hosts(), ask: Ask::Answer(f.accept, f.asked.clone()) },
+            HostKeys { path: f.known_hosts(), ask },
         )
         .await
     }
@@ -640,6 +730,63 @@ mod tests {
             assert!(recorded.contains("ssh-ed25519"), "{recorded}");
             connect(&f, "b", password()).await.unwrap();
             assert_eq!(f.asked.load(Ordering::Relaxed), 1, "a known key is not asked about");
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let mode = std::fs::metadata(f.known_hosts().parent().unwrap()).unwrap().permissions().mode();
+                assert_eq!(mode & 0o777, 0o700, "the directory made for the record is the user's alone");
+            }
+        });
+    }
+
+    #[test]
+    fn known_hosts_is_in_the_home_directory_and_nowhere_without_one() {
+        let file = known_hosts_file(Some("/home/me".into())).unwrap();
+        assert_eq!(file, std::path::Path::new("/home/me").join(".ssh").join("known_hosts"));
+        for home in [None, Some("".into())] {
+            let e = known_hosts_file(home).unwrap_err();
+            assert_eq!(e["code"], "ERR_SSH");
+        }
+    }
+
+    #[test]
+    fn a_host_is_recorded_and_found_whatever_the_case_of_its_name() {
+        run(async {
+            let f = fixture(password_rules()).await;
+            connect_to(&f, "LocalHost", "a", password()).await.unwrap();
+            let recorded = std::fs::read_to_string(f.known_hosts()).unwrap();
+            assert!(recorded.contains(&format!("[localhost]:{}", f.port)), "{recorded}");
+            connect_to(&f, "LOCALHOST", "b", password()).await.unwrap();
+            assert_eq!(f.asked.load(Ordering::Relaxed), 1);
+        });
+    }
+
+    #[test]
+    fn a_connection_ended_while_its_key_is_asked_about_goes_no_further() {
+        run(async {
+            let mut f = fixture(password_rules()).await;
+            f.end_while_asked = true;
+            let e = connect(&f, "s", password()).await.unwrap_err();
+            assert!(e["message"].as_str().unwrap().contains("cancelled"), "{e}");
+            assert!(!f.known_hosts().exists(), "the key is not recorded");
+            assert!(f.rules.attempts().is_empty(), "{:?}", f.rules.attempts());
+            assert!(handle(&f.h.handle(), "s").is_err(), "no client is kept");
+        });
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_known_hosts_file_that_cannot_be_read_refuses_the_connection() {
+        use std::os::unix::fs::PermissionsExt;
+        run(async {
+            let f = fixture(password_rules()).await;
+            std::fs::create_dir_all(f.known_hosts().parent().unwrap()).unwrap();
+            std::fs::write(f.known_hosts(), "").unwrap();
+            std::fs::set_permissions(f.known_hosts(), std::fs::Permissions::from_mode(0o000)).unwrap();
+            let e = connect(&f, "s", password()).await.unwrap_err();
+            assert!(e["message"].as_str().unwrap().contains("cannot read"), "{e}");
+            assert_eq!(f.asked.load(Ordering::Relaxed), 0);
+            assert!(f.rules.attempts().is_empty(), "{:?}", f.rules.attempts());
         });
     }
 
@@ -679,7 +826,7 @@ mod tests {
                 let before = std::fs::read_to_string(f.known_hosts()).unwrap();
                 let e = connect(&f, "s", password()).await.unwrap_err();
                 let message = e["message"].as_str().unwrap();
-                assert!(message.contains("has changed") && message.contains("on line "), "{message}");
+                assert!(message.contains("has changed") && !message.contains("line"), "{message}");
                 assert_eq!(std::fs::read_to_string(f.known_hosts()).unwrap(), before);
             }
             assert_eq!(f.asked.load(Ordering::Relaxed), 0);
