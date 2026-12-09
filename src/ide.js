@@ -225,7 +225,7 @@ D.IDE = function IDE(opts = {}) {
     if (!silex.run) return;
     // Older or Classic interpreters run a menu's expression visibly.
     if (!D.silexCore.supports(D.remoteIdentification)) { ide.exec([`      ${expr}\n`], 0); return; }
-    silex.run(expr).catch((e) => toastr.error(D.util.esc(e.message), D.util.esc(expr)));
+    silex.run(expr).catch((e) => toastr.error(e.message, expr));
   };
   let blk = 0; // blk:blocked?
   let tid = 0; // tid:timeout id
@@ -423,11 +423,27 @@ D.IDE = function IDE(opts = {}) {
   D.prf.lbarOrder(this.lbarRecreate);
 
   const eachWin = (f) => { Object.keys(ide.wins).forEach((k) => { f(ide.wins[k]); }); };
-  // Tab titles are names from the interpreter: text, not markup.
-  GoldenLayout.__lm.controls.Tab.prototype.setTitle = function setTitle(t) {
+  // Tab titles are names from the interpreter: text, not markup. GoldenLayout
+  // inserts a title as markup in a tab and in the proxy shown while one is dragged.
+  const { controls } = GoldenLayout.__lm;
+  controls.Tab.prototype.setTitle = function setTitle(t) {
     this.element.attr('title', t);
     this.titleElement.text(t);
   };
+  const { DragProxy } = controls;
+  controls.DragProxy = function TextTitleDragProxy(...args) {
+    const { config } = args[4]; // the content item dragged
+    const { title } = config;
+    config.title = D.util.esc(String(title));
+    try {
+      DragProxy.apply(this, args);
+    } finally {
+      config.title = title;
+    }
+    this.element.find('.lm_tab').attr('title', title);
+  };
+  Object.assign(controls.DragProxy, DragProxy);
+  controls.DragProxy.prototype = DragProxy.prototype;
   const gl = new GoldenLayout({
     settings: { showPopoutIcon: 0 },
     dimensions: { borderWidth: 7, headerHeight: 25 },
@@ -952,7 +968,7 @@ D.IDE = function IDE(opts = {}) {
         try { ed.open(ee); } catch (e) {
           // eslint-disable-next-line no-console -- reported in the webview log
           console.error(e);
-          toastr.error(D.util.esc(e.message), D.util.esc(`Opening ${ee.name}`));
+          toastr.error(e.message, `Opening ${ee.name}`);
         } finally {
           ide.unblock();
           ide.refreshInlineInspectionState();
@@ -1011,7 +1027,7 @@ D.IDE = function IDE(opts = {}) {
         const file = path.join(D.el.app.getPath('userData'), 'ib3500.html');
         fs.existsSync(file) && fs.rmSync(file, { force: true });
         const html = `<?xml version="1.0" encoding="UTF-8"?>${x.html}`;
-        fs.writeFileSync(file, html, { encoding: 'utf8', mode: 6 * 8 * 8 }); // rw-------
+        fs.writeFileSync(file, html, { encoding: 'utf8', mode: 0o600 });
         let w = ide.w3500;
         if (w) {
           w.navigate(`file://${file}`);

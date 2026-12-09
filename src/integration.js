@@ -294,10 +294,11 @@ if (window.__RIDE__) {
         .append($('<pre>').text(fields.length > 400 ? `${fields.slice(0, 400)}…` : fields))
         .append($('<button>').text('Run').on('click', () => answer(true)))
         .append($('<button>').text('Deny').on('click', () => answer(false)));
-      $toast = toastr.info($msg, `Integration: ${m.req}`, {
+      $toast = toastr.info($msg, D.util.esc(`Integration: ${m.req}`), {
         timeOut: 0,
         extendedTimeOut: 0,
         tapToDismiss: false,
+        escapeHtml: false, // $msg is built above from text
         closeButton: true,
         preventDuplicates: false, // the same line asked for twice is two questions
         onHidden: () => answer(false),

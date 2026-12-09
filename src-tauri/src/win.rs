@@ -344,6 +344,10 @@ pub fn win_op<R: Runtime>(app: AppHandle<R>, label: String, op: String, arg: Opt
         }
         "navigate" => {
             let url = w.url().map_err(|e| e.to_string())?.join(&arg).map_err(|e| e.to_string())?;
+            // Only a window labelled for it shows a page that is not Tauride's own.
+            if !shows_outside_page(&label) && !crate::is_own_page(&app, &url) {
+                return Err(format!("window {label} cannot show {url}"));
+            }
             w.navigate(url)
         }
         _ => return Err(format!("unknown window operation {op}")),
@@ -524,5 +528,20 @@ mod tests {
         assert_eq!(w.url().unwrap().path(), "/about.html");
         let e = win_op(app.handle().clone(), "main".into(), "navigate".into(), Some("http://[".into())).unwrap_err();
         assert!(!e.is_empty());
+    }
+
+    #[test]
+    fn win_op_navigates_only_an_x_window_away_from_the_app() {
+        let app = mock_app();
+        let w = window(&app, "main");
+        let before = w.url().unwrap();
+        for target in ["ridefile://localhost/tmp/ib3500.html", "https://example.com/"] {
+            let e = win_op(app.handle().clone(), "main".into(), "navigate".into(), Some(target.into())).unwrap_err();
+            assert!(e.contains("cannot show"), "{e}");
+            assert_eq!(w.url().unwrap(), before);
+        }
+        let x = window(&app, "x2");
+        win_op(app.handle().clone(), "x2".into(), "navigate".into(), Some("ridefile://localhost/tmp/ib3500.html".into())).unwrap();
+        assert_eq!(x.url().unwrap().scheme(), "ridefile");
     }
 }

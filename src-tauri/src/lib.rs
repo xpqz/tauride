@@ -138,37 +138,60 @@ fn init_payload() -> Value {
 /// Whether `url` is one of Tauride's own pages: the app's origin, or the
 /// development server's.
 fn own_page(url: &tauri::Url, windows: bool, dev: Option<&tauri::Url>) -> bool {
-    let app = if windows {
-        matches!(url.scheme(), "http" | "https") && url.host_str() == Some("tauri.localhost") && url.port().is_none()
-    } else {
-        url.scheme() == "tauri" && url.host_str() == Some("localhost")
-    };
+    let app = url.port().is_none()
+        && if windows {
+            matches!(url.scheme(), "http" | "https") && url.host_str() == Some("tauri.localhost")
+        } else {
+            url.scheme() == "tauri" && url.host_str() == Some("localhost")
+        };
     app || dev.is_some_and(|d| d.scheme() == url.scheme() && d.host_str() == url.host_str() && d.port_or_known_default() == url.port_or_known_default())
 }
 
-/// `own_page` as a JavaScript condition on the page's location.
+/// The development server, whose pages are Tauride's own in a development
+/// build only.
+fn dev_server<R: Runtime>(app: &AppHandle<R>) -> Option<&tauri::Url> {
+    app.config().build.dev_url.as_ref().filter(|_| tauri::is_dev())
+}
+
+/// Whether `url` is one of Tauride's own pages in this build of `app`.
+pub(crate) fn is_own_page<R: Runtime>(app: &AppHandle<R>, url: &tauri::Url) -> bool {
+    own_page(url, cfg!(windows), dev_server(app))
+}
+
+/// `own_page` as a JavaScript condition on the page's location, false in a
+/// window labelled for a page that is not Tauride's own.
 fn own_page_js(windows: bool, dev: Option<&tauri::Url>) -> String {
     let app = if windows {
         "/^https?:$/.test(location.protocol) && location.host === 'tauri.localhost'"
     } else {
         "location.protocol === 'tauri:' && location.host === 'localhost'"
     };
-    match dev {
+    let own = match dev {
         Some(d) => format!("({app}) || location.origin === {}", Value::from(d.origin().ascii_serialization())),
         None => app.to_string(),
-    }
+    };
+    let label = "(((window.__TAURI_INTERNALS__ || {}).metadata || {}).currentWindow || {}).label";
+    format!("!/^x/.test({label} || '') && ({own})")
 }
 
 /// Whether the page in `webview` may use the native bridges: the sync scheme
 /// and the commands. Pages that are not Tauride's own (3500⌶ HTML, anything a
 /// window has navigated to) may not, and neither may a window created for one.
 fn trusted<R: Runtime>(app: &AppHandle<R>, label: &str, url: tauri::Result<tauri::Url>) -> bool {
-    !win::shows_outside_page(label) && url.is_ok_and(|url| own_page(&url, cfg!(windows), app.config().build.dev_url.as_ref()))
+    !win::shows_outside_page(label) && url.is_ok_and(|url| is_own_page(app, &url))
 }
 
-/// The files `ridefile://` serves: those a window has been pointed at.
+/// The files `ridefile://` serves: those a window has been pointed at, each
+/// in the one form `ridefile_key` gives every spelling of its path.
 #[derive(Default)]
-struct RideFiles(std::sync::Mutex<std::collections::HashSet<String>>);
+struct RideFiles(std::sync::Mutex<std::collections::HashSet<PathBuf>>);
+
+/// The file `path` names, however it is spelled (separators, case where the
+/// file system ignores it, `.` and `..`, links). A file that does not exist
+/// keeps its spelling.
+fn ridefile_key(path: &str) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| PathBuf::from(path))
+}
 
 /// Tauride's own pages get the startup payload and the shim ahead of their
 /// scripts, and every window the Rust-side handling in win.rs.
@@ -253,7 +276,7 @@ fn sync_dispatch<R: Runtime>(app: &AppHandle<R>, path: &str, args: &Value) -> sy
         (Some("dialog"), Some("file")) => dialog::file(app, args),
         (Some("ridefile"), Some("allow")) => {
             let path = args.get("path").and_then(Value::as_str).ok_or_else(|| sync::err("EINVAL", "missing path"))?;
-            app.state::<RideFiles>().0.lock().unwrap().insert(path.to_string());
+            app.state::<RideFiles>().0.lock().unwrap().insert(ridefile_key(path));
             Ok(Value::Null)
         }
         (Some("session"), Some("env")) => Ok(win::session_env(args.get("label").and_then(Value::as_str).unwrap_or(""))),
@@ -419,10 +442,10 @@ pub fn run() {
     builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
-        .plugin(ride_plugin(context.config().build.dev_url.as_ref()))
+        .plugin(ride_plugin(context.config().build.dev_url.as_ref().filter(|_| tauri::is_dev())))
         .register_uri_scheme_protocol("ridefile", |ctx, req| {
             let files = ctx.app_handle().state::<RideFiles>();
-            local_file(&req, |path| files.0.lock().unwrap().contains(path))
+            local_file(&req, |path| files.0.lock().unwrap().contains(&ridefile_key(path)))
         })
         .register_uri_scheme_protocol("ridesync", |ctx, req| ridesync(ctx.app_handle(), ctx.webview_label(), &req))
         .manage(RideFiles::default())
@@ -593,17 +616,44 @@ mod tests {
         assert_eq!(r.body().as_slice(), "<p>⍳</p>".as_bytes());
     }
 
+    /// `local_file` as the scheme handler calls it.
+    fn served(app: &tauri::App<MockRuntime>, uri: &str) -> Response<Vec<u8>> {
+        let files = app.state::<RideFiles>();
+        local_file(&get(uri), |path| files.0.lock().unwrap().contains(&ridefile_key(path)))
+    }
+
     #[test]
-    fn local_file_serves_only_the_paths_allowed() {
+    fn local_file_serves_only_the_files_allowed_however_their_paths_are_spelled() {
         let d = TempDir::new("ridefile");
-        std::fs::write(d.path().join("shown.html"), "shown").unwrap();
+        let app = app_with_state(&d);
+        app.manage(RideFiles::default());
+        std::fs::create_dir(d.path().join("sub")).unwrap();
+        std::fs::write(d.path().join("shown #1?.html"), "shown").unwrap();
         std::fs::write(d.path().join("other.txt"), "other").unwrap();
-        let shown = d.join("shown.html");
-        let allowed = |path: &str| path == shown.replace('\\', "/");
-        assert_eq!(local_file(&get(&ridefile_uri(&shown)), allowed).status(), 200);
-        let r = local_file(&get(&ridefile_uri(&d.join("other.txt"))), allowed);
-        assert_eq!(r.status(), 403);
-        assert!(r.body().is_empty());
+        let shown = d.join("shown #1?.html");
+        let encoded = |path: &str| ridefile_uri(path).replace('#', "%23").replace('?', "%3F");
+        assert_eq!(served(&app, &encoded(&shown)).status(), 403, "nothing is served before it is allowed");
+        // Allowed with one spelling of the path, asked for with others.
+        let roundabout = format!("{}/sub/../shown #1?.html", d.path().display());
+        dispatch(&app, "/ridefile/allow", json!({ "path": roundabout })).unwrap();
+        let r = served(&app, &encoded(&shown));
+        assert_eq!(r.status(), 200);
+        assert_eq!(r.body().as_slice(), b"shown");
+        assert_eq!(served(&app, &encoded(&roundabout)).status(), 200);
+        #[cfg(windows)]
+        {
+            let mixed = format!("{}/shown #1?.html", d.path().display()).to_uppercase();
+            assert_eq!(served(&app, &encoded(&mixed)).status(), 200, "{mixed}");
+            dispatch(&app, "/ridefile/allow", json!({ "path": format!("{}/other.txt", d.path().display()) })).unwrap();
+            assert_eq!(served(&app, &encoded(&d.join("other.txt").replace('/', "\\"))).status(), 200);
+        }
+        #[cfg(not(windows))]
+        {
+            let r = served(&app, &encoded(&d.join("other.txt")));
+            assert_eq!(r.status(), 403);
+            assert!(r.body().is_empty());
+        }
+        assert_eq!(dispatch(&app, "/ridefile/allow", json!({})).unwrap_err()["code"], json!("EINVAL"));
     }
 
     #[test]
@@ -625,6 +675,7 @@ mod tests {
             ("http://ridefile.localhost/C:/Temp/ib3500.html", true, false),
             ("http://ridesync.localhost/fs/readFile", true, false),
             ("tauri://localhost", true, false),
+            ("tauri://localhost:8080/index.html", false, false),
         ] {
             assert_eq!(own_page(&url(page), windows, None), own, "{page} windows={windows}");
         }

@@ -15,6 +15,8 @@ const tauriTest = tauriOnly(test, 'native bridges');
 const connectSession = loadTranscript(path.join(__dirname, 'fixtures', 'ride', 'connect-session.json'));
 const windows = process.platform === 'win32';
 const scheme = (name) => (windows ? `http://${name}.localhost` : `${name}://localhost`);
+// An editor whose first line names nothing keeps the interpreter's name as its title.
+const COMMENT = '⍝ comment';
 const delay = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 // A connected session, a directory holding a file the script must not read and
@@ -109,7 +111,7 @@ tauriTest('an editor name is shown as text in its tab', async (t) => {
   const s = await setup(t);
   const { c } = s;
   await send(s.fake, 'OpenWindow', {
-    name: s.markup, text: ['x'], token: 5, currentRow: 0, debugger: 0, entityType: 1, offset: 0, readOnly: 0, size: 0, stop: [], filename: '', monitor: [], trace: [], tid: 0, tname: '',
+    name: s.markup, text: [COMMENT], token: 5, currentRow: 0, debugger: 0, entityType: 1, offset: 0, readOnly: 0, size: 0, stop: [], filename: '', monitor: [], trace: [], tid: 0, tname: '',
   });
   await c.waitUntil(
     () => c.execute(() => [...document.querySelectorAll('.lm_title')].some((e) => e.textContent.includes('<img'))),
@@ -119,4 +121,65 @@ tauriTest('an editor name is shown as text in its tab', async (t) => {
   await delay(1000);
   t.false(fs.existsSync(s.marker));
   t.deepEqual(s.reports, []);
+});
+
+tauriTest('an editor name is shown as text while its tab is dragged', async (t) => {
+  const s = await setup(t);
+  const { c } = s;
+  await send(s.fake, 'OpenWindow', {
+    name: s.markup, text: [COMMENT], token: 5, currentRow: 0, debugger: 0, entityType: 1, offset: 0, readOnly: 0, size: 0, stop: [], filename: '', monitor: [], trace: [], tid: 0, tname: '',
+  });
+  await c.waitUntil(
+    () => c.execute(() => {
+      const w = D.ide.wins[5];
+      return !!(w && w.container && w.container.tab);
+    }),
+    { timeout: 15000, timeoutMsg: 'The editor did not open' },
+  );
+  const proxy = await c.execute(() => {
+    const listener = D.ide.wins[5].container.tab._dragListener;
+    listener.emit('dragStart', 50, 50);
+    const e = document.querySelector('.lm_dragProxy');
+    const r = {
+      text: e.querySelector('.lm_title').textContent,
+      images: e.querySelectorAll('.lm_tab img').length,
+      tip: e.querySelector('.lm_tab').title,
+    };
+    listener.emit('dragStop');
+    return r;
+  });
+  t.true(proxy.text.includes('<img'), proxy.text);
+  t.true(proxy.tip.includes('<img'), proxy.tip);
+  t.is(proxy.images, 0);
+  await delay(1000);
+  t.false(fs.existsSync(s.marker));
+  t.deepEqual(s.reports, []);
+});
+
+tauriTest('toasts show their message and title as text', async (t) => {
+  const { c } = await setup(t);
+  const toast = await c.execute(() => {
+    toastr.error('<img src=x class=probe> message', '<img src=x class=probe> title');
+    const e = document.getElementById('toast-container');
+    return { text: e.textContent, images: e.querySelectorAll('img').length };
+  });
+  t.is(toast.images, 0);
+  t.regex(toast.text, /<img src=x class=probe> title.*<img src=x class=probe> message/s);
+});
+
+tauriTest('a remembered task dialog answer is listed by its key as text', async (t) => {
+  const { c } = await setup(t);
+  await c.execute(() => { D.prf.confirmations({ '<b>key</b> 1 onfocus=x': 1 }); D.commands.PRF(); });
+  await c.waitUntil(
+    () => c.execute(() => !!(D.prf_bw && D.prf_bw.socket)),
+    { timeout: 10000, timeoutMsg: 'Preferences did not connect' },
+  );
+  const main = await c.getWindowHandle();
+  await c.switchToWindow(await c.execute(() => D.prf_bw.win.label));
+  await (await c.$('#prf_dlg')).waitForDisplayed();
+  const options = await c.execute(() => [...document.querySelectorAll('#prf_dlg option')]
+    .filter((o) => o.textContent.includes('key'))
+    .map((o) => ({ text: o.textContent, value: o.value, focus: o.getAttribute('onfocus') })));
+  await c.switchToWindow(main);
+  t.deepEqual(options, [{ text: '<b>key</b> 1 onfocus=x', value: '1', focus: null }]);
 });

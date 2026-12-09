@@ -648,9 +648,10 @@ Two channels connect the webview to Rust:
 
 A second scheme, `ridefile://`, serves local files to windows Ride points at
 a `file://` URL outside the app (3500⌶ writes its HTML to `ib3500.html` in the
-config directory). It serves only the files a window has been pointed at
-(`ridefile/allow`, which `src/wm.js` calls before creating or navigating the
-window).
+config directory). All of such a URL after `file://` is the file's path. The
+scheme serves only the files a window has been pointed at (`ridefile/allow`,
+which `src/wm.js` calls before creating or navigating the window); the two
+sides compare canonical paths, so the spelling of a path does not matter.
 
 **Pages that are not Ride's own.** The interpreter is not trusted with the
 machine Tauride runs on, and 3500⌶ shows HTML it supplies. Such a page gets
@@ -660,14 +661,20 @@ none of the native facilities:
   `src-tauri/capabilities/default.json` names only `main` and `w*`, so
   Tauri's own commands (windows, events) are refused;
 - the init script defines `window.__RIDE__` and the shim only when the page's
-  location is the app's origin (or the development server's);
+  location is the app's origin (or, in a development build, the development
+  server's) and the window is not labelled `x<id>`;
 - `ridesync://` and every command of the app answer only a window that is not
   labelled `x<id>` and whose current URL is one of the app's pages (`trusted`
   in `lib.rs`). Tauri alone would count a `ridefile://` page as local;
+- `win_op`'s `navigate` points only an `x<id>` window at a page that is not
+  the app's;
 - a close request for an `x<id>` window closes it, as it has no shim to ask.
 
-Text from the interpreter that reaches markup (dialog options, tab titles,
-workspace explorer names) is escaped where it is inserted.
+Text from the interpreter that reaches markup (dialog options, workspace
+explorer names, remembered task dialog keys) is escaped where it is inserted.
+GoldenLayout's tab and drag-proxy titles are set as text (`src/ide.js`), and
+toasts escape their message and title (`toastr.options.escapeHtml` in
+`src/pre_init.js`); a toast built from elements opts out for itself.
 
 Ride's frontend changes:
 

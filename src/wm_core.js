@@ -15,8 +15,9 @@
   const idOf = (label) => (label === 'main' ? 1 : +label.slice(1));
 
   // Ride's own pages load from the app; any other file:// URL (3500⌶ writes
-  // its HTML to a temp file) goes through the ridefile:// scheme, which
-  // WebView2 serves as http://ridefile.localhost.
+  // its HTML to a file in the config directory) goes through the ridefile://
+  // scheme, which WebView2 serves as http://ridefile.localhost. All of such a
+  // URL after file:// is the file's path.
   const fileSchemeFor = (platform) => (platform === 'windows' ? 'http://ridefile.localhost' : 'ridefile://localhost');
   const appPage = /^\/?(index|dialog|status|about|log|empty)\.html([?#].*)?$/;
   // The path of a file:// URL that is not one of Ride's own pages, else null.
@@ -24,13 +25,13 @@
     const str = String(u);
     if (!/^file:\/\//.test(str)) return null;
     const p = str.replace(/^file:\/\//, '');
-    return appPage.test(p) ? null : p.replace(/[?#].*$/, '');
+    return appPage.test(p) ? null : p;
   };
   const appUrl = (u, fileScheme) => {
     const str = String(u);
     if (/^file:\/\//.test(str)) {
       const p = str.replace(/^file:\/\//, '');
-      if (!appPage.test(p)) return `${fileScheme}${encodeURI(p.startsWith('/') ? p : `/${p}`)}`;
+      if (!appPage.test(p)) return `${fileScheme}${encodeURI(p.startsWith('/') ? p : `/${p}`).replace(/[?#]/g, encodeURIComponent)}`;
     }
     // The main window's location is "tauri://localhost" with no path, so
     // the host match stops at ? and # as well as /.
