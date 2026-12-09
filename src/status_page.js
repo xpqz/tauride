@@ -40,5 +40,5 @@ nodeIpc.connectTo('ride_master', () => {
 });
 
 window.onkeydown = (x) => {
-  if (x.which === 27) rm.emit('statClose');
+  if (x.which === 27 && rm) rm.emit('statClose');
 };
