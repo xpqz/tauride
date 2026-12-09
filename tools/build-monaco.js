@@ -52,4 +52,10 @@ module.exports = function buildMonaco() {
 };
 module.exports.plugins = plugins;
 
-if (require.main === module) bundle().catch(() => { process.exitCode = 1; });
+if (require.main === module) {
+  bundle().catch((e) => {
+    // esbuild has already printed its own build errors.
+    if (!e || !e.errors) process.stderr.write(`${(e && e.stack) || e}\n`);
+    process.exitCode = 1;
+  });
+}
