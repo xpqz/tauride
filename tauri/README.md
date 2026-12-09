@@ -43,7 +43,9 @@ dialogs need Common Controls v6, and an executable without the manifest
 cannot load.
 
 Preferences, saved connections and window state live in the same place as
-Electron Ride's (`~/.config/Ride-4.8` on Linux), so the two share them.
+Electron Ride's (`~/.config/Ride-4.8` on Linux), so the two share them. On macOS and
+Linux Tauride keeps that directory to the user (mode 0700) at every start: it
+holds session transcripts, the input history and saved connections.
 
 ## Tests
 

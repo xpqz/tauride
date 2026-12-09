@@ -94,6 +94,17 @@ fn data_dir_in(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> PathBuf {
     base.join("Ride-4.8")
 }
 
+/// Creates `dir` if need be and, on macOS and Linux, keeps it to the user:
+/// it holds session transcripts, the input history and saved connections.
+fn private_dir(dir: &std::path::Path) {
+    let _ = std::fs::create_dir_all(dir);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+    }
+}
+
 fn network_interfaces() -> Value {
     let mut by_name = serde_json::Map::new();
     for iface in if_addrs::get_if_addrs().unwrap_or_default() {
@@ -115,7 +126,7 @@ fn init_payload() -> Value {
     let env: serde_json::Map<String, Value> =
         std::env::vars().map(|(k, v)| (k, Value::from(v))).collect();
     let user_data = user_data_dir();
-    let _ = std::fs::create_dir_all(&user_data);
+    private_dir(&user_data);
     json!({
         "env": env,
         "argv": std::env::args().collect::<Vec<_>>(),
@@ -683,6 +694,21 @@ mod tests {
         assert!(!own_page(&url("http://127.0.0.1:1431/index.html"), false, Some(&dev)));
         assert!(!own_page(&url("http://localhost:1430/index.html"), false, Some(&dev)));
         assert!(!own_page(&url("http://127.0.0.1:1430/"), false, None));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_config_directory_is_made_private_to_the_user() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = TempDir::new("private");
+        let dir = d.path().join("a").join("Ride-4.8");
+        let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        private_dir(&dir);
+        assert_eq!(mode(&dir), 0o700);
+        // One that exists with wider permissions is narrowed.
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        private_dir(&dir);
+        assert_eq!(mode(&dir), 0o700);
     }
 
     #[test]
