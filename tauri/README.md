@@ -467,7 +467,7 @@ the webview still receives one script; the core publishes itself as
 | `fs`, `path`, `os`, `querystring`, `os-locale` | synchronous calls to Rust (`sync.rs`), JavaScript |
 | `net`, `tls` | `net.rs`: tokio sockets and servers; rustls (ring) for TLS. With the system roots the certificate must be valid for the host; with root certificates the connection names, the chain is verified and the name is Ride's own subject check |
 | `child_process.spawn` | `proc.rs`: tokio processes |
-| `ssh2` | `ssh.rs`: russh (ring) |
+| `ssh2` | `ssh.rs`: russh (ring). The server's key is checked against `~/.ssh/known_hosts`: a host with another key on record is refused, and a host with none is shown in a native box with the key's fingerprint and recorded when accepted |
 | `node-ipc` | Tauri events addressed to window labels (`emitTo`); the main window serves, the others are its clients; no handshake polling. Sends to one window are chained, so they arrive in the order they were made |
 | Desktop windows and monitors | `src/wm.js` uses Tauri's window API (below) |
 | `@electron/remote`: `getGlobal`, `app`, `shell`, `clipboard` | `winstate.rs` (persistent window geometry), `open_url` |
