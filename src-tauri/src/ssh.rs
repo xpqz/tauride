@@ -203,7 +203,20 @@ async fn connect_with<R: Runtime>(
     try_keyboard: bool,
     host_keys: HostKeys,
 ) -> Result<(), Value> {
-    let config = Arc::new(client::Config::default());
+    let mut config = client::Config::default();
+    // A server offers the first key type the client lists that it has, so the
+    // types on record for this host go first; otherwise a host recorded under
+    // one type would present another and look changed.
+    let recorded = russh::keys::known_hosts::known_host_keys_path(&host, port, &host_keys.path).unwrap_or_default();
+    let on_record = |a: &russh::keys::Algorithm| {
+        recorded.iter().any(|(_, k)| match (a, k.algorithm()) {
+            (russh::keys::Algorithm::Rsa { .. }, russh::keys::Algorithm::Rsa { .. }) => true,
+            (a, recorded) => *a == recorded,
+        })
+    };
+    let (first, rest): (Vec<_>, Vec<_>) = config.preferred.key.iter().cloned().partition(on_record);
+    config.preferred.key = first.into_iter().chain(rest).collect();
+    let config = Arc::new(config);
     let refused = Arc::new(Mutex::new(None));
     let handler = Handler {
         app: app.clone(),
@@ -566,12 +579,16 @@ mod tests {
     }
 
     async fn fixture(rules: Rules) -> Fixture {
+        fixture_with_keys(rules, vec![keypair()]).await
+    }
+
+    async fn fixture_with_keys(rules: Rules, keys: Vec<PrivateKey>) -> Fixture {
         let h = Harness::new();
         h.app.manage(Ssh::<MockRuntime>::default());
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let config = Arc::new(server::Config {
-            keys: vec![keypair()],
+            keys,
             auth_rejection_time: std::time::Duration::from_millis(1),
             auth_rejection_time_initial: Some(std::time::Duration::ZERO),
             ..Default::default()
@@ -637,6 +654,17 @@ mod tests {
             assert!(message.contains("not accepted") && message.contains("SHA256:"), "{message}");
             assert!(!f.known_hosts().exists());
             assert!(f.rules.attempts().is_empty(), "{:?}", f.rules.attempts());
+        });
+    }
+
+    #[test]
+    fn a_host_recorded_under_one_of_its_key_types_is_asked_for_that_type() {
+        run(async {
+            let rsa = PrivateKey::random(&mut rand::rng(), Algorithm::Rsa { hash: None }).unwrap();
+            let f = fixture_with_keys(password_rules(), vec![keypair(), rsa.clone()]).await;
+            russh::keys::known_hosts::learn_known_hosts_path("127.0.0.1", f.port, rsa.public_key(), f.known_hosts()).unwrap();
+            connect(&f, "s", password()).await.unwrap();
+            assert_eq!(f.asked.load(Ordering::Relaxed), 0);
         });
     }
 
