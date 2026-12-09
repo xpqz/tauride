@@ -1,14 +1,32 @@
 const path = require('path');
 const fs = require('fs');
+const { execFileSync } = require('child_process');
 // eslint-disable-next-line import/no-extraneous-dependencies -- a build-time tool, not shipped
 const esbuild = require('esbuild');
 
-module.exports = function buildMonaco() {
+// Monaco imports the copy of DOMPurify it carries in its own tree, which stays
+// at the version Monaco was released with. The bundle takes the dompurify
+// package instead, so package.json decides the version shipped.
+const packagedDompurify = {
+  name: 'packaged-dompurify',
+  setup(build) {
+    build.onResolve({ filter: /(^|\/)dompurify\/dompurify\.js$/ }, (args) => (
+      /[\\/]monaco-editor[\\/]/.test(args.importer)
+        ? build.resolve('dompurify', { kind: 'import-statement', resolveDir: __dirname })
+        : null
+    ));
+  },
+};
+const plugins = [packagedDompurify];
+
+// esbuild runs plugins only in its asynchronous API.
+function bundle() {
   const root = path.resolve(__dirname, '..');
   const outdir = path.join(root, '_', 'monaco');
   fs.rmSync(outdir, { recursive: true, force: true });
-  esbuild.buildSync({
+  return esbuild.build({
     absWorkingDir: root,
+    plugins,
     entryPoints: {
       monaco: 'src/monaco.js',
       'editor.worker': 'node_modules/monaco-editor/esm/vs/editor/editor.worker.js',
@@ -26,6 +44,12 @@ module.exports = function buildMonaco() {
     minify: true,
     logLevel: 'warning',
   });
-};
+}
 
-if (require.main === module) module.exports();
+// Callers build synchronously (mk), so the bundle is made in a child process.
+module.exports = function buildMonaco() {
+  execFileSync(process.execPath, [__filename], { stdio: 'inherit' });
+};
+module.exports.plugins = plugins;
+
+if (require.main === module) bundle().catch(() => { process.exitCode = 1; });

@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const browserPackages = ['jquery', 'toastr', 'monaco-editor'];
+const browserPackages = ['jquery', 'toastr', 'monaco-editor', 'dompurify'];
 const frontendPackages = [...browserPackages, 'buffer', 'base64-js', 'ieee754'];
 
 function generateLicenses(file, { root = __dirname, packages = frontendPackages } = {}) {

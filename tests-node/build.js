@@ -18,7 +18,7 @@ function fixture(t) {
   };
   write('package.json', JSON.stringify({ name: 'test-ride', version: '4.8.3' }));
   write('licence', 'Ride project attribution');
-  for (const name of ['jquery', 'toastr', 'monaco-editor', 'buffer', 'base64-js', 'ieee754']) {
+  for (const name of ['jquery', 'toastr', 'monaco-editor', 'dompurify', 'buffer', 'base64-js', 'ieee754']) {
     write(`node_modules/${name}/package.json`, JSON.stringify({ name, version: '1.0.0', license: 'MIT' }));
     write(`node_modules/${name}/LICENSE.md`, `${name} copyright and permission`);
   }
