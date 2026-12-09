@@ -175,9 +175,30 @@ async fn pick<R: Runtime>(app: AppHandle<R>, options: Value) -> Result<Value, St
     rx.await.map_err(|_| "Native file picker closed without a response".to_string())?
 }
 
+/// Whether the OS may be asked to open `url`. Links come from session output
+/// and other text the interpreter supplies, and the OS opens a URL with
+/// whatever is registered for it, applications included. So only what Ride
+/// links to: web pages, mail addresses, and the local HTML pages of the
+/// installed help.
+fn openable(url: &str) -> bool {
+    let Ok(url) = tauri::Url::parse(url) else { return false };
+    match url.scheme() {
+        "http" | "https" | "mailto" => true,
+        "file" => {
+            let html = std::path::Path::new(url.path())
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case("html") || e.eq_ignore_ascii_case("htm"));
+            html && matches!(url.host_str(), None | Some("" | "localhost"))
+        }
+        _ => false,
+    }
+}
+
 #[tauri::command]
 pub fn native_open<R: Runtime>(app: AppHandle<R>, target: String, kind: String) -> Result<(), String> {
     match kind.as_str() {
+        "url" if !openable(&target) => return Err(format!("Not opened: {target}")),
         "url" => app.opener().open_url(target, None::<&str>),
         "path" => app.opener().open_path(target, None::<&str>),
         "reveal" => app.opener().reveal_item_in_dir(target),
@@ -188,6 +209,36 @@ pub fn native_open<R: Runtime>(app: AppHandle<R>, target: String, kind: String) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_web_mail_and_local_html_urls_are_opened() {
+        for url in [
+            "https://docs.dyalog.com/20.0/",
+            "http://help.dyalog.com/latest/#Language/Symbols/Iota.htm",
+            "HTTPS://dyalog.com",
+            "mailto:support@dyalog.com",
+            "file:///Users/me/Library/Application%20Support/Dyalog/docs/20.0/index.html",
+            "file:///usr/local/share/dyalog/docs/20.0/language/iota.HTML#top",
+            "file:///C:/Program%20Files/Dyalog/help/index.htm",
+        ] {
+            assert!(openable(url), "{url}");
+        }
+        for url in [
+            "file:///Applications/Calculator.app",
+            "file:///Users/me/Downloads/run.command",
+            "file:///tmp/page.html.app",
+            "file://remote.example/share/index.html",
+            "smb://server/share",
+            "ssh://host",
+            "javascript:alert(1)",
+            "x-apple.systempreferences:com.apple.preference.security",
+            "/Applications/Calculator.app",
+            "index.html",
+            "",
+        ] {
+            assert!(!openable(url), "{url}");
+        }
+    }
 
     #[test]
     fn rich_dialog_options_keep_the_platform_dialog() {
