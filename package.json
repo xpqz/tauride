@@ -31,7 +31,8 @@
     "jquery": "^3.7.0",
     "monaco-editor": "^0.57.0",
     "toastr": "^2.1.4",
-    "buffer": "^6.0.3"
+    "buffer": "^6.0.3",
+    "dompurify": "^3.5.1"
   },
   "devDependencies": {
     "ava": "^5.3.1",
@@ -54,5 +55,8 @@
     "files": [
       "test/*.js"
     ]
+  },
+  "overrides": {
+    "dompurify": "$dompurify"
   }
 }
