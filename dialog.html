@@ -156,11 +156,11 @@
             `${caption}<br><div class="task_detail">${details.join('<br>')}</div></button>`;
           }).join('');
           gd_btns.innerHTML = btns;
-          gd_footer_btns.innerHTML = x.options.map((y) => `<button>${y}</button>`).join('');
+          gd_footer_btns.innerHTML = x.options.map((y) => `<button>${esc(y)}</button>`).join('');
           // The remember-this-answer box only for a request that has a key to remember.
           gd_footer_qn.hidden = !x.questionkey;
           gd_footer_qn_lbl.hidden = !x.questionkey;
-          gd_footer_qn_lbl.innerHTML = x.questionlabel || '';
+          gd_footer_qn_lbl.textContent = x.questionlabel || '';
           gd_footer_qn.checked = false;
           const ret = (index, questionkey) => {
             [...gd_btns.getElementsByTagName('button')].forEach(x => x.onclick = null);

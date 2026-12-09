@@ -85,8 +85,8 @@ test('child nodes get dotted paths and one more level of indentation', () => {
   click(dom, expandButton(5));
   assert.deepEqual(sent.at(-1), ['TreeList', { nodeId: 5 }]);
   wse.replyTreeList(reply(5, [[0, 'x', 2], [8, 'sub', 9]]));
-  assert.match(dom.innerHTML, /data-path=ns\.x /);
-  assert.match(dom.innerHTML, /data-path=ns\.sub /);
+  assert.match(dom.innerHTML, /data-path="ns\.x" /);
+  assert.match(dom.innerHTML, /data-path="ns\.sub" /);
   assert.match(dom.innerHTML, /padding-left:1em;[^]*data-id=leaf_5_0/);
 });
 
@@ -262,4 +262,18 @@ test('autoRefresh starts one timer and stops it', () => {
   wse.autoRefresh(0);
   assert.equal(wse.refreshTimer, undefined);
   wse.autoRefresh(0);
+});
+
+test('names from the interpreter are rendered as text and kept whole as paths', () => {
+  const { wse, dom } = setup();
+  wse.replyTreeList(reply(0, [[0, '<img src=x onerror=1>', 2]]));
+  assert.doesNotMatch(dom.innerHTML, /<img/);
+  assert.match(dom.innerHTML, /data-path="&lt;img src=x onerror=1>"/);
+  assert.match(dom.innerHTML, />&lt;img src=x onerror=1><\/span>/);
+});
+
+test('node ids and classes that are not numbers do not reach the markup', () => {
+  const { wse, dom } = setup();
+  wse.replyTreeList(reply(0, [['1 onmouseover=x', 'a', 2], [0, 'b', '2 onmouseover=y']]));
+  assert.doesNotMatch(dom.innerHTML, /onmouseover/);
 });

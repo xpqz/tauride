@@ -115,10 +115,11 @@
       if (node.expanded) children = node.children.map((x) => bt.render(x)).join('');
       if (node.expandable) expandable = `<a class=bt_node_expand>${'+-'[+!!node.expanded]}</a>`;
 
+      const { esc } = D.util;
       return `<tr data-id="${node.id}" title="${node.value ? node.value.join('\n') : ''}">`
-        + `<td style="padding-left:${node.depth}em;">${expandable}<span tabIndex=-1 data-id=${node.id} data-path=${node.path}`
+        + `<td style="padding-left:${node.depth}em;">${expandable}<span tabIndex=-1 data-id=${node.id} data-path="${esc(String(node.path))}"`
         + ` class="bt_icon_${node.icon} bt_text ${node.selected || selected ? 'selected' : ''}">`
-        + `${node.text}</span></td><td class="value_tip">${node.value ? node.value[0] : ''}</td></tr>${children}`;
+        + `${esc(String(node.text))}</span></td><td class="value_tip">${node.value ? node.value[0] : ''}</td></tr>${children}`;
     }
 
     rebuild() {

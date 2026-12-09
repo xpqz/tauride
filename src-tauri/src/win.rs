@@ -22,7 +22,16 @@ pub fn label_of(id: u32) -> String {
 }
 
 pub fn id_of(label: &str) -> u32 {
-    if label == "main" { 1 } else { label.trim_start_matches('w').parse().unwrap_or(0) }
+    if label == "main" {
+        return 1;
+    }
+    label.strip_prefix('x').unwrap_or_else(|| label.trim_start_matches('w')).parse().unwrap_or(0)
+}
+
+/// Whether `label` is that of a window created for a page that is not
+/// Tauride's own ("x<id>", src/wm_core.js). No capability names such a window.
+pub fn shows_outside_page(label: &str) -> bool {
+    label.starts_with('x')
 }
 
 pub fn session_of(id: u32) -> u32 {
@@ -142,7 +151,8 @@ pub fn watch<R: Runtime>(w: &Window<R>) {
     let id = id_of(&label);
     crate::theme::apply(w);
     w.on_window_event(move |e| {
-        if let WindowEvent::CloseRequested { api, .. } = e {
+        // A page that is not Tauride's own has no shim to answer a close request.
+        if let (WindowEvent::CloseRequested { api, .. }, false) = (e, shows_outside_page(&label)) {
             api.prevent_close();
             let _ = app.emit("ride-close-request", json!({ "id": id }));
         }
@@ -334,6 +344,10 @@ pub fn win_op<R: Runtime>(app: AppHandle<R>, label: String, op: String, arg: Opt
         }
         "navigate" => {
             let url = w.url().map_err(|e| e.to_string())?.join(&arg).map_err(|e| e.to_string())?;
+            // Only a window labelled for it shows a page that is not Tauride's own.
+            if !shows_outside_page(&label) && !crate::is_own_page(&app, &url) {
+                return Err(format!("window {label} cannot show {url}"));
+            }
             w.navigate(url)
         }
         _ => return Err(format!("unknown window operation {op}")),
@@ -358,6 +372,17 @@ mod tests {
         assert_eq!(label_of(SESSION_SPAN + 1), "w1000001");
         assert_eq!(id_of("w2"), 2);
         assert_eq!(id_of("w1000001"), SESSION_SPAN + 1);
+    }
+
+    #[test]
+    fn a_window_for_an_outside_page_is_labelled_x_and_keeps_its_id() {
+        assert_eq!(id_of("x2"), 2);
+        assert_eq!(id_of("x1000002"), SESSION_SPAN + 2);
+        assert!(shows_outside_page("x2"));
+        assert!(!shows_outside_page("main"));
+        assert!(!shows_outside_page("w2"));
+        assert!(is_helper_of("x1000002", &label_of(SESSION_SPAN + 1)));
+        assert!(!is_session_window(id_of("x2")));
     }
 
     #[test]
@@ -503,5 +528,20 @@ mod tests {
         assert_eq!(w.url().unwrap().path(), "/about.html");
         let e = win_op(app.handle().clone(), "main".into(), "navigate".into(), Some("http://[".into())).unwrap_err();
         assert!(!e.is_empty());
+    }
+
+    #[test]
+    fn win_op_navigates_only_an_x_window_away_from_the_app() {
+        let app = mock_app();
+        let w = window(&app, "main");
+        let before = w.url().unwrap();
+        for target in ["ridefile://localhost/tmp/ib3500.html", "https://example.com/"] {
+            let e = win_op(app.handle().clone(), "main".into(), "navigate".into(), Some(target.into())).unwrap_err();
+            assert!(e.contains("cannot show"), "{e}");
+            assert_eq!(w.url().unwrap(), before);
+        }
+        let x = window(&app, "x2");
+        win_op(app.handle().clone(), "x2".into(), "navigate".into(), Some("ridefile://localhost/tmp/ib3500.html".into())).unwrap();
+        assert_eq!(x.url().unwrap().scheme(), "ridefile");
     }
 }

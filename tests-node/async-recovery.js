@@ -114,6 +114,7 @@ function tree() {
   };
   const $ = () => ({ find: () => ({ length: 0 }) });
   $.debounce = (delay, callback) => callback;
+  D.util = D.util || { esc: (x) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;') };
   vm.runInNewContext(source('src/bonsai.js'), {
     D, $, setTimeout, clearTimeout,
   });
@@ -248,6 +249,7 @@ function explorer() {
     },
     clearTimeout: (id) => timers.delete(id),
   });
+  D.util = D.util || { esc: (x) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;') };
   ['src/bonsai.js', 'src/wse.js'].forEach((file) => vm.runInContext(source(file), context));
   const text = source('src/ide.js');
   const method = (start, end) => vm.runInContext(`({${text.slice(text.indexOf(start), text.indexOf(end, text.indexOf(start)))}})`, context);

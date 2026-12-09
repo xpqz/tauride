@@ -24,7 +24,8 @@ test('a file:// URL outside the app goes through the ridefile scheme, encoded', 
   assert.equal(core.appUrl('file:///tmp/a b/x.html', mac), 'ridefile://localhost/tmp/a%20b/x.html');
   assert.equal(core.appUrl('file:///tmp/x.html', win), 'http://ridefile.localhost/tmp/x.html');
   assert.equal(core.appUrl('file://C:/Users/me/x.html', win), 'http://ridefile.localhost/C:/Users/me/x.html');
-  assert.equal(core.appUrl('file:///tmp/x.html?a=1#h', mac), 'ridefile://localhost/tmp/x.html?a=1#h');
+  // The whole of it is the file's path: ? and # do not start a query or a fragment.
+  assert.equal(core.appUrl('file:///tmp/a#b/x?.html', mac), 'ridefile://localhost/tmp/a%23b/x%3F.html');
 });
 
 test('a file:// URL naming one of the app pages is an app-relative URL', () => {
@@ -143,4 +144,20 @@ test('a window placed by the window system (null position) is kept as is', () =>
     x: null, y: null, width: 400, height: 300,
   };
   assert.deepEqual(core.fitToDisplay(r, display), r);
+});
+
+test('a window for a page outside the app has an x label with the same id', () => {
+  assert.equal(core.labelOf(7, true), 'x7');
+  assert.equal(core.labelOf(1, true), 'x1');
+  assert.equal(core.idOf('x7'), 7);
+});
+
+test('only a file:// URL that is not an app page names an outside file', () => {
+  assert.equal(core.outsideFile('file:///tmp/a b/ib3500.html'), '/tmp/a b/ib3500.html');
+  assert.equal(core.outsideFile('file://C:\\Users\\me\\ib3500.html'), 'C:\\Users\\me\\ib3500.html');
+  assert.equal(core.outsideFile('file:///tmp/a#b/x?.html'), '/tmp/a#b/x?.html');
+  assert.equal(core.outsideFile('file:///index.html?type=prf'), null);
+  assert.equal(core.outsideFile('file://dialog.html'), null);
+  assert.equal(core.outsideFile('index.html'), null);
+  assert.equal(core.outsideFile('https://example.com/x.html'), null);
 });

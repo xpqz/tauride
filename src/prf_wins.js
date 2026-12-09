@@ -83,7 +83,7 @@
       q.oy.value = w.oy;
       updEnabled();
       const conf = D.prf.confirmations();
-      q.qns.innerHTML = Object.keys(conf).map((k) => `<option value=${conf[k]}>${k}`).join('');
+      q.qns.innerHTML = Object.keys(conf).map((k) => `<option value="${+conf[k]}">${D.util.esc(k)}`).join('');
     },
     activate() { q.sw.focus(); },
     save() {

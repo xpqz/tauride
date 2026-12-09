@@ -17,6 +17,8 @@ const J = {};
 (function preInit() {
   toastr.options.timeOut = 5000;
   toastr.options.preventDuplicates = true;
+  // Messages and titles carry text from the interpreter.
+  toastr.options.escapeHtml = true;
   // build up I by iterating over all elements with IDs
   const a = document.querySelectorAll('[id]');
   for (let i = 0; i < a.length; i += 1) {

@@ -29,6 +29,8 @@
 
     const fileScheme = D.wmCore.fileSchemeFor(window.__RIDE__.platform);
     const appUrl = (u) => D.wmCore.appUrl(u, fileScheme);
+    // ridefile:// serves only the files a window has been pointed at.
+    const serveFile = (path) => window.__rideSync('ridefile/allow', { path });
 
     // A script meant for a new window waits for its page to load.
     const pageLoads = new Map();
@@ -78,9 +80,9 @@
     const limitsRestore = window.__RIDE__.platform === 'windows';
 
     class Win {
-      constructor(id, ww) {
+      constructor(id, ww, label) {
         this.id = id;
-        this.label = labelOf(id);
+        this.label = label || labelOf(id);
         this.ww = ww || new (WebviewWindow())(this.label, { skip: true });
         this.native = { id, rideWindow: true };
         this.ready = creating.get(this.label) || Promise.resolve();
@@ -280,6 +282,12 @@
       }
 
       navigate(url) {
+        const file = D.wmCore.outsideFile(url);
+        if (file != null) {
+          // Only a window created for such a page may show one.
+          if (!this.label.startsWith('x')) { report('navigate')(`${this.label} cannot show ${file}`); return; }
+          serveFile(file);
+        }
         pageLoads.delete(this.label);
         this.loaded = pageLoad(this.label).p;
         this.do('navigate', () => invoke('win_op', { label: this.label, op: 'navigate', arg: appUrl(url) }));
@@ -306,14 +314,17 @@
       create(o, url) {
         const id = nextId;
         nextId += 1;
-        const label = labelOf(id);
+        const target = typeof url === 'function' ? url(id) : url;
+        const file = D.wmCore.outsideFile(target);
+        const label = labelOf(id, file != null);
+        if (file != null) serveFile(file);
         const show = o.show !== false;
         sizingOf(label).min = o.minWidth && o.minHeight
           ? new LogicalSize(o.minWidth, o.minHeight)
           : null;
         pageLoad(label);
         const ww = new (WebviewWindow())(label, {
-          url: appUrl(typeof url === 'function' ? url(id) : url),
+          url: appUrl(target),
           title: o.title || 'Tauride',
           visible: show,
           focus: show,
@@ -339,7 +350,7 @@
         // macOS orders a child window in front when it is attached to its
         // parent, even if it was created invisible.
         if (!show && D.mac) ww.once('tauri://created', () => ww.hide().catch(report('hide')));
-        const win = new Win(id, ww);
+        const win = new Win(id, ww, label);
         // x and y place the content, as in setContentBounds; Tauri placed the
         // frame there. The window moves once its page has loaded: on Windows,
         // moving it while WebView2 loads leaves its first editor without focus.
