@@ -172,15 +172,32 @@ pub struct TlsOpts {
     ca: Vec<String>,
 }
 
-/// Verifies the chain but not the host name: RIDE replaces Node's name check
-/// with its own checkServerIdentity (CN against host, only when asked to),
-/// which the shim runs on the CN this connection reports. A server
+/// Verifies the chain, and the host name when `names` is set. With CA
+/// certificates the connection gave, the name is not checked here: RIDE
+/// replaces Node's name check with its own checkServerIdentity (CN against
+/// host, only when asked to), which the shim runs on the CN this connection
+/// reports, and such certificates are often issued for a name the host is
+/// not reached by. With the system roots the name is checked, as otherwise a
+/// certificate any public authority issued for any host would do. A server
 /// certificate identical to one of the given CA certificates is accepted,
 /// as OpenSSL accepts a self-signed certificate listed as a CA.
 #[derive(Debug)]
 struct ChainOnly {
     inner: std::sync::Arc<rustls::client::WebPkiServerVerifier>,
     pinned: Vec<Vec<u8>>,
+    names: bool,
+}
+
+fn chain_verifier(
+    roots: rustls::RootCertStore,
+    pinned: Vec<Vec<u8>>,
+    names: bool,
+    provider: std::sync::Arc<rustls::crypto::CryptoProvider>,
+) -> Result<ChainOnly, Value> {
+    let inner = rustls::client::WebPkiServerVerifier::builder_with_provider(std::sync::Arc::new(roots), provider)
+        .build()
+        .map_err(tls_err)?;
+    Ok(ChainOnly { inner, pinned, names })
 }
 
 impl rustls::client::danger::ServerCertVerifier for ChainOnly {
@@ -195,7 +212,7 @@ impl rustls::client::danger::ServerCertVerifier for ChainOnly {
         use rustls::{CertificateError as C, Error as E};
         match self.inner.verify_server_cert(end_entity, intermediates, server_name, ocsp, now) {
             Ok(v) => Ok(v),
-            Err(E::InvalidCertificate(C::NotValidForName | C::NotValidForNameContext { .. })) => {
+            Err(E::InvalidCertificate(C::NotValidForName | C::NotValidForNameContext { .. })) if !self.names => {
                 Ok(rustls::client::danger::ServerCertVerified::assertion())
             }
             Err(e) if self.pinned.iter().any(|p| p.as_slice() == end_entity.as_ref()) => {
@@ -251,14 +268,12 @@ fn tls_config(o: &TlsOpts) -> Result<rustls::ClientConfig, Value> {
             }
         }
     }
-    let inner = rustls::client::WebPkiServerVerifier::builder_with_provider(std::sync::Arc::new(roots), provider.clone())
-        .build()
-        .map_err(tls_err)?;
+    let verifier = chain_verifier(roots, pinned, o.ca.is_empty(), provider.clone())?;
     let builder = rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .map_err(tls_err)?
         .dangerous()
-        .with_custom_certificate_verifier(std::sync::Arc::new(ChainOnly { inner, pinned }));
+        .with_custom_certificate_verifier(std::sync::Arc::new(verifier));
     match (&o.cert, &o.key) {
         (Some(cert), Some(key)) => {
             let chain: Vec<CertificateDer<'static>> =
@@ -732,6 +747,32 @@ mod tests {
             let r = connect_tls(&h, "t", port, opts(&[&ca])).await.unwrap();
             assert_eq!(r["peerCertificate"]["subject"]["CN"], "leaf");
         });
+    }
+
+    /// What the verifier for `ca` as roots says of `leaf` presented for `host`.
+    fn verdict(ca: &Pem, leaf: &Pem, host: &str, names: bool) -> Result<(), rustls::Error> {
+        use rustls::client::danger::ServerCertVerifier;
+        use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
+        let mut roots = rustls::RootCertStore::empty();
+        roots.add(CertificateDer::from(ca.der.clone())).unwrap();
+        let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
+        let v = chain_verifier(roots, vec![], names, provider).unwrap();
+        let name = ServerName::try_from(host.to_string()).unwrap();
+        v.verify_server_cert(&CertificateDer::from(leaf.der.clone()), &[], &name, &[], UnixTime::now()).map(|_| ())
+    }
+
+    #[test]
+    fn with_the_system_roots_a_certificate_must_be_valid_for_the_host() {
+        let (ca, leaf) = ca_and_leaf(&["server.example", "10.0.0.7"], "leaf", false);
+        // `names` is what tls_config sets when no CA certificates are given.
+        assert!(verdict(&ca, &leaf, "server.example", true).is_ok());
+        assert!(verdict(&ca, &leaf, "10.0.0.7", true).is_ok());
+        for host in ["other.example", "10.0.0.8"] {
+            let e = verdict(&ca, &leaf, host, true).unwrap_err();
+            assert!(format!("{e:?}").contains("NotValidForName"), "{host}: {e:?}");
+        }
+        // With CA certificates the connection gave, the name is Ride's own check.
+        assert!(verdict(&ca, &leaf, "other.example", false).is_ok());
     }
 
     #[test]
