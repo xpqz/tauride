@@ -641,13 +641,15 @@ mod tests {
         let app = app_with_state(&d);
         app.manage(RideFiles::default());
         std::fs::create_dir(d.path().join("sub")).unwrap();
-        std::fs::write(d.path().join("shown #1?.html"), "shown").unwrap();
+        // A name whose characters need escaping in a URL. Windows allows no `?` in one.
+        let name = if cfg!(windows) { "shown #1.html" } else { "shown #1?.html" };
+        std::fs::write(d.path().join(name), "shown").unwrap();
         std::fs::write(d.path().join("other.txt"), "other").unwrap();
-        let shown = d.join("shown #1?.html");
+        let shown = d.join(name);
         let encoded = |path: &str| ridefile_uri(path).replace('#', "%23").replace('?', "%3F");
         assert_eq!(served(&app, &encoded(&shown)).status(), 403, "nothing is served before it is allowed");
         // Allowed with one spelling of the path, asked for with others.
-        let roundabout = format!("{}/sub/../shown #1?.html", d.path().display());
+        let roundabout = format!("{}/sub/../{name}", d.path().display());
         dispatch(&app, "/ridefile/allow", json!({ "path": roundabout })).unwrap();
         let r = served(&app, &encoded(&shown));
         assert_eq!(r.status(), 200);
@@ -655,7 +657,7 @@ mod tests {
         assert_eq!(served(&app, &encoded(&roundabout)).status(), 200);
         #[cfg(windows)]
         {
-            let mixed = format!("{}/shown #1?.html", d.path().display()).to_uppercase();
+            let mixed = format!("{}/{name}", d.path().display()).to_uppercase();
             assert_eq!(served(&app, &encoded(&mixed)).status(), 200, "{mixed}");
             dispatch(&app, "/ridefile/allow", json!({ "path": format!("{}/other.txt", d.path().display()) })).unwrap();
             assert_eq!(served(&app, &encoded(&d.join("other.txt").replace('/', "\\"))).status(), 200);
