@@ -175,31 +175,70 @@ async fn pick<R: Runtime>(app: AppHandle<R>, options: Value) -> Result<Value, St
     rx.await.map_err(|_| "Native file picker closed without a response".to_string())?
 }
 
-/// Whether the OS may be asked to open `url`. Links come from session output
+/// The URL the OS may be asked to open for `url`, if any: the parsed form, so
+/// that what is opened is what was judged and not another reading of the
+/// same text. Links come from session output
 /// and other text the interpreter supplies, and the OS opens a URL with
 /// whatever is registered for it, applications included. So only what Ride
 /// links to: web pages, mail addresses, and the local HTML pages of the
 /// installed help.
-fn openable(url: &str) -> bool {
-    let Ok(url) = tauri::Url::parse(url) else { return false };
-    match url.scheme() {
+fn openable(url: &str) -> Option<String> {
+    let url = tauri::Url::parse(url).ok()?;
+    let allowed = match url.scheme() {
         "http" | "https" | "mailto" => true,
         "file" => {
-            let html = std::path::Path::new(url.path())
+            // Judged as the OS will read it, with percent escapes resolved. A
+            // path that starts with two separators names a network share on
+            // Windows, and a NUL ends the name early for whatever opens it.
+            let path = percent_decoded(url.path());
+            let local = path.starts_with(b"/")
+                && !path.starts_with(b"//")
+                && !path.contains(&b'\\')
+                && !path.contains(&0);
+            let html = std::path::Path::new(&*String::from_utf8_lossy(&path))
                 .extension()
                 .and_then(|e| e.to_str())
                 .is_some_and(|e| e.eq_ignore_ascii_case("html") || e.eq_ignore_ascii_case("htm"));
-            html && matches!(url.host_str(), None | Some("" | "localhost"))
+            local && html && matches!(url.host_str(), None | Some("" | "localhost"))
         }
         _ => false,
+    };
+    allowed.then(|| url.to_string())
+}
+
+fn percent_decoded(text: &str) -> Vec<u8> {
+    let bytes = text.as_bytes();
+    let hex = |b: u8| (b as char).to_digit(16).map(|d| d as u8);
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let escape = (bytes[i] == b'%' && i + 2 < bytes.len())
+            .then(|| hex(bytes[i + 1]).zip(hex(bytes[i + 2])))
+            .flatten();
+        match escape {
+            Some((high, low)) => {
+                out.push(high * 16 + low);
+                i += 3;
+            }
+            None => {
+                out.push(bytes[i]);
+                i += 1;
+            }
+        }
     }
+    out
 }
 
 #[tauri::command]
 pub fn native_open<R: Runtime>(app: AppHandle<R>, target: String, kind: String) -> Result<(), String> {
     match kind.as_str() {
-        "url" if !openable(&target) => return Err(format!("Not opened: {target}")),
-        "url" => app.opener().open_url(target, None::<&str>),
+        "url" => {
+            let Some(url) = openable(&target) else {
+                eprintln!("tauride: not opened, as it is not a web, mail or local help URL: {target}");
+                return Err(format!("Not opened: {target}"));
+            };
+            app.opener().open_url(url, None::<&str>)
+        }
         "path" => app.opener().open_path(target, None::<&str>),
         "reveal" => app.opener().reveal_item_in_dir(target),
         _ => return Err("Unknown native opener operation".into()),
@@ -221,13 +260,17 @@ mod tests {
             "file:///usr/local/share/dyalog/docs/20.0/language/iota.HTML#top",
             "file:///C:/Program%20Files/Dyalog/help/index.htm",
         ] {
-            assert!(openable(url), "{url}");
+            assert!(openable(url).is_some(), "{url}");
         }
         for url in [
             "file:///Applications/Calculator.app",
             "file:///Users/me/Downloads/run.command",
             "file:///tmp/page.html.app",
             "file://remote.example/share/index.html",
+            "file:///%2F%2Fserver/share/index.html",
+            "file:///%5C%5Cserver/share/index.html",
+            "file:///C:/tools/run.exe%00.html",
+            "file:///tmp/run.command%00.html",
             "smb://server/share",
             "ssh://host",
             "javascript:alert(1)",
@@ -236,8 +279,18 @@ mod tests {
             "index.html",
             "",
         ] {
-            assert!(!openable(url), "{url}");
+            assert_eq!(openable(url), None, "{url}");
         }
+        // The parser folds the forms that name a network share into a local
+        // path, and that reading is what is opened.
+        for url in [
+            "file:////server/share/index.html",
+            "file:///\\\\server\\share\\index.html",
+            "file://///server/share/index.html",
+        ] {
+            assert_eq!(openable(url).as_deref(), Some("file:///server/share/index.html"), "{url}");
+        }
+        assert_eq!(openable("HTTPS://dyalog.com").as_deref(), Some("https://dyalog.com/"));
     }
 
     #[test]
