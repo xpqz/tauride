@@ -360,10 +360,13 @@ class ZfApplication {
       await this.page.goto(this.apl.base);
       // promptType starts at 1, so the first prompt is promptReceived. The
       // HTML menu bar arrives with the interpreter's configuration reply and
-      // moves the panes down when it does, so it is part of being ready.
+      // moves the panes down when it does, so it is part of being ready. The
+      // log replaces the Session's contents, and ReplyGetLog, which defines
+      // bannerDone, can arrive after both.
       await this.page.waitForFunction(
         () => window.D && D.ide && D.ide.connected && D.ide.promptReceived
           && D.ide.promptType === 1 && D.ide.wins[0]
+          && D.ide.bannerDone !== undefined
           && document.querySelector('body > div.menu'),
         null,
         { timeout: this.options.timeout || 30000 },
