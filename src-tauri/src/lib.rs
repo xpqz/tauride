@@ -135,11 +135,45 @@ fn init_payload() -> Value {
     })
 }
 
-/// Every webview, whether Rust or a page created its window, gets the
-/// startup payload and the shim ahead of its own scripts, and every window
-/// the Rust-side handling in win.rs.
-fn ride_plugin<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
-    let script = format!("window.__RIDE__ = {};\n{}", init_payload(), SHIM);
+/// Whether `url` is one of Tauride's own pages: the app's origin, or the
+/// development server's.
+fn own_page(url: &tauri::Url, windows: bool, dev: Option<&tauri::Url>) -> bool {
+    let app = if windows {
+        matches!(url.scheme(), "http" | "https") && url.host_str() == Some("tauri.localhost") && url.port().is_none()
+    } else {
+        url.scheme() == "tauri" && url.host_str() == Some("localhost")
+    };
+    app || dev.is_some_and(|d| d.scheme() == url.scheme() && d.host_str() == url.host_str() && d.port_or_known_default() == url.port_or_known_default())
+}
+
+/// `own_page` as a JavaScript condition on the page's location.
+fn own_page_js(windows: bool, dev: Option<&tauri::Url>) -> String {
+    let app = if windows {
+        "/^https?:$/.test(location.protocol) && location.host === 'tauri.localhost'"
+    } else {
+        "location.protocol === 'tauri:' && location.host === 'localhost'"
+    };
+    match dev {
+        Some(d) => format!("({app}) || location.origin === {}", Value::from(d.origin().ascii_serialization())),
+        None => app.to_string(),
+    }
+}
+
+/// Whether the page in `webview` may use the native bridges: the sync scheme
+/// and the commands. Pages that are not Tauride's own (3500⌶ HTML, anything a
+/// window has navigated to) may not, and neither may a window created for one.
+fn trusted<R: Runtime>(app: &AppHandle<R>, label: &str, url: tauri::Result<tauri::Url>) -> bool {
+    !win::shows_outside_page(label) && url.is_ok_and(|url| own_page(&url, cfg!(windows), app.config().build.dev_url.as_ref()))
+}
+
+/// The files `ridefile://` serves: those a window has been pointed at.
+#[derive(Default)]
+struct RideFiles(std::sync::Mutex<std::collections::HashSet<String>>);
+
+/// Tauride's own pages get the startup payload and the shim ahead of their
+/// scripts, and every window the Rust-side handling in win.rs.
+fn ride_plugin<R: Runtime>(dev: Option<&tauri::Url>) -> tauri::plugin::TauriPlugin<R> {
+    let script = format!("if ({}) {{\nwindow.__RIDE__ = {};\n{}\n}}", own_page_js(cfg!(windows), dev), init_payload(), SHIM);
     tauri::plugin::Builder::new("ride")
         .js_init_script(script)
         // Electron's did-finish-load: src/wm.js holds scripts meant for a new
@@ -181,10 +215,13 @@ fn mime_of(path: &str) -> &'static str {
     }
 }
 
-/// ridefile://localhost/<path>: local files for windows RIDE points at a
-/// file:// URL outside the app (3500⌶ writes its HTML to a temp file).
-fn local_file(req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+/// ridefile://localhost/<path>: the local files windows have been pointed at
+/// with a file:// URL outside the app (3500⌶ writes its HTML to a file).
+fn local_file(req: &Request<Vec<u8>>, allowed: impl Fn(&str) -> bool) -> Response<Vec<u8>> {
     let path = ridefile_path(req.uri().path(), cfg!(windows));
+    if !allowed(&path) {
+        return Response::builder().status(403).header("Content-Type", "text/plain").body(Vec::new()).unwrap();
+    }
     match std::fs::read(&path) {
         Ok(bytes) => Response::builder().header("Content-Type", mime_of(&path)).body(bytes).unwrap(),
         Err(e) => Response::builder()
@@ -214,6 +251,11 @@ fn sync_dispatch<R: Runtime>(app: &AppHandle<R>, path: &str, args: &Value) -> sy
         (Some("proc"), Some("execSync")) => proc::exec_sync(args),
         (Some("dialog"), Some("message")) => dialog::message(app, args),
         (Some("dialog"), Some("file")) => dialog::file(app, args),
+        (Some("ridefile"), Some("allow")) => {
+            let path = args.get("path").and_then(Value::as_str).ok_or_else(|| sync::err("EINVAL", "missing path"))?;
+            app.state::<RideFiles>().0.lock().unwrap().insert(path.to_string());
+            Ok(Value::Null)
+        }
         (Some("session"), Some("env")) => Ok(win::session_env(args.get("label").and_then(Value::as_str).unwrap_or(""))),
         (Some("theme"), Some("source")) => {
             if let Some(s) = args.get("source").and_then(Value::as_str) {
@@ -263,8 +305,12 @@ fn watch_event_loop<R: Runtime>(app: AppHandle<R>) {
     });
 }
 
-/// The `ridesync://` scheme handler: one synchronous operation per request.
-fn ridesync<R: Runtime>(app: &AppHandle<R>, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+/// The `ridesync://` scheme handler: one synchronous operation per request,
+/// for Tauride's own pages only.
+fn ridesync<R: Runtime>(app: &AppHandle<R>, webview: &str, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+    if !app.get_webview_window(webview).is_some_and(|w| trusted(app, webview, w.url())) {
+        return Response::builder().status(403).header("Content-Type", "text/plain").body(Vec::new()).unwrap();
+    }
     if !debug() {
         return ridesync_serve(app, req);
     }
@@ -301,6 +347,60 @@ fn ridesync_serve<R: Runtime>(app: &AppHandle<R>, req: &Request<Vec<u8>>) -> Res
 }
 
 pub fn run() {
+    let context = tauri::generate_context!();
+    let commands: Box<dyn Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync> = Box::new(tauri::generate_handler![
+        fonts::list_apl_fonts,
+        #[cfg(feature = "ui-tests")]
+        ui_test_window_state,
+        #[cfg(feature = "ui-tests")]
+        ui_tests::ui_test_keys,
+        #[cfg(feature = "ui-tests")]
+        ui_tests::ui_test_cancel_file_dialog,
+        #[cfg(feature = "ui-tests")]
+        ui_tests::ui_test_answer_message,
+        #[cfg(feature = "ui-tests")]
+        ui_tests::ui_test_move_to,
+        #[cfg(feature = "ui-tests")]
+        ui_tests::ui_test_click,
+        #[cfg(feature = "ui-tests")]
+        ui_tests::ui_test_drag,
+        #[cfg(feature = "ui-tests")]
+        ui_tests::ui_test_frame,
+        #[cfg(feature = "ui-tests")]
+        ui_tests::ui_test_menu_command,
+        #[cfg(feature = "ui-tests")]
+        ui_tests::ui_test_spawned_pids,
+        log,
+        native_services::native_open,
+        native_services::native_message,
+        native_services::native_file,
+        win::win_op,
+        win::session_new,
+        win::quit_all,
+        net::net_connect,
+        net::net_connect_tls,
+        net::net_write,
+        net::net_end,
+        net::net_listen,
+        net::net_close_server,
+        proc::proc_spawn,
+        proc::proc_kill,
+        ssh::ssh_connect,
+        ssh::ssh_exec,
+        ssh::ssh_forward_out,
+        ssh::ssh_forward_in,
+        ssh::ssh_end,
+        integration::agent_listen,
+        integration::agent_close,
+        integration::agent_send,
+        transcript::transcript_append,
+        transcript::transcript_status,
+        winstate::save_win,
+        menu::popup_menu,
+        menu::set_app_menu,
+        menu::update_inline_tracing_menu,
+        menu::update_output_command_menu,
+    ]);
     let builder = tauri::Builder::default();
     #[cfg(feature = "ui-tests")]
     let builder = builder.plugin(tauri_plugin_wdio_webdriver::init());
@@ -319,68 +419,29 @@ pub fn run() {
     builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
-        .plugin(ride_plugin())
-        .register_uri_scheme_protocol("ridefile", |_ctx, req| local_file(&req))
-        .register_uri_scheme_protocol("ridesync", |ctx, req| ridesync(ctx.app_handle(), &req))
+        .plugin(ride_plugin(context.config().build.dev_url.as_ref()))
+        .register_uri_scheme_protocol("ridefile", |ctx, req| {
+            let files = ctx.app_handle().state::<RideFiles>();
+            local_file(&req, |path| files.0.lock().unwrap().contains(path))
+        })
+        .register_uri_scheme_protocol("ridesync", |ctx, req| ridesync(ctx.app_handle(), ctx.webview_label(), &req))
+        .manage(RideFiles::default())
         .manage(winstate::WinState::load())
         .manage(net::Net::default())
         .manage(proc::Procs::new())
         .manage(ssh::Ssh::<tauri::Wry>::default())
         .manage(integration::Agent::default())
         .manage(transcript::Transcript::default())
-        .invoke_handler(tauri::generate_handler![
-            fonts::list_apl_fonts,
-            #[cfg(feature = "ui-tests")]
-            ui_test_window_state,
-            #[cfg(feature = "ui-tests")]
-            ui_tests::ui_test_keys,
-            #[cfg(feature = "ui-tests")]
-            ui_tests::ui_test_cancel_file_dialog,
-            #[cfg(feature = "ui-tests")]
-            ui_tests::ui_test_answer_message,
-            #[cfg(feature = "ui-tests")]
-            ui_tests::ui_test_move_to,
-            #[cfg(feature = "ui-tests")]
-            ui_tests::ui_test_click,
-            #[cfg(feature = "ui-tests")]
-            ui_tests::ui_test_drag,
-            #[cfg(feature = "ui-tests")]
-            ui_tests::ui_test_frame,
-            #[cfg(feature = "ui-tests")]
-            ui_tests::ui_test_menu_command,
-            #[cfg(feature = "ui-tests")]
-            ui_tests::ui_test_spawned_pids,
-            log,
-            native_services::native_open,
-            native_services::native_message,
-            native_services::native_file,
-            win::win_op,
-            win::session_new,
-            win::quit_all,
-            net::net_connect,
-            net::net_connect_tls,
-            net::net_write,
-            net::net_end,
-            net::net_listen,
-            net::net_close_server,
-            proc::proc_spawn,
-            proc::proc_kill,
-            ssh::ssh_connect,
-            ssh::ssh_exec,
-            ssh::ssh_forward_out,
-            ssh::ssh_forward_in,
-            ssh::ssh_end,
-            integration::agent_listen,
-            integration::agent_close,
-            integration::agent_send,
-            transcript::transcript_append,
-            transcript::transcript_status,
-            winstate::save_win,
-            menu::popup_menu,
-            menu::set_app_menu,
-            menu::update_inline_tracing_menu,
-            menu::update_output_command_menu,
-        ])
+        // Tauri counts a page served by a registered scheme as local and lets it
+        // call the app's commands.
+        .invoke_handler(move |invoke| {
+            let webview = invoke.message.webview_ref();
+            if !trusted(webview.app_handle(), webview.label(), webview.url()) {
+                invoke.resolver.reject("not allowed from this page");
+                return true;
+            }
+            commands(invoke)
+        })
         .on_menu_event(|app, e| menu::on_event(app, e.id().as_ref()))
         .setup(|app| {
             #[cfg(feature = "ui-tests")]
@@ -425,7 +486,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building Tauride")
         .run(|_app, _event| {
             if let tauri::RunEvent::Exit = _event {
@@ -526,16 +587,57 @@ mod tests {
     fn local_file_serves_a_file_with_its_mime_type() {
         let d = TempDir::new("ridefile");
         std::fs::write(d.path().join("a b.html"), "<p>⍳</p>").unwrap();
-        let r = local_file(&get(&ridefile_uri(&d.join("a b.html"))));
+        let r = local_file(&get(&ridefile_uri(&d.join("a b.html"))), |_| true);
         assert_eq!(r.status(), 200);
         assert_eq!(header(&r, "Content-Type"), "text/html; charset=utf-8");
         assert_eq!(r.body().as_slice(), "<p>⍳</p>".as_bytes());
     }
 
     #[test]
+    fn local_file_serves_only_the_paths_allowed() {
+        let d = TempDir::new("ridefile");
+        std::fs::write(d.path().join("shown.html"), "shown").unwrap();
+        std::fs::write(d.path().join("other.txt"), "other").unwrap();
+        let shown = d.join("shown.html");
+        let allowed = |path: &str| path == shown.replace('\\', "/");
+        assert_eq!(local_file(&get(&ridefile_uri(&shown)), allowed).status(), 200);
+        let r = local_file(&get(&ridefile_uri(&d.join("other.txt"))), allowed);
+        assert_eq!(r.status(), 403);
+        assert!(r.body().is_empty());
+    }
+
+    #[test]
+    fn only_the_app_origin_and_the_dev_server_are_own_pages() {
+        let url = |s: &str| tauri::Url::parse(s).unwrap();
+        let dev = url("http://127.0.0.1:1430/");
+        for (page, windows, own) in [
+            ("tauri://localhost", false, true),
+            ("tauri://localhost/dialog.html?appid=ride_1", false, true),
+            ("ridefile://localhost/tmp/ib3500.html", false, false),
+            ("ridesync://localhost/fs/readFile", false, false),
+            ("tauri://elsewhere/index.html", false, false),
+            ("http://tauri.localhost/index.html", false, false),
+            ("https://example.com/", false, false),
+            ("about:blank", false, false),
+            ("http://tauri.localhost/index.html", true, true),
+            ("https://tauri.localhost/", true, true),
+            ("http://tauri.localhost:8080/", true, false),
+            ("http://ridefile.localhost/C:/Temp/ib3500.html", true, false),
+            ("http://ridesync.localhost/fs/readFile", true, false),
+            ("tauri://localhost", true, false),
+        ] {
+            assert_eq!(own_page(&url(page), windows, None), own, "{page} windows={windows}");
+        }
+        assert!(own_page(&url("http://127.0.0.1:1430/index.html?x"), false, Some(&dev)));
+        assert!(!own_page(&url("http://127.0.0.1:1431/index.html"), false, Some(&dev)));
+        assert!(!own_page(&url("http://localhost:1430/index.html"), false, Some(&dev)));
+        assert!(!own_page(&url("http://127.0.0.1:1430/"), false, None));
+    }
+
+    #[test]
     fn local_file_answers_404_naming_the_path() {
         let d = TempDir::new("ridefile");
-        let r = local_file(&get(&ridefile_uri(&d.join("missing.html"))));
+        let r = local_file(&get(&ridefile_uri(&d.join("missing.html"))), |_| true);
         assert_eq!(r.status(), 404);
         assert_eq!(header(&r, "Content-Type"), "text/plain");
         let body = String::from_utf8(r.body().clone()).unwrap();
@@ -638,16 +740,31 @@ mod tests {
         std::fs::write(d.path().join("f"), "contents").unwrap();
         let args = serde_json::to_string(&json!({ "path": d.join("f") })).unwrap();
         let query = percent_encoding::utf8_percent_encode(&args, percent_encoding::NON_ALPHANUMERIC);
-        let r = ridesync(app.handle(), &get(&format!("ridesync://localhost/fs/readFile?a={query}")));
+        let r = ridesync_serve(app.handle(), &get(&format!("ridesync://localhost/fs/readFile?a={query}")));
         assert_eq!(r.status(), 200);
         assert_eq!(header(&r, "Content-Type"), "application/json");
         assert_eq!(header(&r, "Access-Control-Allow-Origin"), "*");
         assert_eq!(json_body(&r), json!({ "ok": "contents" }));
 
-        let r = ridesync(app.handle(), &get("ridesync://localhost/fs/readFile"));
+        let r = ridesync_serve(app.handle(), &get("ridesync://localhost/fs/readFile"));
         assert_eq!(json_body(&r)["err"]["code"], json!("EINVAL"));
-        let r = ridesync(app.handle(), &get("ridesync://localhost/unknown"));
+        let r = ridesync_serve(app.handle(), &get("ridesync://localhost/unknown"));
         assert_eq!(json_body(&r)["err"]["code"], json!("ENOSYS"));
+    }
+
+    #[test]
+    fn ridesync_refuses_a_caller_that_is_not_one_of_its_own_pages() {
+        let d = TempDir::new("ridesync");
+        let app = app_with_state(&d);
+        let body = serde_json::to_vec(&json!({ "path": d.join("f"), "data": "x" })).unwrap();
+        // Neither label has a window showing an app page.
+        for label in ["x2", "main"] {
+            let req = Request::builder().method("POST").uri("ridesync://localhost/fs/writeFile").body(body.clone()).unwrap();
+            let r = ridesync(app.handle(), label, &req);
+            assert_eq!(r.status(), 403, "{label}");
+            assert!(r.body().is_empty());
+        }
+        assert!(!d.path().join("f").exists());
     }
 
     #[test]
@@ -656,7 +773,7 @@ mod tests {
         let app = app_with_state(&d);
         let body = serde_json::to_vec(&json!({ "path": d.join("f"), "data": "posted" })).unwrap();
         let req = Request::builder().method("POST").uri("ridesync://localhost/fs/writeFile").body(body).unwrap();
-        assert_eq!(json_body(&ridesync(app.handle(), &req)), json!({ "ok": null }));
+        assert_eq!(json_body(&ridesync_serve(app.handle(), &req)), json!({ "ok": null }));
         assert_eq!(std::fs::read_to_string(d.path().join("f")).unwrap(), "posted");
     }
 
@@ -665,7 +782,7 @@ mod tests {
         let d = TempDir::new("ridesync");
         let app = app_with_state(&d);
         let req = Request::builder().method("OPTIONS").uri("ridesync://localhost/fs/writeFile").body(Vec::new()).unwrap();
-        let r = ridesync(app.handle(), &req);
+        let r = ridesync_serve(app.handle(), &req);
         assert_eq!(header(&r, "Access-Control-Allow-Origin"), "*");
         assert_eq!(header(&r, "Access-Control-Allow-Methods"), "GET, POST");
         assert_eq!(header(&r, "Access-Control-Allow-Headers"), "Content-Type");

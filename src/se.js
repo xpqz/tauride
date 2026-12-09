@@ -804,7 +804,7 @@ D.Se.prototype = {
         + '```';
       vt.complete({
         range: new monaco.Range(l, x.startCol + 1, l, x.endCol + 1),
-        contents: [{ isTrusted: true, value }],
+        contents: [{ value }],
       });
     }
   },

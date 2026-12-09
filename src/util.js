@@ -125,7 +125,7 @@
         }
         f(D.el.dialog.showMessageBoxSync(bw, options));
       } else {
-        text = text.replace(/\r?\n/g, '<br>');
+        text = D.util.esc(text).replace(/\r?\n/g, '<br>');
         I.gd_title_text.textContent = x.title || '';
         I.gd_content.innerHTML = text;
         I.gd_icon.style.display = 'none';
@@ -317,8 +317,8 @@
       }).join('');
       content += (x.footer ? `<div class=task_footer>${esc(x.footer)}</div>` : '');
       I.gd_btns.innerHTML = content;
-      I.gd_footer_btns.innerHTML = x.options.map((y) => `<button>${y}</button>`).join('');
-      I.gd_footer_qn_lbl.innerHTML = x.questionlabel;
+      I.gd_footer_btns.innerHTML = x.options.map((y) => `<button>${esc(y)}</button>`).join('');
+      I.gd_footer_qn_lbl.textContent = x.questionlabel || '';
       I.gd_footer_qn.checked = false;
 
       const ret = (r) => {

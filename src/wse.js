@@ -55,10 +55,10 @@
       else delete this.pending[x.nodeId];
       f((x.nodeIds || []).map((c, i) => ({
         // x.classes uses constants from http://help.dyalog.com/17.0/Content/Language/System%20Functions/nc.htm
-        id: c || `leaf_${x.nodeId}_${i}`,
+        id: +c || `leaf_${+x.nodeId}_${i}`,
         text: x.names[i],
-        expandable: !!c,
-        icon: `${x.classes[i] < 0 ? 9.1 : Math.abs(x.classes[i])}`.replace('.', '_'),
+        expandable: !!+c,
+        icon: `${x.classes[i] < 0 ? 9.1 : Math.abs(+x.classes[i])}`.replace('.', '_'),
       })));
     }
 

@@ -393,7 +393,7 @@ D.Ed.prototype = {
   saveScrollPos() { },
   restoreScrollPos() { },
   updateSIStack(x) {
-    this.dom.querySelector('.si_stack').innerHTML = x.stack.map((o) => `<option>${o}`).join('');
+    this.dom.querySelector('.si_stack').innerHTML = x.stack.map((o) => `<option>${D.util.esc(o)}`).join('');
   },
   stateChanged() {
     const w = this;
@@ -670,7 +670,7 @@ D.Ed.prototype = {
       + '```';
       vt.complete({
         range: new monaco.Range(l, x.startCol + 1, l, x.endCol + 1),
-        contents: [{ isTrusted: true, value }],
+        contents: [{ value }],
       });
     }
   },

@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capabilities for all Tauride windows; src/wm.js creates and drives them",
-  "windows": ["*"],
+  "description": "Capabilities for the windows showing Tauride's own pages; src/wm.js creates and drives them. A window showing any other page is labelled x<id> and has none",
+  "windows": ["main", "w*"],
   "permissions": [
     "core:default",
     "core:webview:allow-create-webview-window",

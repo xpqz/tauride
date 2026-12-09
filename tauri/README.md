@@ -450,8 +450,8 @@ floating Trace/Edit windows are not available (`docs/ride_in_the_browser.md`).
 
 ## How it works
 
-`tauri/shim.js` is injected into every Ride window ahead of the page's own
-scripts. It provides the subset of Node and Electron Ride uses. Its
+`tauri/shim.js` is injected into every window showing one of Ride's own pages,
+ahead of the page's own scripts. It provides the subset of Node and Electron Ride uses. Its
 built-ins that need neither the page nor Tauri (`path`, `querystring`, the
 event emitter, the sync bridge's error translation) are in `tauri/shim_core.js`,
 which `src-tauri/src/lib.rs` concatenates ahead of `shim.js` with `concat!`, so
@@ -566,7 +566,7 @@ label (`main`, `w<id>`) and queries are promises. Label and id mapping, page-URL
 saved through `D.wm.saveLaunchState`; Preferences F12 targets its own window. Calls on a window wait until Tauri has created it. Content-size requests preserve fullscreen and maximized window
 geometry; ordinary windows retain the queued resize and hidden-window handling.
 A small plugin (`ride_plugin` in `lib.rs`) injects the shim into
-every webview, however its window was created, reports page loads, and
+every page of the app, however its window was created, reports page loads, and
 attaches `win.rs`'s handling to every window: close requests go to the page
 first (Ride's `onbeforeunload`), the main window's geometry is saved, and the
 app exits with the main window. `win_op` does what the JS API cannot do to
@@ -647,7 +647,27 @@ Two channels connect the webview to Rust:
   loop, so events keep reaching the page while it is open.
 
 A second scheme, `ridefile://`, serves local files to windows Ride points at
-a `file://` URL outside the app (3500⌶ writes its HTML to a temp file).
+a `file://` URL outside the app (3500⌶ writes its HTML to `ib3500.html` in the
+config directory). It serves only the files a window has been pointed at
+(`ridefile/allow`, which `src/wm.js` calls before creating or navigating the
+window).
+
+**Pages that are not Ride's own.** The interpreter is not trusted with the
+machine Tauride runs on, and 3500⌶ shows HTML it supplies. Such a page gets
+none of the native facilities:
+
+- its window is labelled `x<id>` instead of `w<id>`, and the capability in
+  `src-tauri/capabilities/default.json` names only `main` and `w*`, so
+  Tauri's own commands (windows, events) are refused;
+- the init script defines `window.__RIDE__` and the shim only when the page's
+  location is the app's origin (or the development server's);
+- `ridesync://` and every command of the app answer only a window that is not
+  labelled `x<id>` and whose current URL is one of the app's pages (`trusted`
+  in `lib.rs`). Tauri alone would count a `ridefile://` page as local;
+- a close request for an `x<id>` window closes it, as it has no shim to ask.
+
+Text from the interpreter that reaches markup (dialog options, tab titles,
+workspace explorer names) is escaped where it is inserted.
 
 Ride's frontend changes:
 

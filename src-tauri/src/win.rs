@@ -22,7 +22,16 @@ pub fn label_of(id: u32) -> String {
 }
 
 pub fn id_of(label: &str) -> u32 {
-    if label == "main" { 1 } else { label.trim_start_matches('w').parse().unwrap_or(0) }
+    if label == "main" {
+        return 1;
+    }
+    label.strip_prefix('x').unwrap_or_else(|| label.trim_start_matches('w')).parse().unwrap_or(0)
+}
+
+/// Whether `label` is that of a window created for a page that is not
+/// Tauride's own ("x<id>", src/wm_core.js). No capability names such a window.
+pub fn shows_outside_page(label: &str) -> bool {
+    label.starts_with('x')
 }
 
 pub fn session_of(id: u32) -> u32 {
@@ -142,7 +151,8 @@ pub fn watch<R: Runtime>(w: &Window<R>) {
     let id = id_of(&label);
     crate::theme::apply(w);
     w.on_window_event(move |e| {
-        if let WindowEvent::CloseRequested { api, .. } = e {
+        // A page that is not Tauride's own has no shim to answer a close request.
+        if let (WindowEvent::CloseRequested { api, .. }, false) = (e, shows_outside_page(&label)) {
             api.prevent_close();
             let _ = app.emit("ride-close-request", json!({ "id": id }));
         }
@@ -358,6 +368,17 @@ mod tests {
         assert_eq!(label_of(SESSION_SPAN + 1), "w1000001");
         assert_eq!(id_of("w2"), 2);
         assert_eq!(id_of("w1000001"), SESSION_SPAN + 1);
+    }
+
+    #[test]
+    fn a_window_for_an_outside_page_is_labelled_x_and_keeps_its_id() {
+        assert_eq!(id_of("x2"), 2);
+        assert_eq!(id_of("x1000002"), SESSION_SPAN + 2);
+        assert!(shows_outside_page("x2"));
+        assert!(!shows_outside_page("main"));
+        assert!(!shows_outside_page("w2"));
+        assert!(is_helper_of("x1000002", &label_of(SESSION_SPAN + 1)));
+        assert!(!is_session_window(id_of("x2")));
     }
 
     #[test]
