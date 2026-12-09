@@ -86,7 +86,11 @@ tauriTest('a 3500⌶ page is shown again after the first', async (t) => {
   t.false(fs.existsSync(s.marker));
 });
 
-tauriTest('task dialog options and question label are shown as text', async (t) => {
+// On Windows a task dialog is a native box, which shows its text literally;
+// there is no dialog page to check.
+const dialogPageTest = process.platform === 'win32' ? test.skip : tauriTest;
+
+dialogPageTest('task dialog options and question label are shown as text', async (t) => {
   const s = await setup(t);
   const { c } = s;
   await send(s.fake, 'TaskDialog', {
