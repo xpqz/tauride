@@ -5,7 +5,10 @@
 //! like TCP; an exec channel's output arrives as `ride-net` data and its exit
 //! as `close` with the exit code or signal, as ssh2 reports them.
 //!
-//! Host keys are accepted unverified: RIDE never asked ssh2 to verify them.
+//! A server's key is checked against the user's `~/.ssh/known_hosts`, the
+//! file OpenSSH keeps. A host with another key on record is refused. A host
+//! with none is shown to the user with the key's fingerprint, and recorded
+//! there when they accept it.
 
 use crate::net::{adopt, cancelled, emit, register, Net, Out};
 use russh::client;
@@ -25,10 +28,64 @@ impl<R: Runtime> Default for Ssh<R> {
     }
 }
 
+/// How the user is asked about a key no record names.
+enum Ask {
+    /// A native box on the window with this id.
+    Dialog(u32),
+    /// The answer, and a count of the times it was asked for.
+    #[cfg(test)]
+    Answer(bool, Arc<AtomicU32>),
+}
+
+/// Where host keys are recorded and how an unknown one is asked about.
+pub struct HostKeys {
+    path: std::path::PathBuf,
+    ask: Ask,
+}
+
 pub struct Handler<R: Runtime> {
     app: AppHandle<R>,
     id: String,
     forwarded: Arc<AtomicU32>,
+    host: String,
+    port: u16,
+    host_keys: HostKeys,
+    /// Why the server's key was refused, for the connection's error.
+    refused: Arc<Mutex<Option<String>>>,
+}
+
+impl<R: Runtime> Handler<R> {
+    async fn accepts_unknown(&self, algorithm: &str, fingerprint: &str) -> bool {
+        match &self.host_keys.ask {
+            Ask::Dialog(window) => {
+                let options = json!({
+                    "type": "warning",
+                    "title": "Unknown SSH host",
+                    "message": format!("The identity of {} is not known.", self.host),
+                    "detail": format!(
+                        "Its {algorithm} key has the fingerprint\n{fingerprint}\n\nConnecting records the key in {}; \
+                         later connections are refused if it changes.",
+                        self.host_keys.path.display()
+                    ),
+                    "buttons": ["Connect", "Cancel"],
+                    "cancelId": 1,
+                    "window": window,
+                });
+                let answer = crate::native_services::native_message(self.app.clone(), options).await;
+                answer.is_ok_and(|a| a["response"] == 0)
+            }
+            #[cfg(test)]
+            Ask::Answer(answer, asked) => {
+                asked.fetch_add(1, Ordering::Relaxed);
+                *answer
+            }
+        }
+    }
+
+    fn refuse(&self, reason: String) -> Result<bool, russh::Error> {
+        *self.refused.lock().unwrap() = Some(reason);
+        Ok(false)
+    }
 }
 
 impl<R: Runtime> client::Handler for Handler<R> {
@@ -36,8 +93,37 @@ impl<R: Runtime> client::Handler for Handler<R> {
 
     async fn check_server_key(
         &mut self,
-        _key: &russh::keys::PublicKeyOrCertificate,
+        key: &russh::keys::PublicKeyOrCertificate,
     ) -> Result<bool, Self::Error> {
+        use russh::keys::{known_hosts, HashAlg, PublicKey, PublicKeyOrCertificate};
+        let key = match key {
+            PublicKeyOrCertificate::PublicKey { key, .. } => key.clone(),
+            PublicKeyOrCertificate::Certificate(c) => PublicKey::new(c.public_key().clone(), ""),
+        };
+        let (host, port, path) = (self.host.clone(), self.port, self.host_keys.path.clone());
+        let recorded = match known_hosts::known_host_keys_path(&host, port, &path) {
+            Ok(recorded) => recorded,
+            Err(e) => return self.refuse(format!("ssh {host}: cannot read {}: {e}", path.display())),
+        };
+        if recorded.iter().any(|(_, k)| k.key_data() == key.key_data()) {
+            return Ok(true);
+        }
+        // A key of another type counts as a change too: the server chooses the type it offers.
+        if let Some((line, _)) = recorded.first() {
+            return self.refuse(format!(
+                "The host key of {host} has changed: it is not the one on line {line} of {}. \
+                 The connection may be intercepted, or the server has a new key; remove that line to accept it.",
+                path.display()
+            ));
+        }
+        let fingerprint = key.fingerprint(HashAlg::Sha256).to_string();
+        let algorithm = key.algorithm();
+        if !self.accepts_unknown(algorithm.as_str(), &fingerprint).await {
+            return self.refuse(format!("The host key of {host} ({algorithm} {fingerprint}) was not accepted."));
+        }
+        if let Err(e) = known_hosts::learn_known_hosts_path(&host, port, &key, &path) {
+            eprintln!("tauride: cannot record the host key of {host} in {}: {e}", path.display());
+        }
         Ok(true)
     }
 
@@ -86,6 +172,7 @@ fn handle<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<Arc<client::Handle
 #[allow(clippy::too_many_arguments)]
 pub async fn ssh_connect<R: Runtime>(
     app: AppHandle<R>,
+    window: tauri::WebviewWindow<R>,
     id: String,
     host: String,
     port: u16,
@@ -95,11 +182,42 @@ pub async fn ssh_connect<R: Runtime>(
     passphrase: Option<String>,
     try_keyboard: bool,
 ) -> Result<(), Value> {
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).unwrap_or_default();
+    let host_keys = HostKeys {
+        path: std::path::Path::new(&home).join(".ssh").join("known_hosts"),
+        ask: Ask::Dialog(crate::win::id_of(window.label())),
+    };
+    connect_with(app, id, host, port, username, password, private_key, passphrase, try_keyboard, host_keys).await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn connect_with<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+    host: String,
+    port: u16,
+    username: String,
+    password: Option<String>,
+    private_key: Option<String>,
+    passphrase: Option<String>,
+    try_keyboard: bool,
+    host_keys: HostKeys,
+) -> Result<(), Value> {
     let config = Arc::new(client::Config::default());
-    let handler = Handler { app: app.clone(), id: id.clone(), forwarded: Arc::new(AtomicU32::new(0)) };
-    let mut h = client::connect(config, (host.as_str(), port), handler)
-        .await
-        .map_err(|e| ssh_err(format!("ssh {host}:{port}: {e}")))?;
+    let refused = Arc::new(Mutex::new(None));
+    let handler = Handler {
+        app: app.clone(),
+        id: id.clone(),
+        forwarded: Arc::new(AtomicU32::new(0)),
+        host: host.clone(),
+        port,
+        host_keys,
+        refused: refused.clone(),
+    };
+    let mut h = client::connect(config, (host.as_str(), port), handler).await.map_err(|e| {
+        let refused: Option<String> = refused.lock().unwrap().take();
+        ssh_err(refused.unwrap_or_else(|| format!("ssh {host}:{port}: {e}")))
+    })?;
 
     let ok = if let Some(pem) = private_key.filter(|k| !k.is_empty()) {
         let key = russh::keys::decode_secret_key(&pem, passphrase.as_deref().filter(|p| !p.is_empty()))
@@ -433,7 +551,18 @@ mod tests {
         h: Harness,
         port: u16,
         rules: Rules,
+        /// Holds `known_hosts`; the file does not exist until a key is learnt.
+        dir: crate::testutil::TempDir,
+        /// What the user answers when asked about an unknown key, and how often they were asked.
+        accept: bool,
+        asked: Arc<AtomicU32>,
         _server: tauri::async_runtime::JoinHandle<()>,
+    }
+
+    impl Fixture {
+        fn known_hosts(&self) -> std::path::PathBuf {
+            self.dir.path().join("known_hosts")
+        }
     }
 
     async fn fixture(rules: Rules) -> Fixture {
@@ -451,7 +580,8 @@ mod tests {
         let task = tauri::async_runtime::spawn(async move {
             let _ = server::Server::run_on_socket(&mut srv, config, &listener).await;
         });
-        Fixture { h, port, rules, _server: task }
+        let dir = crate::testutil::TempDir::new("ssh");
+        Fixture { h, port, rules, dir, accept: true, asked: Arc::new(AtomicU32::new(0)), _server: task }
     }
 
     #[derive(Default)]
@@ -463,7 +593,7 @@ mod tests {
     }
 
     async fn connect(f: &Fixture, id: &str, c: Creds) -> Result<(), Value> {
-        ssh_connect(
+        connect_with(
             f.h.handle(),
             id.into(),
             "127.0.0.1".into(),
@@ -473,8 +603,60 @@ mod tests {
             c.key,
             c.passphrase.map(String::from),
             c.keyboard,
+            HostKeys { path: f.known_hosts(), ask: Ask::Answer(f.accept, f.asked.clone()) },
         )
         .await
+    }
+
+    fn password() -> Creds {
+        Creds { password: Some("secret"), ..Default::default() }
+    }
+
+    #[test]
+    fn an_unknown_host_key_is_asked_about_once_and_remembered() {
+        run(async {
+            let f = fixture(password_rules()).await;
+            connect(&f, "a", password()).await.unwrap();
+            assert_eq!(f.asked.load(Ordering::Relaxed), 1);
+            let recorded = std::fs::read_to_string(f.known_hosts()).unwrap();
+            assert!(recorded.contains(&format!("[127.0.0.1]:{}", f.port)), "{recorded}");
+            assert!(recorded.contains("ssh-ed25519"), "{recorded}");
+            connect(&f, "b", password()).await.unwrap();
+            assert_eq!(f.asked.load(Ordering::Relaxed), 1, "a known key is not asked about");
+        });
+    }
+
+    #[test]
+    fn declining_an_unknown_host_key_fails_before_the_password_is_sent() {
+        run(async {
+            let mut f = fixture(password_rules()).await;
+            f.accept = false;
+            let e = connect(&f, "s", password()).await.unwrap_err();
+            assert_eq!(e["code"], "ERR_SSH");
+            let message = e["message"].as_str().unwrap();
+            assert!(message.contains("not accepted") && message.contains("SHA256:"), "{message}");
+            assert!(!f.known_hosts().exists());
+            assert!(f.rules.attempts().is_empty(), "{:?}", f.rules.attempts());
+        });
+    }
+
+    #[test]
+    fn a_host_whose_recorded_key_differs_is_refused_without_asking() {
+        run(async {
+            let f = fixture(password_rules()).await;
+            // Another key is on record for this host, of the same and of another type.
+            for other in [keypair(), PrivateKey::random(&mut rand::rng(), Algorithm::Rsa { hash: None }).unwrap()] {
+                std::fs::remove_file(f.known_hosts()).ok();
+                russh::keys::known_hosts::learn_known_hosts_path("127.0.0.1", f.port, other.public_key(), f.known_hosts()).unwrap();
+                let before = std::fs::read_to_string(f.known_hosts()).unwrap();
+                let e = connect(&f, "s", password()).await.unwrap_err();
+                let message = e["message"].as_str().unwrap();
+                assert!(message.contains("has changed") && message.contains("on line "), "{message}");
+                assert_eq!(std::fs::read_to_string(f.known_hosts()).unwrap(), before);
+            }
+            assert_eq!(f.asked.load(Ordering::Relaxed), 0);
+            assert!(f.rules.attempts().is_empty(), "{:?}", f.rules.attempts());
+        });
     }
 
     fn password_rules() -> Rules {
