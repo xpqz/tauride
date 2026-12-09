@@ -24,7 +24,7 @@ $.fn.splitter = function splitter(args) {
     }); // $s:splitter,$p:panes
     const $a = $p.eq(0);
     const $b = $p.eq(1); // $a:left/top,$b:right/bottom
-    const $f = $('<a href=javascript:void(0)></a>') // focuser element, provides keyboard support
+    const $f = $('<a></a>') // focuser element, provides keyboard support
       .attr({ tabIndex: 0 });
     // splitbar element, can be already in the doc or we create one
     const $m = $($p[2] || '<div>').insertAfter($a).append($f).addClass(vhsb)

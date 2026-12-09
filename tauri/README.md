@@ -676,6 +676,13 @@ GoldenLayout's tab and drag-proxy titles are set as text (`src/ide.js`), and
 toasts escape their message and title (`toastr.options.escapeHtml` in
 `src/pre_init.js`); a toast built from elements opts out for itself.
 
+Every page states `script-src 'self'`, so markup that does reach a page cannot
+run script: a script element with text, an event handler attribute and a
+`javascript:` URL are all refused. The pages therefore carry no inline script
+of their own; what each needs is a file under `src/` (`*_page.js`,
+`browser_globals_*.js`, `monaco_globals.js`). `tests-node/page-script-policy.js`
+checks every page, and `test/script-policy.js` checks the running windows.
+
 Ride's frontend changes:
 
 - Window management goes through `src/wm.js` (`init.js`, `ipc.js`, `util.js`,

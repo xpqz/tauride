@@ -2,6 +2,7 @@
 <html>
 <head>
   <meta charset=utf-8>
+<meta http-equiv="Content-Security-Policy" content="script-src 'self'">
   <title>About</title>
   <link rel=stylesheet href='style/ride-base.css'>
   <link rel=stylesheet class=theme id=theme_dark href='style/dark-theme.css'>
@@ -33,19 +34,6 @@
     </div>
   </div>
   <script src="src/diagnostic.js"></script>
-  <script>
-    if (typeof require !== 'undefined') {
-      document.getElementById('abt_contact').onclick = (x) => {
-        if (x.target.nodeName === 'A' && /^http/.test(x.target.href)) {
-          require('electron').shell.openExternal(x.target.href);
-          return !1;
-        }
-        return !0;
-      };
-    }
-    document.getElementById('abt_close').onclick = () => { window.close(); };
-    window.diagnosticText = createDiagnosticText(document.getElementById('abt'), () => window.close());
-    document.getElementById('abt_copy').focus();
-  </script>
+  <script src=src/about_page.js></script>
 </body>
 </html>
