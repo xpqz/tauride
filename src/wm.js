@@ -172,7 +172,9 @@
       focus() { this.do('focus', () => this.ww.setFocus()); }
 
       // The page handles beforeunload before native close (src-tauri/src/win.rs).
-      close() { this.do('close', () => this.ww.close()); }
+      // The page's close-request listener exists only once the page has
+      // loaded, so an earlier request would be lost.
+      close() { this.loaded.then(() => this.do('close', () => this.ww.close())); }
 
       destroy() {
         this.ww.destroy().catch(() => this.ready.then(() => this.ww.destroy()).catch(report('destroy')));
