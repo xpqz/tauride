@@ -108,6 +108,7 @@ class TFW {
   init(options = {}) {
     test.beforeEach(async (t) => {
       t.context.app = new TauriApplication(typeof options === 'function' ? options(t) : options);
+      t.context.app.testTitle = t.title.replace(/^beforeEach hook for /, '');
       await t.context.app.start();
       t.context.userData = t.context.app.userData;
     });
