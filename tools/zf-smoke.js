@@ -35,21 +35,11 @@ const types = {
   '.eot': 'application/vnd.ms-fontobject',
 };
 
-const notServed = [];
-const server = http.createServer((req, res) => {
-  const p = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
-  const f = path.join(dir, p === '/' ? 'index.html' : p);
-  if (!f.startsWith(dir + path.sep) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) {
-    notServed.push(p);
-    res.writeHead(404);
-    res.end();
-    return;
-  }
-  res.writeHead(200, { 'Content-Type': types[path.extname(f)] || 'application/octet-stream' });
-  if (p === '/') {
-    const html = fs.readFileSync(f, 'utf8').replace('</body>', `
-<script>
-  D.mop.then(async () => {
+// Checks that Monaco's worker starts and that Select folding works, marking
+// the body when each passes. It is served as a file because index.html's
+// Content-Security-Policy blocks inline scripts.
+const probePath = '/zf-smoke-probe.js';
+const probe = `  D.mop.then(async () => {
     const worker = monaco.editor.createWebWorker({ worker: MonacoEnvironment.getWorker('', 'editor') });
     try {
       await worker.getProxy();
@@ -80,9 +70,26 @@ const server = http.createServer((req, res) => {
       document.body.setAttribute('data-monaco-select-fold', 'ready');
     } finally { editor.dispose(); model.dispose(); host.remove(); }
   });
-</script>
-</body>`);
-    res.end(html);
+`;
+
+const notServed = [];
+const server = http.createServer((req, res) => {
+  const p = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+  if (p === probePath) {
+    res.writeHead(200, { 'Content-Type': 'text/javascript' });
+    res.end(probe);
+    return;
+  }
+  const f = path.join(dir, p === '/' ? 'index.html' : p);
+  if (!f.startsWith(dir + path.sep) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) {
+    notServed.push(p);
+    res.writeHead(404);
+    res.end();
+    return;
+  }
+  res.writeHead(200, { 'Content-Type': types[path.extname(f)] || 'application/octet-stream' });
+  if (p === '/') {
+    res.end(fs.readFileSync(f, 'utf8').replace('</body>', `<script src="${probePath}"></script>\n</body>`));
   } else fs.createReadStream(f).pipe(res);
 });
 
