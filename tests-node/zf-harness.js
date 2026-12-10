@@ -21,6 +21,7 @@ window.clicks = 0;
 document.getElementById('x').onclick = () => { window.clicks += 1; };
 setTimeout(() => { Object.assign(D.ide, { connected: true, promptReceived: true, promptType: 1, wins: [{}] }); }, 200);
 setTimeout(() => { document.body.insertAdjacentHTML('afterbegin', '<div class="menu"></div>'); window.menuAt = Date.now(); }, 400);
+setTimeout(() => { D.ide.bannerDone = 0; window.logAt = Date.now(); }, 600);
 console.log('page says hi');
 </script>`;
 
@@ -67,6 +68,10 @@ test('ZfApplication', { skip }, async (t) => {
 
   await t.test('start() waits for the menu bar after the first prompt', async () => {
     assert.equal(typeof await client.execute(() => window.menuAt), 'number');
+  });
+
+  await t.test('start() waits for the session log after the menu bar', async () => {
+    assert.equal(typeof await client.execute(() => window.logAt), 'number');
   });
 
   await t.test('start() called twice starts one interpreter', () => {
