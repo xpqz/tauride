@@ -473,6 +473,23 @@ class TauriApplication {
         stdio: ['pipe', 'pipe', 'pipe'],
       });
       this.markSpawned();
+      const spawnedAt = Date.now();
+      this.child.once('exit', (code, signal) => {
+        // The harness ends the app through its page or its stdin first, so a
+        // signal it did not send is the app crashing.
+        if (!signal || this.signalSent) return;
+        const report = {
+          test: this.testTitle || null,
+          signal,
+          lifeMs: Date.now() - spawnedAt,
+          stopRequested: !!this.stopRequested,
+          sinceQuitMs: this.quitAskedAt ? Date.now() - this.quitAskedAt : null,
+        };
+        const line = `[ui-test-crash] ${JSON.stringify(report)}\n`;
+        process.stderr.write(line);
+        const log = process.env.RIDE_TEST_CRASH_LOG;
+        if (log) fs.appendFileSync(log, line);
+      });
       let spawnError;
       this.child.once('error', (error) => { spawnError = error; });
       for (const stream of [this.child.stdout, this.child.stderr]) {
@@ -629,6 +646,7 @@ class TauriApplication {
     const pageUnusable = this.nativeDialog || pageHung;
     if (this.isRunning() && pageUnusable && this.child.stdin) this.child.stdin.end();
     if (this.isRunning() && this.client && !pageUnusable) {
+      this.quitAskedAt = Date.now();
       try { await this.client.execute(() => window.__TAURI_INTERNALS__.invoke('quit_all')); } catch (_) { /* Closing the webview can end the command. */ }
     }
     const wait = async (ms) => {
@@ -643,10 +661,10 @@ class TauriApplication {
     if (this.isRunning()) {
       if (process.platform === 'win32') {
         try { await promisify(execFile)('taskkill', ['/PID', String(this.child.pid), '/T', '/F']); } catch (_) { /* The app may have exited during taskkill. */ }
-      } else this.child.kill('SIGTERM');
+      } else { this.signalSent = true; this.child.kill('SIGTERM'); }
       await wait(3000);
     }
-    if (this.isRunning()) { this.child.kill('SIGKILL'); await wait(2000); }
+    if (this.isRunning()) { this.signalSent = true; this.child.kill('SIGKILL'); await wait(2000); }
     if (this.isRunning()) throw new Error(`Tauride test process ${this.child.pid} did not stop`);
     if (this.client) {
       try { await this.client.deleteSession(); } catch (_) { /* The app owns the server. */ }
