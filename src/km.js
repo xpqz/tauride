@@ -359,10 +359,9 @@
       cn.addLogListener(f);
       w.onClosed(() => { if (D.logw === w) delete D.logw; cn.rmLogListener(f); });
     },
-    TIP() {
-      const w = D.ide.focusedWin;
-      const u = w.me.getPosition();
-      w.vt.show({ line: u.lineNumber, ch: Math.max(0, u.column - 1) }, 1);
+    TIP(me) {
+      // Monaco asks the hover provider, which asks the interpreter for the tip.
+      me.trigger('editor', 'editor.action.showHover');
     },
     SC(me) {
       if (diagnosticCommand('find')) return;
