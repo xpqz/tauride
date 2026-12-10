@@ -64,6 +64,8 @@ function load({
 
     async setFocus() { calls.push(['focus']); }
 
+    async close() { calls.push(['close', this.label]); }
+
     async onResized(handler) {
       state.resized.push(handler);
       return () => { state.resized = state.resized.filter((h) => h !== handler); };
@@ -80,6 +82,7 @@ function load({
         event: { listen(event, handler) { listeners[event] = handler; } },
       },
       __TAURI_INTERNALS__: { metadata: { currentWindow: { label: 'main' } } },
+      __rideSync() {},
     },
     setTimeout(callback) { callback(); },
   });
@@ -299,4 +302,24 @@ test('a position set before a created window loads its page is not overwritten',
   pageLoaded(win.label);
   await drain();
   assert.deepEqual(calls, [['position', [392.5, 270]]]);
+});
+
+test('a Tauride page is asked to close only once it has loaded', async () => {
+  const { D, calls, pageLoaded } = load();
+  const win = D.wm.create({}, 'about.html');
+  win.close();
+  await drain();
+  assert.deepEqual(calls, []);
+  pageLoaded(win.label);
+  await drain();
+  assert.deepEqual(calls, [['close', win.label]]);
+});
+
+test('an outside page closes before it has loaded', async () => {
+  const { D, calls } = load();
+  const win = D.wm.create({}, 'file:///tmp/ride3500/page.html');
+  assert.ok(win.label.startsWith('x'));
+  win.close();
+  await drain();
+  assert.deepEqual(calls, [['close', win.label]]);
 });

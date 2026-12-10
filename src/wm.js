@@ -172,9 +172,13 @@
       focus() { this.do('focus', () => this.ww.setFocus()); }
 
       // The page handles beforeunload before native close (src-tauri/src/win.rs).
-      // The page's close-request listener exists only once the page has
-      // loaded, so an earlier request would be lost.
-      close() { this.loaded.then(() => this.do('close', () => this.ww.close())); }
+      // Rust passes the close of Tauride's own pages to the page, whose
+      // listener exists only once the page has loaded; an earlier request
+      // would be lost. Other pages (an x label) close natively at once.
+      close() {
+        const page = this.label.startsWith('x') ? Promise.resolve() : this.loaded;
+        page.then(() => this.do('close', () => this.ww.close()));
+      }
 
       destroy() {
         this.ww.destroy().catch(() => this.ready.then(() => this.ww.destroy()).catch(report('destroy')));
