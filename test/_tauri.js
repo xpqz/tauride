@@ -675,7 +675,11 @@ class TauriApplication {
     // the profile is removed only once they are gone. Windows may still hold a
     // closed file briefly; rmSync retries EBUSY and EPERM.
     try { await this.verifyOwnedExited(); } finally {
-      if (this.userData) fs.rmSync(this.userData, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      if (this.userData) {
+        fs.rmSync(this.userData, {
+          recursive: true, force: true, maxRetries: 10, retryDelay: 100,
+        });
+      }
     }
   }
 }
