@@ -669,9 +669,14 @@ class TauriApplication {
     if (this.client) {
       try { await this.client.deleteSession(); } catch (_) { /* The app owns the server. */ }
     }
-    if (this.userData) fs.rmSync(this.userData, { recursive: true, force: true });
     active.delete(this);
-    await this.verifyOwnedExited();
+    // An interpreter keeps its session log in the profile open until it
+    // exits, and one ended with the app's job object exits after the app, so
+    // the profile is removed only once they are gone. Windows may still hold a
+    // closed file briefly; rmSync retries EBUSY and EPERM.
+    try { await this.verifyOwnedExited(); } finally {
+      if (this.userData) fs.rmSync(this.userData, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    }
   }
 }
 
