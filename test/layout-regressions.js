@@ -20,6 +20,14 @@ const start = async (t, prefs) => {
     for (const k of Object.keys(p)) D.prf[k](p[k]);
   }, { floatSingle: 0, ...prefs });
   await parkPointer(app.client);
+  // On macOS the app gives the keyboard back to the last used window half a second after the
+  // session page has started (src/ide.js), which restores a maximised pane. A timer as long that
+  // is set later fires later.
+  await app.client.execute(async () => {
+    if (!D.mac) return;
+    await new Promise((resolve) => { setTimeout(resolve, 500); });
+    if (D.wm) await D.wm.main().isFocused(); // the app asks this before it moves the focus
+  });
   return { app, c: app.client, model: initialModel(prefs) };
 };
 
