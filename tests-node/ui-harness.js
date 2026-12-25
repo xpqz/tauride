@@ -17,6 +17,9 @@ const {
   sampleNativeProcess, frontendSnapshot, readStartupProbe,
 } = require('../test/_tauri');
 
+// How long processes may take to start, end or go away. A busy machine needs seconds for it.
+const SETTLE = 30000;
+
 // A fixture app is a Node script run by the current Node executable, so it needs no
 // shebang or execute bit and starts the same way on every platform.
 function fixtureEnv(script) {
@@ -241,7 +244,7 @@ test('teardown ends recorded interpreters when the page hangs and the app leaves
   const gone = (pid) => { try { process.kill(pid, 0); return false; } catch (error) { return error.code === 'ESRCH'; } };
   let pids = [];
   try {
-    const deadline = Date.now() + 5000;
+    const deadline = Date.now() + SETTLE;
     while (!fs.existsSync(ready) && Date.now() < deadline) {
       await new Promise((resolve) => { setTimeout(resolve, 25); });
     }
@@ -279,24 +282,24 @@ test('abrupt worker termination closes its app ownership pipe', { skip: process.
       require('fs').writeFileSync(${JSON.stringify(profile)}, app.userData);
     })();
   `], { env: { ...process.env, ...fixtureEnv(binary) }, stdio: 'ignore' });
-  const waitUntil = async (condition) => {
-    const deadline = Date.now() + 5000;
+  const waitUntil = async (condition, what) => {
+    const deadline = Date.now() + SETTLE;
     while (!condition() && Date.now() < deadline) {
       await new Promise((resolve) => { setTimeout(resolve, 25); });
     }
-    assert.ok(condition(), 'ownership fixture did not settle');
+    assert.ok(condition(), `ownership fixture did not settle: ${what}`);
   };
   let pid;
   try {
-    await waitUntil(() => fs.existsSync(marker));
+    await waitUntil(() => fs.existsSync(marker), 'the app did not start');
     pid = Number(fs.readFileSync(marker, 'utf8'));
     const exited = new Promise((resolve) => { worker.once('exit', resolve); });
     worker.kill('SIGKILL');
     await exited;
-    await waitUntil(() => fs.existsSync(ended));
+    await waitUntil(() => fs.existsSync(ended), 'its pipe did not close');
     await waitUntil(() => {
       try { process.kill(pid, 0); return false; } catch (error) { return error.code === 'ESRCH'; }
-    });
+    }, 'its process did not go away');
     assert.equal(fs.readFileSync(ended, 'utf8'), 'EOF');
   } finally {
     worker.kill('SIGKILL');

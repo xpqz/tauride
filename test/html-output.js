@@ -33,13 +33,22 @@ const wait = (c, predicate, timeoutMsg, ...args) => c.waitUntil(
   () => c.execute(predicate, ...args),
   { timeout: 10000, timeoutMsg },
 );
-const ready = (c) => wait(c, () => D.ide.promptReceived && D.ide.promptType === 1
-  && !D.ide.inputOperation && !D.ide.pending.length && D.ide.quiescent(), 'The Session is not ready');
+const isReady = () => D.ide.promptReceived && D.ide.promptType === 1
+  && !D.ide.inputOperation && !D.ide.pending.length && D.ide.quiescent();
+const ready = (c, timeout = 10000) => c.waitUntil(
+  () => c.execute(isReady),
+  { timeout, timeoutMsg: 'The Session is not ready' },
+);
 
-async function run(c, line) {
+// For a line that shows about 50 pages, each of which takes a while on a busy machine. A test that
+// uses it needs more than the 60 s that AVA waits for a result.
+const MANY = 90000;
+const MANY_TEST = 2 * MANY;
+
+async function run(c, line, timeout) {
   await ready(c);
   await c.execute((text) => { D.ide.exec([text], 0); }, line);
-  await ready(c);
+  await ready(c, timeout);
 }
 
 // An APL expression that shows html without printing a result.
@@ -260,11 +269,12 @@ tauriTest('the file of one of several windows goes when the window or the sessio
 
 const zfTest = target === 'zf' ? test : test.skip;
 zfTest('Multiple Windows keeps the latest 50 windows, not counting those the user closed', async (t) => {
+  t.timeout(MANY_TEST);
   const c = t.context.app.client;
   const windows = await outputWindows(t, c);
   const from = (first, last) => Array.from({ length: last - first + 1 }, (_, i) => `p${first + i}`).sort();
   await choose(c, 'windows');
-  await run(c, `{}{(⍕⍵)(3500⌶)${numbered(windows)}}¨⍳52`);
+  await run(c, `{}{(⍕⍵)(3500⌶)${numbered(windows)}}¨⍳52`, MANY);
   await showsInWindows(t, c, windows, from(3, 52));
   await c.page.context().pages().at(-1).close();
   await show(c, windows.html('new'));
@@ -462,9 +472,10 @@ test('the log size limit removes a box together with the lines above it', async 
 });
 
 test('the Session keeps the latest 50 boxes', async (t) => {
+  t.timeout(MANY_TEST);
   const c = t.context.app.client;
   await choose(c, 'session');
-  await run(c, "{}{⎕←'n',⍕⍵ ⋄ (3500⌶)'text'}¨⍳55");
+  await run(c, "{}{⎕←'n',⍕⍵ ⋄ (3500⌶)'text'}¨⍳55", MANY);
   const after = async (text) => {
     await measured(c);
     await c.execute((x) => {
