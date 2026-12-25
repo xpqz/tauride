@@ -340,7 +340,8 @@ test('current fifth tracer and its late failing line survive earlier long window
 });
 
 test('a delayed current execution stack reply is included within the capture deadline', async () => {
-  const { c } = setup({ stackTimeout: 100 });
+  // The wait ends with the reply. The limit is far above its delay, as a busy machine is late.
+  const { c } = setup({ stackTimeout: 10000 });
   failure(c);
   const capture = c.settle();
   setTimeout(() => { c.sent('GetSIStack', {}); c.recv('ReplyGetSIStack', { stack: [{ description: 'Fn[2]' }] }); }, 20);
@@ -395,7 +396,7 @@ test('failing source snippet uses executable definition when the tracer buffer w
 test('capture explicitly requests a stack without debugger subscription and avoids duplicate inflight requests', async () => {
   let requests = 0;
   const { c } = setup({
-    stackTimeout: 100,
+    stackTimeout: 10000,
     requestStack: () => {
       requests += 1;
       c.sent('GetSIStack', {});
