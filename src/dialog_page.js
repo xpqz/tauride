@@ -22,6 +22,9 @@ const gd = document.getElementById('gd');
 const contentHeight = () => Math.ceil(gd.getBoundingClientRect().height);
 // The content height the window was last sized to.
 let sized = 0;
+// The height of the title bar where the inner size counts it, as on macOS. It is measured once,
+// before the first resize: while the window changes size, the page's height lags behind it.
+let bar = null;
 // The bounds (logical, content) of the window to centre the next shown dialog over.
 let centreOn = null;
 // Places the content of size `size` at the centre of `owner`; Tauri positions the frame.
@@ -58,9 +61,9 @@ const setContentSize = async () => {
   const cw = T.window.getCurrentWindow();
   const inner = (await cw.innerSize()).toLogical(await cw.scaleFactor());
   gd.style.width = `${inner.width}px`;
-  // macOS counts the title bar in the inner size, so the page is shorter
-  // than the window by that much.
-  const bar = process.platform === 'darwin' ? Math.max(0, Math.round(inner.height - window.innerHeight)) : 0;
+  if (bar === null) {
+    bar = process.platform === 'darwin' ? Math.max(0, Math.round(inner.height - window.innerHeight)) : 0;
+  }
   sized = contentHeight();
   const size = new T.dpi.LogicalSize(inner.width, sized + bar);
   await cw.setMinSize(size);
