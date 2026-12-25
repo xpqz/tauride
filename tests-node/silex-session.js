@@ -90,9 +90,8 @@ test('a silent error is swallowed too and rejects the promise', async () => {
   const s = session();
   const p = s.D.silex('1÷0');
   const tag = tagOf(s);
-  s.recv('EchoInput', { input: 'x' });
+  s.recv('EchoInput', { input: s.own.at(-1)[1].text });
   s.recv('SetPromptType', { type: 0 });
-  s.recv('HadError', {});
   s.recv('AppendSessionOutput', { result: `${tag}[1,"DOMAIN ERROR","Divide by zero"]\n` });
   s.recv('SetPromptType', { type: 1 });
   await assert.rejects(p, /DOMAIN ERROR/);
@@ -126,6 +125,7 @@ test('a user Execute sent during a query is held until it finishes', async () =>
   const s = session();
   const p = s.D.silex('1');
   const tag = tagOf(s);
+  s.recv('AppendSessionOutput', { result: s.own.at(-1)[1].text, type: 14 });
   s.recv('SetPromptType', { type: 0 });
   s.D.send('Execute', { trace: 0, text: '      2+2\n' });
   assert.deepEqual(s.sent, [], 'the user line is not sent while the query runs');

@@ -151,6 +151,7 @@ These mostly concern the new desktop shell, the Monaco upgrade or features that 
 - New Item no longer leaves the session busy until its editor closes. [Tauride #264](https://github.com/xpqz/tauride/issues/264)
 - Silent execution works while threads are suspended. † [Tauride #323](https://github.com/xpqz/tauride/issues/323)
 - A silent query sent while the interpreter is busy no longer leaves the status on Busy. † [Tauride #334](https://github.com/xpqz/tauride/issues/334)
+- A silent query gets its answer when threads stop, or lines typed earlier run, just after it is sent. † [Tauride #357](https://github.com/xpqz/tauride/issues/357)
 - Integration menu shows the level set by `RIDE_AGENT`. [Tauride #164](https://github.com/xpqz/tauride/issues/164)
 - Integration: a request for an unknown name is answered at once, and `--timeout` is respected and reported correctly. [Tauride #165](https://github.com/xpqz/tauride/issues/165), [Tauride #266](https://github.com/xpqz/tauride/issues/266)
 - Integration: lines run by a tool are echoed with the prompt indent. [Tauride #166](https://github.com/xpqz/tauride/issues/166)

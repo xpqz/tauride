@@ -55,6 +55,7 @@
       if (!queue.length || prompt !== 1) return;
       cur = queue.shift();
       const text = cur.raw ? cur.expr : wrap(cur.tag, cur.expr);
+      cur.sent = text.trim();
       own(() => io.send('Execute', { trace: 0, text: `      ${text}\n` }));
       report();
     };
@@ -85,13 +86,37 @@
       } else c.resolve(kind === 0 ? a : undefined);
     };
 
+    // Whether the interpreter has come to the query in flight: it has echoed it or, failing
+    // that, answered it. What comes before belongs to lines sent earlier and to threads that
+    // stop, each of which gets a prompt.
+    const reached = (name, args) => {
+      if (cur.reached) return true;
+      const s = args.result || args.input || '';
+      const isEcho = name === 'EchoInput' || (name === 'AppendSessionOutput' && args.type === 14);
+      if (cur.raw) cur.reached = isEcho && s.trim() === cur.sent;
+      // The session can fold the echo, but not before the end of the tag.
+      else cur.reached = isEcho ? s.includes(`'${cur.tag}'`) : s.startsWith(cur.tag);
+      return cur.reached;
+    };
+
+    // Whether the message is part of the report of another thread that stops while the query
+    // runs: from HadError to a ready prompt. The wrapper traps the errors of the query itself,
+    // so only a raw line or an interrupt can give it a HadError of its own.
+    const isOthers = (name, args) => {
+      if (name === 'HadError' && !cur.raw && !cur.interrupted) cur.others = true;
+      if (!cur.others || (name === 'AppendSessionOutput' && (args.result || '').startsWith(cur.tag))) return false;
+      if (name === 'SetPromptType') cur.others = false;
+      return true;
+    };
+
     // Returns true when the message belongs to a silent execute and must not
     // reach the IDE.
     function filter(name, args) {
+      const mine = !!cur && reached(name, args) && !isOthers(name, args);
       if (name === 'SetPromptType') {
         const t = args.type;
         prompt = t;
-        if (!cur) return false; // the next query goes out from handled()
+        if (!mine) return false; // the next query goes out from handled()
         // The prompt after the echo only says that the query has started. It is 0, or 1
         // while other threads are suspended. A ready prompt after that ends the query.
         const { started } = cur;
@@ -106,7 +131,7 @@
         pump();
         return true;
       }
-      if (!cur) return false;
+      if (!mine) return false;
       if (name === 'EchoInput' || name === 'HadError') return true;
       if (name === 'AppendSessionOutput') {
         const s = args.result || '';
@@ -114,9 +139,7 @@
           if (args.type === 5 && !cur.errorText) cur.errorText = s;
           return true;
         }
-        // The echo of the query itself: an earlier prompt belonged to another thread.
-        if (cur.text == null && s.includes(`'${cur.tag}'`)) cur.started = false;
-        else if (cur.text != null) cur.text += s;
+        if (cur.text != null) cur.text += s;
         else if (s.startsWith(cur.tag)) cur.text = s.slice(cur.tag.length);
         return true;
       }
