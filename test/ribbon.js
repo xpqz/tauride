@@ -390,7 +390,8 @@ test('the tooltip of an item is below the fold-out when neither side has room', 
   const width = tip.right - tip.left;
   t.true(fold.left < width && room - fold.right < width, 'neither side has room');
   t.true(Math.abs(tip.top - fold.bottom) <= 1, `the tooltip is at ${tip.top}, the fold-out ends at ${fold.bottom}`);
-  t.true(tip.left >= 0 && tip.right <= room, 'the tooltip is in view');
+  // At a fractional scale the page is up to half a pixel narrower than innerWidth.
+  t.true(tip.left >= 0 && tip.right <= room + 1, 'the tooltip is in view');
 });
 
 test('while a fold-out is open, only its own items have a tooltip', async (t) => {

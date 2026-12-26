@@ -106,11 +106,12 @@ exports.setPageSize = async (client, width, height) => {
     panes: [D.ide.gl.width, D.ide.gl.height],
     room: [I.ide.clientWidth, I.ide.clientHeight],
   }));
-  const near = (a, b) => a.every((x, i) => Math.abs(x - b[i]) <= 1);
+  const near = (a, b, most) => a.every((x, i) => Math.abs(x - b[i]) <= most);
   let now;
   await client.waitUntil(async () => {
     now = await sizes();
-    return near(now.page, [width, height]) && near(now.panes, now.room);
+    // At a fractional scale a window can miss the size asked for by up to 2 px.
+    return near(now.page, [width, height], 2) && near(now.panes, now.room, 1);
   }, { timeout: 10000, interval: 50, timeoutMsg: 'timeout' }).catch(() => {
     throw new Error(`the page did not become ${width} x ${height}: ${JSON.stringify(now)}`);
   });
