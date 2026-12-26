@@ -19,21 +19,6 @@
 /*lshift*/
 /*the key between lshift and Z*/
 
-#lyt_ctrls {
-	text-align: center;
-	margin-bottom: 20px;
-}
-#lyt_rst {
-	float: right;
-}
-#lyt_prnt {
-	float: right;
-  margin: 0 7px;
-}
-#lyt_pfx_lbl {
-	float: left;
-	// margin: -5px 10px auto 5px;
-}
 #lyt_pfx {
 	width: 20px;
 	text-align: center;
@@ -45,7 +30,7 @@
 	font-size: 18px;
 	border-radius: 2px;
 	height: 302px;
-	clear: both;
+	min-width: 560px; // room for the glyphs on the keys
 	cursor: default;
 	b {
 		font-weight: normal;
@@ -205,7 +190,7 @@ input.lyt_g1, input.lyt_g3 {
   #lyt_lc {
     display: inline;
   }
-  #lyt_lc_lbl, #lyt_ime, #lyt_ime_wr, #lyt_prnt, #lyt_rst {
+  #lyt_lc_lbl, #lyt_ime, #lyt_ime_wr {
     display: none;
   }
   #lyt_43:before{

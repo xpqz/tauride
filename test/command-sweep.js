@@ -149,8 +149,7 @@ const dismiss = (command) => app.client.execute((cmd) => {
   if (D.abtw) D.abtw.close();
   else if (window.I && I.abt && !I.abt.hidden) I.abt_close.click();
   if (D.logw) D.logw.close();
-  if (cmd === 'PRF' && D.ensureHelper) D.ensureHelper('prf').then((helper) => helper.win.hide());
-  else if (window.I && I.prf_dlg && !I.prf_dlg.hidden) I.prf_dlg_cancel.click();
+  D.prfPane.close();
   if (Object.keys(D.ide.wins).some((k) => +k)) D.send('CloseAllWindows', {});
   Object.entries(window.sweepPrefs).forEach(([k, v]) => {
     if (JSON.stringify(D.prf[k]()) !== v) D.prf[k](JSON.parse(v));

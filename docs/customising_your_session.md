@@ -3,7 +3,7 @@
 The appearance and behaviour of a Dyalog Session running through the Ride can be customised to meet personal preferences and corporate guidelines. Configuration can be performed:
 
 - through the [View menu](#view_menu)
-- through the [Preferences dialog box](#preferences_dialog_box)
+- in [Preferences](#preferences)
 - using [configuration parameters](#configuration_parameters)
 
 Customisations performed using any of these methods persist between Sessions (they also persist when the installed version of Dyalog is upgraded).
@@ -54,9 +54,9 @@ The command codes are `HTW`, `HTM`, `HTP` and `HTS`, with no default keyboard sh
     Session                  =HTS
 ```
 
-## Preferences Dialog Box
+## Preferences
 
-The Preferences dialog box can be used to customise:
+Preferences can be used to customise:
 
 - the automatic formatting of text in an [Edit window](#general-tab)
 - the default [keyboard](#keyboard-tab) key mappings for APL glyphs
@@ -66,13 +66,21 @@ The Preferences dialog box can be used to customise:
 - the [menu](#menu-tab) configuration
 - the display of floating [Trace/Edit](#windows-tab) windows 
 
-The Preferences dialog box can be opened in any of the following ways:
+Preferences can be opened in any of the following ways:
 
 - selecting the `Edit > Preferences` menu option
 - clicking on the <img src="../img/screenshots/b_shortcuts.png" style="margin-left: 3px;margin-right: 3px;margin-bottom: 0px;height: 12px;" />  button on the right hand side of the Language bar
 - entering the Show Preferences command (`<PRF>`)
 
-The Preferences dialog box comprises multiple tabs. The **Print** button enables the contents of the Keyboard and Shortcuts tabs to be printed.
+Preferences opens in a pane to the left of the **Session** window. The pane can be moved, resized, maximised and closed like the other panes. The tabs inside it stay in their places; those that do not fit are in a drop-down list at the right. On the **New Session** screen, Preferences fills the window instead. Press <kbd>Esc</kbd> or click the cross to close it.
+
+Changes take effect at once: there is no button to save them. A change to a text or a number takes effect when you leave the field or press <kbd>Enter</kbd>; the window title and the menu also change when you stop typing for a moment. A value that is not valid is marked, with a message beside it, and is not used until it is corrected.
+
+Each tab has these buttons:
+
+- **Revert** undoes the changes made on that tab since Preferences was opened.
+- **Reset** gives that tab its default settings. On the Keyboard tab, this applies to the selected keyboard layout; on the Style tab, your own colour schemes are kept; on the Shortcuts tab, the texts of the PF keys are kept.
+- **Print** prints the tab (Keyboard and Shortcuts tabs only).
 
 ### General Tab
 
@@ -83,6 +91,34 @@ Allows customisation of a variety of features.
 
 1. Open the General tab.
 2. Select the appropriate check boxes and set the variables as required:
+    - Auto-start top-most configuration when Ride starts
+
+        Skips the New Session screen by immediately selecting the first configuration
+
+    - Auto PW
+
+        Select this to display text in the Session window up to the full width of the Session window before wrapping (automatically updates when the Session is resized). Also sets [⎕PW](https://help.dyalog.com/latest/index.htm#Language/System%20Functions/pw.htm) to this value.
+
+    - Persistent history `<number>` lines
+
+        Select this and define the number of lines that are available to recall using the Backward/Undo command (`<BK>`). This specifies how many input lines Ride remembers from the end of one Ride session to the start of the next session.
+
+    - Session log size `<number>` lines (0 = unlimited)
+
+        Sets the number of lines in the session log.
+
+    - Show session margin
+
+        Toggles the session indicator margin.
+
+    - Show quit prompt
+
+        Select this to display a confirmation dialog box when exiting the Ride session.
+
+    - Connect on quit
+
+        Select this to be returned to the Ride-Dyalog Session dialog box on exiting a Session.
+
     - Highlight matching brackets: `() [] {}`
 
         Select this to automatically highlight the matching start and end enclosures when positioning the cursor before or after one of them (with contiguous brackets, the bracket immediately before the cursor has its other enclosure highlighted).
@@ -123,34 +159,6 @@ Allows customisation of a variety of features.
 
         Select this to show the tooltip for a  glyph. When the cursor is positioned over or immediately after a glyph, the glyph is highlighted and information about it is displayed – this includes the name of the glyph, the keyboard shortcut to enter it, its monadic/dyadic name and examples of its syntax, arguments and result.
 
-    - Auto-start top-most configuration when Ride starts
-
-        Skips the New Session screen by immediately selecting the first configuration
-
-    - Auto PW
-
-        Select this to display text in the Session window up to the full width of the Session window before wrapping (automatically updates when the Session is resized). Also sets [⎕PW](https://help.dyalog.com/latest/index.htm#Language/System%20Functions/pw.htm) to this value.
-
-    - Persistent history `<number>` lines
-
-        Select this and define the number of lines that are available to recall using the Backward/Undo command (`<BK>`). This specifies how many input lines Ride remembers from the end of one Ride session to the start of the next session.
-
-    - Session log size `<number>` lines (0 = unlimited)
-
-        Sets the number of lines in the session log.
-
-    - Show session margin
-
-        Toggles the session indicator margin.
-
-    - Show quit prompt
-
-        Select this to display a confirmation dialog box when exiting the Ride session.
-
-    - Connect on quit
-
-        Select this to be returned to the Ride-Dyalog Session dialog box on exiting a Session.
-
     - Block cursor
 
         Select this to display the cursor as a solid rectangular block rather than a vertical line.
@@ -183,7 +191,6 @@ Allows customisation of a variety of features.
         - always – the current display is always highlighted in the minimap.
         - mouseover – the current display is only highlighted in the minimap when the mouse is positioned over the minimap.
 
-3. Click **OK** to save your changes and close the **Preferences** dialog box, **Apply** to save your changes without closing the **Preferences** dialog box or **Cancel** to close the **Preferences** dialog box without saving your changes.
 
 ---
 
@@ -219,7 +226,6 @@ Allows customisation of the default [keyboard mappings](the_dyalog_development_e
 
     Be careful when selecting a new prefix key - although there are no restrictions, choosing certain keys (for example, alphanumeric characters) would restrict the information that could be entered in a Session. 
 
-3. Click OK to save your changes and close the **Preferences** dialog box, Apply to save your changes without closing the **Preferences** dialog box or Cancel to close the **Preferences** dialog box without saving your changes.
 
 ---
 
@@ -230,7 +236,6 @@ Allows customisation of the default [keyboard mappings](the_dyalog_development_e
 2. In the image of a keyboard, click on the glyph to be replaced (bottom right of the key for unshifted mode and top right of the key for shifted mode).
 3. Enter the glyph to replace the selected glyph with.
 4. Repeat steps 2 and 3 until the key mappings are as required.
-5. Click **OK** to save your changes and close the **Preferences** dialog box, **Apply** to save your changes without closing the **Preferences** dialog box or **Cancel** to close the **Preferences** dialog box without saving your changes.
 
 ---
 
@@ -253,7 +258,7 @@ Allows customisation of the [keyboard shortcuts](keyboard_shortcuts.md) for comm
 
     - In this field, enter the keystrokes to map to this action. The field closes when the keystrokes have been entered and the new shortcut is displayed on the **Shortcuts** tab.
 
-        If the keystrokes that you enter are already used for a different command code, then both occurrences will be highlighted and you should remove any duplicate entries (an error message will be displayed if you attempt to apply/save settings that contain duplicate entries).
+        If the keystrokes that you enter are already used for a different command code, then both occurrences are highlighted and you should remove one of them. Changes to shortcuts take effect once there are no duplicates.
 
 ---
 
@@ -267,8 +272,7 @@ Allows customisation of the syntax colouring. Several schemes are provided, any 
 **To change the syntax colouring to a predefined scheme**
 
 1. Open the **Style** tab.
-2. In the **Scheme** field, select the syntax colouring scheme that you want to use. When a scheme is selected, the example shown is updated to use that colour scheme.
-3. Click **OK** to save your changes and close the **Preferences** dialog box, **Apply** to save your changes without closing the **Preferences** dialog box or **Cancel** to close the **Preferences** dialog box without saving your changes.
+2. In the **Scheme** field, select the syntax colouring scheme that you want to use. The scheme shows in the example and in all of Ride. If **Follow system appearance** is selected, choose the schemes to use in the **Light** and **Dark** fields instead: a scheme selected in the **Scheme** field then shows only while the Style tab is open.
 
 ---
 
@@ -276,7 +280,7 @@ Allows customisation of the syntax colouring. Several schemes are provided, any 
 **To define a new syntax colouring scheme**
 
 1. Open the **Style** tab.
-2. In the **Scheme** field, select the syntax colouring scheme that is closest to the scheme that you want to define. When a scheme is selected, the example shown is updated to use that colour scheme.
+2. In the **Scheme** field, select the syntax colouring scheme that is closest to the scheme that you want to define. The scheme shows in the example and in all of Ride.
 3. Click **Clone & Edit**.
 
     A copy is made of the selected scheme and additional options are displayed to allow customisation of the scheme's name and syntax colouring.
@@ -294,7 +298,6 @@ Allows customisation of the syntax colouring. Several schemes are provided, any 
         The name in the **Scheme** field becomes editable.
 
     - Edit the name in the **Scheme** field.
-6. Click **OK** to save your changes and close the **Preferences** dialog box, **Apply** to save your changes without closing the **Preferences** dialog box or **Cancel** to close the **Preferences** dialog box without saving your changes.
 
 ---
 
@@ -307,7 +310,6 @@ Allows customisation of the caption at the top of the Session.
 
 1. Open the **Title** tab.
 2. In the **Window title** field, enter the new name for the Session. Some variable options that can be included are listed beneath this field – clicking on these inserts them into the **Window title** field.
-3. Click **OK** to save your changes and close the **Preferences** dialog box, **Apply** to save your changes without closing the **Preferences** dialog box or **Cancel** to close the **Preferences** dialog box without saving your changes.
 
 ---
 
@@ -437,11 +439,9 @@ To change the size/position of floating **Trace/Edit** windows
 		1. Open the **Saved Responses** tab.
 		2. Select the file for which you want to delete the saved option.
 		3. Click **Delete**.
-		4. Click **OK** to save your changes and close the **Preferences** dialog box, **Apply** to save your changes without closing the **Preferences** dialog box or **Cancel** to close the **Preferences** dialog box without saving your changes.
 
 		---
 
-1. Click **OK** to save your changes and close the **Preferences** dialog box, **Apply** to save your changes without closing the **Preferences** dialog box or **Cancel** to close the **Preferences** dialog box without saving your changes.
 
 ---
 

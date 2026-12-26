@@ -1,74 +1,149 @@
-// The tab bar and the buttons take their own height; the selected tab gets the rest.
-#prf_dlg {
-	flex-direction: column;
-	&:not([hidden]) {
-		display: flex;
-	}
-	.dlg_title, #prf_nav, .dlg_btns {
-		flex: none;
-	}
-	.dlg_btns {
-		position: static;
-	}
-}
-#prf_dlg>hr{
-	margin-top:0;
-	margin-bottom: 15px;
-}
-#prf_nav {
-	display: inline-block;
+// A pane of the session window holds #prf, or #prf_page on the connect page. Each tab has a bar at
+// the top, with its buttons at the right, and below it a part that scrolls. The bar can have
+// controls too. They go below the buttons where there is no room for both.
+#prf {
+	box-sizing: border-box;
 	width: 100%;
-	a {
-		float: left;
-		height: 13px;
-		padding: 4px 12px 4px 12px;
-		text-decoration: none;
-		color: @PRF_NAV_COL;
-		margin: 11px 5px 8px;
+	height: 100%;
+	overflow: hidden;
+	container-type: inline-size;
+	button {
+		padding: 8px;
 	}
-}
-#prf_content {
-	flex: 1;
-	min-height: 0;
-	&>div {
-		box-sizing: border-box;
-		height: 100%;
-		overflow: auto;
-		padding: 8px 10px;
-		text-align: left;
-	}
-	button{
-		padding:8px;
-	}
-	select{
+	select {
 		overflow: hidden;
 		padding: 2px 34px 2px 4px;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-		min-height:30px;
+		min-height: 30px;
+		max-width: 100%;
 		box-shadow: none;
-		font-weight:500;
-		option{
-			font-weight:500;
+		font-weight: 500;
+		option {
+			font-weight: 500;
 		}
 	}
 	.sub {
 		margin-left: 24px;
 	}
+	// Tabs that cannot be closed need no room for a button, and have no APL in their names.
+	.lm_header .lm_tab {
+		padding-right: 0 !important;
+		.lm_title {
+			font-family: inherit !important;
+		}
+	}
+}
+.prf_page > div {
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	text-align: left;
+	outline: none;
+}
+.prf_bar {
+	display: flex;
+	flex: none;
+	flex-wrap: wrap-reverse;
+	align-items: center;
+	gap: 6px 10px;
+	padding: 8px 10px;
+}
+.prf_ctl {
+	display: flex;
+	flex: 1 1 auto;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 10px;
+	min-width: 0;
+	max-width: 100%;
+}
+// The fields take the room up to the buttons, and have a line of their own if they would be
+// narrower than 16 characters.
+.prf_fill {
+	flex-wrap: nowrap;
+	label {
+		flex: none;
+	}
+	input, select {
+		box-sizing: border-box;
+		flex: 1 1 auto;
+		width: calc(16ch + 14px);
+		min-width: 0;
+	}
+	input {
+		padding: 5px;
+	}
+}
+.prf_btns {
+	display: flex;
+	flex: none;
+	gap: 7px;
+	margin-left: auto;
+}
+.prf_body {
+	flex: 1;
+	min-height: 0;
+	overflow: auto;
+	padding: 0 10px 8px;
+}
+.prf_fault {
+	flex: none;
+	padding: 4px 10px;
+	font-size: 14px;
+	line-height: 1.4;
+	button {
+		margin-left: 4px;
+	}
+}
+.prf_bar + .prf_fault {
+	padding-top: 0;
+	padding-bottom: 8px;
+}
+#prf_page {
+	position: absolute;
+	z-index: 3; // above #cn, which covers the menu too
+	inset: 0;
+	flex-direction: column;
+	&:not([hidden]) {
+		display: flex;
+	}
+}
+#prf_page_head {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: space-between;
+	padding: 6px 10px;
+	h1 {
+		font-size: 18px;
+	}
+	a {
+		padding: 0 6px;
+		font-size: 22px;
+		text-decoration: none;
+	}
+}
+#prf_page_body {
+	flex: 1;
+	min-height: 0;
 }
 
+#prf_print {
+	display: none;
+}
 @media print {
-  #prf_dlg {
-    background: white;
-    hr, #prf_nav, .dlg_btns, .dlg_title {
-      display: none;
-    }
-  }
-  #prf_dlg:not([hidden]) {
-    display: block;
-  }
-  #prf_content>div {
-    height: auto;
-    overflow: visible;
-  }
+	body.prf_printing {
+		overflow: visible;
+		& > * {
+			display: none !important;
+		}
+		& > #prf_print {
+			display: block !important;
+		}
+	}
+	.prf_btns {
+		display: none;
+	}
 }

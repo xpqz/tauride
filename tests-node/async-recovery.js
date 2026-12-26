@@ -280,7 +280,7 @@ function explorer() {
   ide.focusMRUWin = () => {};
   ide.restoreBeforeClose = () => {};
   ide.getMRUWin = () => {};
-  const toggle = vm.runInContext(`${text.slice(text.indexOf('  const togglePanel ='), text.indexOf('  const toggleThreads ='))}; toggleWSE`, context);
+  const toggle = vm.runInContext(`${text.slice(text.indexOf('  const openPanel ='), text.indexOf('  const toggleThreads ='))}; toggleWSE`, context);
   mount();
   const reply = (id, nodes) => ide.wse.replyTreeList({
     nodeId: id,

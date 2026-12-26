@@ -1,16 +1,15 @@
 {
-  // Preferences > Colours
+  // Preferences > Style
   // Here we generate CSS based on the user's preferences and put it in
   // <style id=col_stl> (see ../index.html)
-  // Same for <style id=col_sample_stl> - this one controls the display of the sample text,
-  // before pressing Apply or OK.
 
   let G = []; // G:syntax highlighting groups
   let H = {}; // H:reverse lookup dict for G
   let M = {}; // H:reverse lookup dict for G
   let q; // dict of DOM elements whose ids start with "col_", keyed by the rest of the id
   let scms; // all schemes (built-in and user-defined) as objects
-  let scm = {}; //  the scheme shown in the sample and edited
+  let scm = {}; //  the scheme selected in the tab, for viewing and editing
+  let inView = false; // whether the tab is
   let lscm; // the scheme for a light system theme
   let dscm; // the scheme for a dark system theme
   let me; //   Monaco editor instance for displaying sample code
@@ -141,11 +140,11 @@
   //     ...
   //   }
   // encScm() and decScm() convert between them
-  const renderCSS = (schema, isSample) => (
+  const renderCSS = (schema) => (
     G.map((g) => {
       const h = schema[g.t];
       if (!h || !g.c) return '';
-      const els = g.c.split(',').map((x) => (isSample ? '#nonexistent' : x)).join(',');
+      const els = g.c;
       const edmode = ['ca', 'cm', 'cv', 'cvv', 'ma', 'na', 'qor', 'dc'].includes(g.t);
       let cls;
       if (edmode) {
@@ -257,12 +256,30 @@
     return systemIsDark() ? D.prf.colourSchemeDark() : D.prf.colourSchemeLight();
   };
   let aplFont = D.prf.customAplFont();
+  let used; // the scheme in use
+  // Shows this window in the scheme in use, or while the tab is in view in the one selected there.
+  // They can differ while the scheme follows the system.
+  const showScheme = () => {
+    const viewing = inView && scm.name !== used.name;
+    const schema = viewing ? scm : used;
+    document.getElementById('theme_dark').disabled = schema.theme !== 'dark';
+    document.getElementById('theme_light').disabled = schema.theme !== 'light';
+    I.col_stl && (I.col_stl.textContent = renderCSS(schema));
+    if (window.monaco) setMonacoTheme(schema);
+    if (!inView) return;
+    const chosen = scm === lscm || scm === dscm;
+    let note = '';
+    if (viewing && chosen) note = `${scm.name} is used while the system is ${scm.theme}. It is shown now only while this tab is open.`;
+    else if (viewing) note = `${scm.name} is shown only while this tab is open. To use it, choose it above as the ${scm.theme} scheme.`;
+    q.note.textContent = note;
+  };
+  let setting = false;
   const updStl = () => { // update global style from what's in prefs.json
+    if (setting) return;
     const s = activeSchemeName();
     const a = SCMS.concat(D.prf.colourSchemes().map(decScm));
     const schema = a.find((x) => x.name === s) || a[0];
-    document.getElementById('theme_dark').disabled = schema.theme !== 'dark';
-    document.getElementById('theme_light').disabled = schema.theme !== 'light';
+    used = schema;
     D.theme = schema.theme;
     if (nativeTheme) {
       nativeTheme.themeSource = followsSystem() ? 'system' : schema.theme;
@@ -274,8 +291,7 @@
       D.ipc.server.broadcast('setTheme', D.theme);
     }
     [D.abtw, D.logw].forEach((w) => w && w.eval(`setPageTheme(${JSON.stringify(D.theme)})`));
-    I.col_stl && (I.col_stl.textContent = renderCSS(schema));
-    if (window.monaco) setMonacoTheme(schema);
+    showScheme();
     // Monaco keeps the character widths it measured for the old font.
     if (window.monaco && aplFont !== D.prf.customAplFont()) {
       aplFont = D.prf.customAplFont();
@@ -382,9 +398,22 @@
   D.prf.colourSchemeFollowSystem(updStl);
   D.prf.colourSchemeLight(updStl);
   D.prf.colourSchemes(updStl);
-  if (nativeTheme) nativeTheme.on('updated', updStl);
-  else if (darkQuery && darkQuery.addEventListener) darkQuery.addEventListener('change', updStl);
+  const onSystemTheme = () => {
+    const wasUsed = inView && scm.name === used.name;
+    updStl();
+    // eslint-disable-next-line no-use-before-define -- the tab is in view, so it is defined
+    if (wasUsed) showScm(scms.find((x) => x.name === used.name));
+  };
+  if (nativeTheme) nativeTheme.on('updated', onSystemTheme);
+  else if (darkQuery && darkQuery.addEventListener) darkQuery.addEventListener('change', onSystemTheme);
   D.prf.customAplFont(updStl);
+  // Sets several preferences at once: with only some of them set, they can name a scheme that
+  // is not there.
+  const setPrefs = (x) => {
+    setting = true;
+    try { Object.keys(x).forEach((k) => D.prf[k](x[k])); } finally { setting = false; }
+    updStl();
+  };
   const uniqScmName = (x) => { // x:suggested root
     const h = {};
     for (let i = 0; i < scms.length; i++) h[scms[i].name] = 1;
@@ -436,12 +465,6 @@
     });
   };
   const SC_MATCH = 'search match'; // sample text to illustrate it
-  const updSampleStl = () => {
-    // I.col_sample_stl.textContent = renderCSS(scm, 1);
-    monaco.editor.setTheme('vs');
-    setMonacoTheme(scm);
-    // me.layout();
-  }; // [sic]
   const selGrp = (t, forceRefresh) => {
     // update everything as necessary when selection in the Group dropdown changes
     if (!scm || (sel === t && !forceRefresh)) return;
@@ -485,10 +508,7 @@
     q.scm.innerHTML = scms.map((x) => { const n = D.util.esc(x.name); return `<option value="${n}">${n}`; }).join('');
     q.scm.value = scm.name;
     q.scm.onchange();
-    I.col.className = scm.frz ? 'frz' : '';
-    updSampleStl();
     selGrp('norm', 1);
-    q.chrome.value = scm.theme;
     updSysScms();
   };
   const showScm = (x) => {
@@ -497,17 +517,13 @@
     q.scm.value = scm.name;
     q.scm.onchange();
     selGrp('norm', 1);
+    showScheme();
   };
   D.prf_tabs.col = {
-    name: 'Colours',
-    init() {
+    name: 'Style',
+    prefs: ['customAplFont', 'colourSchemes', 'colourSchemeLight', 'colourSchemeDark', 'colourScheme', 'colourSchemeFollowSystem'],
+    init(el, changed) {
       q = J.col;
-      q.fnt_rst.onclick = () => {
-        q.fnt.value = D.prf.customAplFont.getDefault();
-        showFont();
-        (q.fnt_sel.hidden ? q.fnt : q.fnt_sel).focus();
-        return false;
-      };
       q.fnt_sel.onchange = () => {
         const x = q.fnt_sel.value;
         if (x !== 'other') q.fnt.value = x ? fontValue(fonts[+x]) : '';
@@ -525,16 +541,14 @@
       q.list.innerHTML = u.map((x) => `<option value=${x}>`).join('');
       q.scm.onchange = () => {
         scm = scms[+q.scm.selectedIndex];
-        updSampleStl();
         q.chrome.value = scm.theme;
         I.col.className = scm.frz ? 'frz' : '';
       };
       q.new_name.onblur = () => {
-        const s = q.new_name.value;
-        if (!s) return;
+        const s = q.new_name.value || scm.name;
         scm.name = ''; scm.name = uniqScmName(s);
-        I.col.className = '';
         updScms();
+        changed();
       };
       q.new_name.onkeydown = (x) => {
         const c = q.new_name;
@@ -553,6 +567,8 @@
         delete x.frz;
         scm = x;
         updScms();
+        changed();
+        return !1;
       };
       q.ren.onclick = () => {
         q.new_name.style.width = `${q.scm.offsetWidth}px`;
@@ -560,12 +576,14 @@
         q.new_name.select();
         I.col.className = 'renaming';
         setTimeout(() => { q.new_name.focus(); }, 0);
+        return !1;
       };
       q.del.onclick = () => {
         const i = q.scm.selectedIndex;
         scms.splice(i, 1);
         scm = scms[Math.min(i, scms.length - 1)];
         updScms();
+        changed();
         return !1;
       };
       const fs = D.zoom2fs[D.prf.zoom() + 10];
@@ -662,30 +680,26 @@
         const cb = q[`${p}_cb`];
         c.onchange = () => {
           (scm[sel] || (scm[sel] = {}))[p] = c.value;
-          updSampleStl();
         };
-        cb.onclick = () => {
+        cb.onchange = () => {
           const h = scm[sel] || (scm[sel] = {});
           cb.checked ? h[p] = rgb(q[p].value) : delete h[p];
           q[p].hidden = !cb.checked;
-          updSampleStl();
           if (p === 'fg') q.fgo_p.hidden = !!G[H[sel]].m || !cb.checked;
           if (p === 'bg') q.bgo_p.hidden = !cb.checked;
         };
       });
       q.fgo.onchange = () => {
-        (scm[sel] || (scm[sel] = {})).fgo = +q.fgo.value; updSampleStl();
+        (scm[sel] || (scm[sel] = {})).fgo = +q.fgo.value;
       };
       q.bgo.onchange = () => {
-        (scm[sel] || (scm[sel] = {})).bgo = +q.bgo.value; updSampleStl();
+        (scm[sel] || (scm[sel] = {})).bgo = +q.bgo.value;
       };
       ['B', 'I', 'U'].forEach((p) => {
-        const b = $(q[p]);
-        b.click(() => {
+        q[p].onchange = () => {
           const h = scm[sel] || (scm[sel] = {});
-          b[0].checked ? h[p] = 1 : delete h[p];
-          updSampleStl();
-        });
+          q[p].checked ? h[p] = 1 : delete h[p];
+        };
       });
     },
     load() {
@@ -699,18 +713,30 @@
       lscm = named(D.prf.colourSchemeLight());
       dscm = named(D.prf.colourSchemeDark());
       scm = named(activeSchemeName()) || a[0];
-      I.col.className = ''; updScms();
+      updScms();
+      showScheme();
     },
     activate() { q.scm.focus(); },
+    enter() { inView = true; showScheme(); },
+    leave() { inView = false; showScheme(); },
     save() {
-      D.prf.customAplFont(q.fnt.value);
-      D.prf.colourSchemes(scms.filter((x) => !x.frz).map(encScm));
-      lscm && D.prf.colourSchemeLight(lscm.name);
-      dscm && D.prf.colourSchemeDark(dscm.name);
+      const x = {
+        customAplFont: q.fnt.value,
+        colourSchemes: scms.filter((y) => !y.frz).map(encScm),
+        colourSchemeFollowSystem: q.follow.checked ? 1 : 0,
+      };
+      if (lscm) x.colourSchemeLight = lscm.name;
+      if (dscm) x.colourSchemeDark = dscm.name;
       // While following the system, the scheme shown is only being viewed.
-      q.follow.checked || D.prf.colourScheme(scm.name);
-      D.prf.colourSchemeFollowSystem(q.follow.checked ? 1 : 0);
+      if (!q.follow.checked) x.colourScheme = scm.name;
+      setPrefs(x);
     },
-    resize() { },
+    restore: setPrefs,
+    // The user's own schemes stay.
+    reset() {
+      const x = { colourSchemeFollowSystem: 1 };
+      ['customAplFont', 'colourSchemeLight', 'colourSchemeDark', 'colourScheme'].forEach((k) => { x[k] = D.prf[k].getDefault(); });
+      setPrefs(x);
+    },
   };
 }

@@ -1,107 +1,101 @@
 (() => {
   if (typeof D === 'undefined') return;
-  // Preferences > Code
-  // Is this now Preferences > General?
-
+  // Preferences > General
+  const { whole } = D.prfCore;
   let q; // DOM elements whose ids start with "code_", keyed by the rest of the id
+  let changed;
+  // The commands that choose an integration level, by the rest of the id of its button.
+  const LEVELS = { agl_off: 'AGN', agl_observe: 'AGR', agl_control: 'AGF' };
+  const button = (level) => `agl_${level || 'off'}`;
+  const showLevel = () => {
+    const level = D.integrationLevel();
+    Object.keys(LEVELS).forEach((x) => { q[x].checked = x === button(level); });
+    q.agk.disabled = level !== 'control'; // it applies to control requests only
+  };
+  const chooseLevel = (level) => {
+    const choose = () => { changed(D.commands[LEVELS[button(level)]]); showLevel(); };
+    if (level !== 'control' || D.integrationLevel() === 'control') { choose(); return; }
+    $.confirm(
+      'Full control lets a connected program run APL in this session, and change and save code. Allow it?',
+      'Integration',
+      (yes) => { if (yes) choose(); else showLevel(); },
+    );
+  };
   D.prf_tabs.code = {
-    name: 'Code',
-    init() {
+    name: 'General',
+    prefs: ['agent', 'agentControl'],
+    fields: {
+      ac: 'autocompletion',
+      acbr: 'autoCloseBrackets',
+      acd: {
+        pref: 'autocompletionDelay',
+        check: whole(0, 'Autocompletion delay must be a non-negative integer.'),
+      },
+      acl: {
+        pref: 'autoCompleteCharacterLimit',
+        check: whole(0, 'Autocompletion after N characters must be a non-negative integer.'),
+      },
+      agk: 'agentConfirm',
+      apw: 'autoPW',
+      ast: 'autoStart',
+      bc: 'blockCursor',
+      cb: 'cursorBlinking',
+      coq: 'connectOnQuit',
+      mb: 'matchBrackets',
+      mme: 'minimapEnabled',
+      mmrc: 'minimapRenderCharacters',
+      mmss: 'minimapShowSlider',
+      ph: 'persistentHistory',
+      phs: {
+        pref: 'persistentHistorySize',
+        check: whole(1, 'Persistent history size must be a positive integer.'),
+      },
+      rlh: 'renderLineHighlight',
+      sh: 'selectionHighlight',
+      sls: {
+        pref: 'sessionLogSize',
+        check: whole(0, 'Session log size must be a non-negative integer.'),
+      },
+      sqp: 'sqp',
+      sqt: 'squiggleTips',
+      ss: 'snippetSuggestions',
+      ssm: 'showSessionMargin',
+      vt: 'valueTips',
+    },
+    init(el, f) {
       q = J.code;
-      q.ac.onchange = () => {
-        q.acd.disabled = q.ac.value !== 'classic';
-        q.acl.disabled = q.ac.value !== 'classic';
-        q.ac.value === 'classic' && q.acd.select();
-      };
-      q.mme.onchange = () => {
-        q.mmrc.disabled = !q.mme.checked;
-        q.mmss.disabled = !q.mme.checked;
-      };
-      q.ph.onchange = () => {
-        q.phs.disabled = !q.ph.checked;
-        q.ph.checked && q.phs.select();
-      };
+      changed = f;
       // The integration port (tauri/integration.md) exists in Tauride only.
       q.agent.hidden = !window.__RIDE__;
-      // Confirm each action applies to control requests only.
-      [q.agl_off, q.agl_observe, q.agl_control].forEach((x) => {
-        x.onchange = () => { q.agk.disabled = !q.agl_control.checked; };
-      });
+      q.ac.onchange = () => { this.update(); q.acd.disabled || q.acd.select(); };
+      q.ph.onchange = () => { this.update(); q.phs.disabled || q.phs.select(); };
     },
-    load() {
-      const p = D.prf;
-      q.ast.checked = !!p.autoStart();
-      q.mb.checked = !!p.matchBrackets();
-      q.mme.checked = !!p.minimapEnabled();
-      q.mmrc.checked = !!p.minimapRenderCharacters();
-      q.mmss.value = p.minimapShowSlider();
-      q.acbr.checked = !!p.autoCloseBrackets();
-      q.ac.value = p.autocompletion();
-      q.acd.value = p.autocompletionDelay();
-      q.acl.value = p.autoCompleteCharacterLimit();
-      q.bc.checked = !!p.blockCursor();
-      q.cb.value = p.cursorBlinking();
-      q.coq.checked = !!p.connectOnQuit();
-      q.rlh.value = p.renderLineHighlight();
-      q.apw.checked = !!p.autoPW();
-      q.ph.checked = !!p.persistentHistory();
-      q.phs.value = p.persistentHistorySize();
-      q.vt.checked = !!p.valueTips();
-      q.sh.checked = !!p.selectionHighlight();
-      q.sqt.checked = !!p.squiggleTips();
-      q.sls.value = p.sessionLogSize();
-      q.ssm.checked = !!p.showSessionMargin();
-      q.sqp.checked = !!p.sqp();
-      q.ss.checked = !!p.snippetSuggestions();
-      const level = D.integrationLevel();
-      q.agl_off.checked = level === null;
-      q.agl_observe.checked = level === 'observe';
-      q.agl_control.checked = level === 'control';
-      q.agk.checked = !!p.agentConfirm();
-      q.agk.disabled = level !== 'control';
-      q.ac.onchange();
-      q.mme.onchange();
+    load: showLevel,
+    update() {
+      q.acd.disabled = q.ac.value !== 'classic';
+      q.acl.disabled = q.ac.value !== 'classic';
+      q.phs.disabled = !q.ph.checked;
+      q.mmrc.disabled = !q.mme.checked;
+      q.mmss.disabled = !q.mme.checked;
     },
-    activate() { q.mb.focus(); },
-    save() {
-      const p = D.prf;
-      p.autoStart(q.ast.checked);
-      p.blockCursor(q.bc.checked);
-      p.cursorBlinking(q.cb.value);
-      p.matchBrackets(q.mb.checked);
-      p.minimapEnabled(q.mme.checked);
-      p.minimapRenderCharacters(q.mmrc.checked);
-      p.minimapShowSlider(q.mmss.value);
-      p.autoCloseBrackets(q.acbr.checked);
-      p.autocompletion(q.ac.value);
-      p.autoPW(q.apw.checked);
-      p.autocompletionDelay(q.acd.value);
-      p.autoCompleteCharacterLimit(q.acl.value);
-      p.connectOnQuit(q.coq.checked);
-      p.renderLineHighlight(q.rlh.value);
-      p.persistentHistory(q.ph.checked);
-      p.persistentHistorySize(q.phs.value);
-      p.valueTips(q.vt.checked);
-      p.selectionHighlight(q.sh.checked);
-      p.sessionLogSize(q.sls.value);
-      p.showSessionMargin(q.ssm.checked);
-      p.squiggleTips(q.sqt.checked);
-      p.sqp(q.sqp.checked);
-      p.snippetSuggestions(q.ss.checked);
-      if (q.agl_control.checked) D.setIntegrationLevel('control');
-      else D.setIntegrationLevel(q.agl_observe.checked ? 'observe' : null);
-      p.agentConfirm(q.agk.checked);
+    activate() { q.ast.focus(); },
+    save(el) {
+      if (el === q.agl_off) chooseLevel(null);
+      else if (el === q.agl_observe) chooseLevel('observe');
+      else if (el === q.agl_control) chooseLevel('control');
     },
-    validate() {
-      // An integer that fits in 32 bits, at least minX.
-      const isInt = (x, minX) => {
-        const n = +x;
-        return Number.isInteger(n) && n >= -(2 ** 31) && n < 2 ** 31 && n >= minX;
-      };
-      if (q.ac.value === 'classic' && !isInt(q.acd.value, 0)) return { msg: 'Autocompletion delay must be a non-negative integer.', el: q.acd };
-      if (q.ac.value === 'classic' && !isInt(q.acl.value, 0)) return { msg: 'Autocompletion after N characters must be a non-negative integer.', el: q.acl };
-      if (q.ph.checked && !isInt(q.phs.value, 1)) return { msg: 'Persistent history size must be a positive integer.', el: q.phs };
-      return null;
+    // Two preferences hold the level, which is chosen as a whole.
+    restore({ agent, agentControl, ...others }) {
+      Object.keys(others).forEach((k) => D.prf[k](others[k]));
+      const control = agentControl === undefined ? D.prf.agentControl() : agentControl;
+      const observe = agent === undefined ? D.prf.agent() : agent;
+      const level = control ? 'control' : (observe && 'observe') || null;
+      if (level !== D.integrationLevel()) chooseLevel(level);
+    },
+    reset() {
+      Object.values(this.fields).map((f) => f.pref || f)
+        .forEach((k) => D.prf[k](D.prf[k].getDefault()));
+      if (D.integrationLevel()) chooseLevel(null);
     },
   };
 })();

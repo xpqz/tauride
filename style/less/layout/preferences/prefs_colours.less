@@ -1,26 +1,16 @@
-#col {
+#col_body {
+	display: grid;
 	grid-template-columns: minmax(0, 1fr) 240px;
-	grid-template-rows: auto minmax(0, 1fr);
+	grid-template-rows: auto minmax(140px, 1fr);
 	column-gap: 8px;
-	&:not([hidden]) {
-		display: grid;
-	}
+	padding: 0;
 }
 #col_top {
 	grid-column: 1 / -1;
-	div { padding-bottom: 8px; }
 }
-#col_fnt {
-	padding: 5px;
-	margin-left: 10px;
-	width: calc(100% - 200px);  
-}
-#col_fnt_sel {
-	margin-left: 10px;
-	min-width: 240px;
-	&:not([hidden]) + #col_fnt {
-		width: calc(100% - 460px);
-	}
+#col_top {
+	padding: 0 10px;
+	& > div { padding-bottom: 8px; }
 }
 #col_fnt.missing {
 	outline: 2px solid @THEME_PRIMARY_ALERT;
@@ -28,11 +18,33 @@
 #col_new_name {
 	display: none;
 }
-#col_sys label ~ label {
-	margin-left: 12px;
+// The margin sets the two schemes apart from the checkbox, and indents them below it where there is
+// no room beside it.
+#col_sys, #col_sys > div {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 12px;
+	label {
+		white-space: nowrap;
+	}
+}
+#col_sys {
+	column-gap: 0;
+	& > div {
+		margin-left: 24px;
+	}
+}
+#col_note {
+	font-size: 14px;
+	line-height: 1.4;
+	&:empty {
+		display: none;
+	}
 }
 #col_me {
 	overflow: hidden;
+	margin: 1px 1px 1px 10px;
 }
 #col_settings {
 	overflow: auto;
@@ -79,6 +91,7 @@
 	}
 	#col_me {
 		grid-column: 1 / -1;
+		margin-right: 10px;
 	}
 }
 #col.renaming {
@@ -87,5 +100,17 @@
 	}
 	#col_new_name {
 		display: inline;
+	}
+}
+// Without room for the settings beside the sample, they go below it.
+@container (max-width: 560px) {
+	#col_body {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	#col_me {
+		margin-right: 10px;
+	}
+	#col_settings {
+		padding: 8px 10px;
 	}
 }

@@ -517,7 +517,7 @@ which opens a session window (`session_new` in `win.rs`) whose page takes
 `RIDE_LISTEN`, ...), as the spawned process took its environment. Starting
 Tauride again opens a session window in the running one (single-instance
 plugin). Session k's window has id k * 1e6 + 1 (label `main` for the
-first), and its helper windows (preferences, dialog, status, floating
+first), and its helper windows (dialog, status, floating
 editors, About, ...) ids in its range, so helpers route their messages to
 their own session window and close with it. Closing a session window ends that
 session; on macOS, Command-W does this when the Session pane has text focus,
@@ -527,13 +527,22 @@ window closes; on other platforms the app exits. Window titles follow the
 page's `document.title` (the session caption).
 
 The connection page starts after the session IPC server is listening. Each
-session creates its Preferences, interpreter dialog and Status Output windows
+session creates its interpreter dialog and Status Output windows
 when first needed, then reuses them. The first request waits for that helper's
 IPC registration; simultaneous requests share its creation. Interpreter
 dialogs are shown in request order, and status output is delivered in order
 even when the Status Output window stays hidden. A helper that fails to create
 or connect can be retried on the next request. Closing a session closes its
 helpers. The frontend has no splash overlay.
+
+Preferences has no window of its own. In a session it is a pane of the layout;
+on the connection page it covers that page. Its tabs are a
+second, locked GoldenLayout inside the pane (`src/prf_ui.js`, which also
+describes what a tab provides). A floating editor asks its session window to
+open it. A change is saved to the preferences when it is made, so there is one
+way for a setting to take effect, whether it changes in Preferences, in a menu
+or in another window. While Preferences records a shortcut, the macOS
+application menu has no shortcuts, as it would take the keystroke first.
 
 Floating editors and tracers are child windows of their session window on
 Windows and Linux, which keep them above it. On
@@ -569,7 +578,7 @@ Windows: `src/wm.js` gives the desktop frontend one window API (create, find,
 show/hide/focus/close, size, title, run a script, print, devtools) backed by
 Tauri's JS window API (`WebviewWindow`, monitors). Windows are addressed by
 label (`main`, `w<id>`) and queries are promises. Label and id mapping, page-URL translation (`ridefile://`) and the placement of a saved window rectangle on the current display are in `src/wm_core.js`, which has no Tauri dependency. Connection-page geometry is
-saved through `D.wm.saveLaunchState`; Preferences F12 targets its own window. Calls on a window wait until Tauri has created it, and its titles are set one after the other, as Tauri can finish window commands in any order. Content-size requests preserve fullscreen and maximized window
+saved through `D.wm.saveLaunchState`; F12 in Preferences toggles DevTools of the session window. Calls on a window wait until Tauri has created it, and its titles are set one after the other, as Tauri can finish window commands in any order. Content-size requests preserve fullscreen and maximized window
 geometry; ordinary windows retain the queued resize and hidden-window handling.
 A small plugin (`ride_plugin` in `lib.rs`) injects the shim into
 every page of the app, however its window was created, reports page loads, and
@@ -901,7 +910,7 @@ and a function the agent saved as a `window` event with `event: save` and
 Verified against Dyalog 20.0 on Linux (Hyprland): spawning an interpreter,
 connecting to a serving one, connecting and starting through SSH, TLS
 (against `openssl s_server`), executing APL, docked and floating editors,
-`RIDE_EDITOR`, the preferences window, About, the protocol log, 3500⌶,
+`RIDE_EDITOR`, Preferences, About, the protocol log, 3500⌶,
 native message boxes and popup menus, window geometry.
 
 Not done or not yet checked interactively:

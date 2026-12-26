@@ -7,6 +7,7 @@
 D.IDE = function IDE(opts = {}) {
   const ide = this;
   I.cn.hidden = 1;
+  D.prfPane && D.prfPane.closePage();
   this.lbarRecreate();
   D.ide = ide;
   ide.dom = I.ide; I.ide.hidden = 0;
@@ -319,7 +320,7 @@ D.IDE = function IDE(opts = {}) {
   // The panels at the sides of the Session keep their widths in pixels: the width wanted for 'wse'
   // is ide.wsew, and so on. GoldenLayout keeps percentages of the row, which stay the same when the
   // window is resized, so fitPanels sets them again after each change of the layout.
-  const PANELS = ['wse', 'threads', 'sistack', 'gst', 'htm'];
+  const PANELS = ['wse', 'threads', 'sistack', 'gst', 'prf', 'htm'];
   const LEAST_WIDTH = 100; // of the Session, and of the editors beside it
   const fitted = {}; // the widths that fitPanels gave, which can be less than those wanted
   // The row that a panel is at a side of, and the item of that row that holds the panel. A panel
@@ -622,6 +623,16 @@ D.IDE = function IDE(opts = {}) {
     c.getElement().append(dom);
     return { container: c, dom };
   }
+  function Preferences(c) {
+    const pane = D.prfPane; // src/prf_ui.js
+    this.container = c;
+    pane.mount(c.getElement()[0]);
+    c.on('resize', pane.fit);
+    c.on('shown', pane.fit);
+    c.on('hide', pane.hide);
+    c.on('destroy', pane.unmount);
+    c.on('tab', (tab) => { tab.element.click(pane.focus); });
+  }
   // A maximised item is detached from its parent's layout, but adding or removing a sibling makes
   // the parent resize it to its unmaximised slot. Refit it to the viewport, as GoldenLayout does
   // on a window resize.
@@ -662,6 +673,7 @@ D.IDE = function IDE(opts = {}) {
   gl.registerComponent('nb', NB);
   gl.registerComponent('gst', GST);
   gl.registerComponent('htm', HTM);
+  gl.registerComponent('prf', Preferences);
   // A pane drop, a panel toggle or a maximise/restore click re-parents DOM and drops the keyboard
   // focus to body. Put it back on what held it, only if nothing else has taken it since.
   const focusLost = () => {
@@ -699,7 +711,8 @@ D.IDE = function IDE(opts = {}) {
     notePanels();
   });
   gl.on('itemDropped', (x) => {
-    restoreFocus(ide.wins[x.config.componentState && x.config.componentState.id]);
+    if (x.componentName === 'prf') D.prfPane.focus();
+    else restoreFocus(ide.wins[x.config.componentState && x.config.componentState.id]);
   });
   gl.on('itemDestroyed', () => { ide.wins[0] && ide.wins[0].saveScrollPos(); });
   gl.on('tabCreated', (x) => {
@@ -730,6 +743,10 @@ D.IDE = function IDE(opts = {}) {
       case 'gst':
         x.middleClick = ide.hideGettingStarted;
         cls.off('click').click(ide.hideGettingStarted);
+        break;
+      case 'prf':
+        x.middleClick = D.prfPane.close;
+        cls.off('click').click(D.prfPane.close);
         break;
       case 'win': {
         const { id } = x.contentItem.config.componentState;
@@ -896,17 +913,7 @@ D.IDE = function IDE(opts = {}) {
     return true;
   };
   // `mate` names the panel that this one opens above or below, if that is open.
-  const togglePanel = (on, compName, compTitle, left, w, mate, above) => {
-    if (!on) {
-      gl.root.getComponentsByName(compName).forEach((x) => {
-        ide.restoreBeforeClose(x.container);
-        x.container.close();
-      });
-      // The main window can hold the keyboard while the editor used last is in another window.
-      const mru = ide.getMRUWin();
-      restoreFocus(mru && mru.bwId ? ide.wins[0] : mru);
-      return;
-    }
+  const openPanel = (compName, compTitle, left, w, mate, above) => {
     // A maximised stack covers the panel, and is out of the row that the panel goes into.
     gl._maximisedItem && ide.toggleMaximise(gl._maximisedItem);
     // The layout reports a width set with a splitter only later, and the new panel restores
@@ -918,8 +925,6 @@ D.IDE = function IDE(opts = {}) {
     if (mate && joinPanel(mate, config, above)) {
       ide[`${compName}w`] = ide[`${mate}w`]; // they share a column
       ide.fitPanels();
-      D.ide.focusMRUWin();
-      restoreFocus(ide.getMRUWin());
       return;
     }
     // var si=D.ide.wins[0].cm.getScrollInfo() //remember session scroll position
@@ -935,6 +940,19 @@ D.IDE = function IDE(opts = {}) {
     // // D.ide.wins[0].me.scrollTo(si.left,si.top)
     ide[`${compName}w`] = w;
     ide.fitPanels();
+  };
+  const togglePanel = (on, compName, ...panel) => {
+    if (!on) {
+      gl.root.getComponentsByName(compName).forEach((x) => {
+        ide.restoreBeforeClose(x.container);
+        x.container.close();
+      });
+      // The main window can hold the keyboard while the editor used last is in another window.
+      const mru = ide.getMRUWin();
+      restoreFocus(mru && mru.bwId ? ide.wins[0] : mru);
+      return;
+    }
+    openPanel(compName, ...panel);
     D.ide.focusMRUWin();
     restoreFocus(ide.getMRUWin());
   };
@@ -991,6 +1009,30 @@ D.IDE = function IDE(opts = {}) {
     htmlPage = D.htmlPage(html, title, ['mousemove', 'mousedown', 'wheel']);
     dom.append(htmlPage.dom);
   };
+  // Preferences opens as wide as its pages need, but leaves half of the room that the other panels
+  // do not take. If it is open, it comes to the front.
+  const revealPreferences = () => {
+    const [comp] = gl.root.getComponentsByName('prf');
+    if (comp) {
+      const stack = comp.container.parent.parent;
+      gl._maximisedItem && gl._maximisedItem !== stack && ide.toggleMaximise(gl._maximisedItem);
+      stack.setActiveContentItem(comp.container.parent);
+      return;
+    }
+    // The widths are the unmaximised ones.
+    gl._maximisedItem && ide.toggleMaximise(gl._maximisedItem);
+    const slots = PANELS.map(panelSlot).filter((slot) => slot);
+    const taken = new Map(slots.map((slot) => [slot.item, slotWidth(slot)]));
+    const room = ide.dom.clientWidth - [...taken.values()].reduce((sum, w) => sum + w, 0);
+    openPanel('prf', 'Preferences', 1, Math.min(765, Math.floor(room / 2)));
+  };
+  ide.showPreferences = () => {
+    revealPreferences();
+    // Preferences takes the focus next. Monaco has to see it go, or it still counts the editor as
+    // focused and a later focus() does nothing.
+    restoreFocus(ide.getMRUWin());
+  };
+  ide.hidePreferences = () => { togglePanel(0, 'prf'); };
   if (!ide.floating) {
     D.prf.wse(toggleWSE);
     D.prf.threads(toggleThreads);

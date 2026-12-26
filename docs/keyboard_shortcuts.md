@@ -76,7 +76,7 @@ The Dyalog keyboard shortcuts that are supported by the Ride are listed below; t
 | PF1* | Function Key 1 |  | user-defined functionality |
 | PF2* - PF10* | Function Keys 2 ‑ 10 | <kbd>F2</kbd> - <kbd>F10</kbd> | user-defined functionality |
 | PF11* - PF48* | Function Keys 11 ‑ 48 |  | user-defined functionality |
-| PRF* | Show preferences |  | Display the Preferences dialog box |
+| PRF* | Show preferences |  | Open Preferences |
 | PT | Paste | Linux: <kbd>Ctrl</kbd> + <kbd>V</kbd> macOS: <kbd>⌘</kbd> + <kbd>V</kbd> Windows: <kbd>Ctrl</kbd> + <kbd>V</kbd> | Session / Edit : Paste the text contents of the clipboard at cursor |
 | PV* | Previous match |  | Edit / Trace : When performing a Search/Replace, locate first match before current one |
 | QCP | Quick Command Palette | macOS: Command-Shift-P | Expose the underlying (Monaco) editor command palette |

@@ -261,7 +261,7 @@ confirm mode below, so the person can always ask the agent to stop a loop.
 `agent`: `agent` (observe) and `agentControl` (control, implies observe),
 both default off. The Integration menu shows them as one choice of three
 radio items, Off, Read Only and Full Control (command codes `AGN`, `AGR`,
-`AGF`), and the Preferences dialog as the same three-way choice; choosing a
+`AGF`), and Preferences as the same three-way choice; choosing a
 level writes both preferences. `agentControl` set is Full Control whatever
 `agent` holds. The commands `AGO` and `AGC` toggle `agent` and
 `agentControl` directly, for menus saved before the radio items. The tap

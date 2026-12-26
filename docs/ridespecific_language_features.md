@@ -141,7 +141,7 @@ If Ride is connected to a Unicode edition of Dyalog, then underscored characters
 
 ### Function Key Configuration
 
-Character strings (including command keys) can be associated with programmable function keys using the [⎕PFKEY](https://help.dyalog.com/latest/index.htm#Language/System%20Functions/pfkey.htm) system function. When running a Dyalog Session through Ride, `⎕PFKEY` can be used to define/display the keystrokes for a designated function key; however, that function key does not acquire the defined set of keystrokes, rendering `⎕PFKEY` of no real use. Instead, function keys should be set through the Shortcuts tab of the Preferences dialog box.
+Character strings (including command keys) can be associated with programmable function keys using the [⎕PFKEY](https://help.dyalog.com/latest/index.htm#Language/System%20Functions/pfkey.htm) system function. When running a Dyalog Session through Ride, `⎕PFKEY` can be used to define/display the keystrokes for a designated function key; however, that function key does not acquire the defined set of keystrokes, rendering `⎕PFKEY` of no real use. Instead, function keys should be set through the Shortcuts tab of Preferences.
 
 ### Operating System Terminal/Command Window Interaction
 

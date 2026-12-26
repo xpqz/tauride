@@ -8,6 +8,7 @@ What has changed since Tauride was forked from [Dyalog Ride](https://github.com/
 
 ## New features
 
+- Preferences is a pane that can stay open beside the session. Changes take effect at once, and each tab has Revert and Reset. † [Ride #1427](https://github.com/Dyalog/ride/issues/1427), [Tauride #353](https://github.com/xpqz/tauride/issues/353)
 - Getting Started pane that introduces APL and Ride, with expressions to click and run. † [Tauride #186](https://github.com/xpqz/tauride/issues/186)
 - Glyph ribbon: primitives grouped by meaning, as an alternative to the language bar (View > Use Ribbon). † [Tauride #325](https://github.com/xpqz/tauride/issues/325)
 - View > HTML Output shows `3500⌶` pages in one window, several windows, a pane or the session. † [Ride #1423](https://github.com/Dyalog/ride/issues/1423), [Ride #588](https://github.com/Dyalog/ride/issues/588) *(partly)*, [Tauride #69](https://github.com/xpqz/tauride/issues/69)
@@ -122,7 +123,7 @@ What has changed since Tauride was forked from [Dyalog Ride](https://github.com/
 ## Preferences and connection screen
 
 - Preferences tabs no longer cover or misplace their controls. † [Ride #1422](https://github.com/Dyalog/ride/issues/1422), [Ride #1425](https://github.com/Dyalog/ride/issues/1425), [Ride #1429](https://github.com/Dyalog/ride/issues/1429), [Tauride #335](https://github.com/xpqz/tauride/issues/335)
-- Enter presses the default button in Preferences and on the connection screen. † [Tauride #315](https://github.com/xpqz/tauride/issues/315)
+- Enter presses the default button on the connection screen. † [Tauride #315](https://github.com/xpqz/tauride/issues/315)
 - Taller keys on the Keyboard tab, and "OK" in capitals. † [Tauride #310](https://github.com/xpqz/tauride/issues/310)
 - The § key is shown correctly in shortcuts. [Ride #809](https://github.com/Dyalog/ride/issues/809), [Tauride #29](https://github.com/xpqz/tauride/issues/29)
 - Increase Font Size also works with the plus key. [Ride #1380](https://github.com/Dyalog/ride/issues/1380), [Tauride #32](https://github.com/xpqz/tauride/issues/32)

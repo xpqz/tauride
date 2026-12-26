@@ -1,19 +1,16 @@
 // Preferences > Menu
-{
-  let ta; // the textarea
+(() => {
   D.prf_tabs.pmenu = {
     name: 'Menu',
-    init() {
-      ta = I.pmenu_ta;
-      I.pmenu_rst.onclick = () => { ta.value = D.prf.menu.getDefault(); };
+    fields: {
+      ta: {
+        pref: 'menu',
+        live: true,
+        check: (x) => (D.menuDsl.validate(x, D.parseMenuDSL) || {}).msg,
+      },
     },
-    load() { ta.value = D.prf.menu(); },
-    activate() { ta.scrollTop = 0; ta.selectionStart = 0; ta.selectionEnd = 0; ta.focus(); },
-    save() { D.prf.menu(ta.value); },
-    validate() {
-      const r = D.menuDsl.validate(ta.value, D.parseMenuDSL);
-      return r && { ...r, el: ta };
-    },
+    load() { I.pmenu_ta.setSelectionRange(0, 0); I.pmenu_ta.scrollTop = 0; },
+    activate() { I.pmenu_ta.focus(); },
   };
   D.parseMenuDSL = (md) => { // md:menu description
     // A preference change rebuilds the menu (src/ide.js), so the radio group
@@ -93,4 +90,4 @@
       $.extend(h, extraOpts[cmd]);
     });
   };
-}
+})();

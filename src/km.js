@@ -71,6 +71,12 @@
     D.agent && D.agent.setLevel(level !== null, level === 'control');
     if (prefs() === before && D.ide && D.ide.updMenu) D.ide.updMenu();
   };
+  // The text field that has the focus, if it is one of Preferences rather than of an editor. The
+  // commands for editing act on it.
+  const focusedField = () => {
+    const a = document.activeElement;
+    return a && I.prf.contains(a) && a.matches('input,textarea') && !a.closest('.monaco-editor') ? a : null;
+  };
   // The port (D.agent) lives in the session window, so a floating editor or
   // tracer hands these commands to its session.
   const inSession = (cmd, f) => () => {
@@ -91,11 +97,15 @@
     CT() { document.execCommand('Cut'); },
     CP() { document.execCommand('Copy'); },
     PT(me) {
+      const field = focusedField();
       if (D.el) {
         document.execCommand('Paste');
-      } else if (me) {
+      } else if (field || me) {
         navigator.clipboard.readText().then((text) => {
-          me.executeEdits('D', me.getSelections().map((range) => ({ range, text, forceMoveMarkers: true })));
+          if (field) {
+            field.focus();
+            document.execCommand('insertText', false, text);
+          } else me.executeEdits('D', me.getSelections().map((range) => ({ range, text, forceMoveMarkers: true })));
         }, (error) => {
           // eslint-disable-next-line no-console -- reported in the webview log
           console.log('Failed to read clipboard', error);
@@ -104,12 +114,14 @@
     },
     SA(me) {
       if (diagnosticCommand('selectAll')) return;
-      if (me) me.setSelection(me.getModel().getFullModelRange());
+      const field = focusedField();
+      if (field) field.select();
+      else if (me) me.setSelection(me.getModel().getFullModelRange());
       else document.execCommand('SelectAll');
     },
     CVH() { D.ide.CVH(); },
-    RDO(me) { me.trigger('D', 'redo'); },
-    UND(me) { me.trigger('D', 'undo'); },
+    RDO(me) { if (focusedField()) document.execCommand('redo'); else me.trigger('D', 'redo'); },
+    UND(me) { if (focusedField()) document.execCommand('undo'); else me.trigger('D', 'undo'); },
     PRF() { D.prf_ui(); },
     ABT() {
       if (D.el && D.ide && D.ide.floating) D.ipc.of.ride_master.emit('ABT');
@@ -429,7 +441,7 @@
   for (let i = 1; i <= 48; i++) D.commands[`PF${i}`] = pfKey(i);
 
   // The integration port follows the two preferences live, however they
-  // change (menu, Preferences dialog, a floating window's broadcast). Control
+  // change (menu, Preferences, a floating window's broadcast). Control
   // implies observation, so the level is control while agentControl is set.
   // D.agent exists in the Tauri session window only.
   const agentLevel = () => D.agent && D.agent.setLevel(!!D.prf.agent(), !!D.prf.agentControl());
@@ -556,20 +568,17 @@
   };
   D.mapKeys = (ed) => {
     const { me } = ed;
-    if (D.mac && ed.keybindingsDisposed) return;
-    if (D.mac) {
-      if (!ed.keybindingDisposables) {
-        me.onDidDispose(() => {
-          ed.keybindingsDisposed = true;
-          ed.keybindingDisposables.forEach((binding) => binding.dispose());
-        });
-      } else ed.keybindingDisposables.forEach((binding) => binding.dispose());
-      ed.keybindingDisposables = [];
-    }
+    if (ed.keybindingsDisposed) return;
+    if (!ed.keybindingDisposables) {
+      me.onDidDispose(() => {
+        ed.keybindingsDisposed = true;
+        ed.keybindingDisposables.forEach((binding) => binding.dispose());
+      });
+    } else ed.keybindingDisposables.forEach((binding) => binding.dispose());
+    ed.keybindingDisposables = [];
     // Monaco's dynamic keybinding service is shared by all editors.
     const addCommand = (key, run, when) => {
       const condition = `editorId == ${me.getId()}${when ? ` && (${when})` : ''}`;
-      if (!D.mac) return me.addCommand(key, run, condition);
       const command = `ride-key-${me.getId()}-${ed.keybindingDisposables.length}`;
       ed.keybindingDisposables.push(
         monaco.editor.registerCommand(command, run),
@@ -649,7 +658,7 @@
       label: 'Fix',
       run: (e) => { if (D.mac) D.runFocusedCommand('FX'); else ed.FX(e); },
     });
-    if (D.mac) ed.keybindingDisposables.push(skipAction, fixAction);
+    ed.keybindingDisposables.push(skipAction, fixAction);
   };
   D.remDefaultMap = () => {
     if (D.defaultMapRemoved) return;

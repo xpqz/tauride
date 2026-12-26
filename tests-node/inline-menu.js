@@ -325,7 +325,7 @@ test('native focus requests the focused owner availability, including floating w
   const first = focusHooks('', readySession);
   const second = focusHooks('', busySession);
   const floating = focusHooks('editor', readySession);
-  const helper = focusHooks('prf');
+  const helper = focusHooks('other');
   for (const hooks of [second, first, floating, helper]) {
     assert.equal(typeof hooks.listeners.focus, 'function', 'native focus must refresh shared app menu availability');
     hooks.listeners.focus();

@@ -110,7 +110,16 @@
     return db;
   };
 
-  const api = { createPref, definePrefs, createFileStore };
+  // A check for a text field that takes an integer of at least min that fits in 32 bits: it returns
+  // msg for any other text.
+  const whole = (min, msg) => (x) => {
+    const n = +x;
+    return x.trim() && Number.isInteger(n) && n >= min && n < 2 ** 31 ? '' : msg;
+  };
+
+  const api = {
+    createPref, definePrefs, createFileStore, whole,
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else {
     root.prfCore = api;

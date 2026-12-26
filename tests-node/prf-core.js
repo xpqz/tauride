@@ -220,3 +220,11 @@ test('a store without an ipc accessor still sets and notifies', () => {
   assert.equal(prf.n(4), 4);
   assert.deepEqual(seen, [4]);
 });
+
+test('a check for a whole number accepts those from its minimum up that fit in 32 bits', () => {
+  const check = core.whole(1, 'no');
+  ['1', ' 12 ', '2147483647'].forEach((x) => assert.equal(check(x), '', x));
+  ['', ' ', '0', '-1', '1.5', 'x', '12px', '2147483648', 'Infinity']
+    .forEach((x) => assert.equal(check(x), 'no', x));
+  assert.equal(core.whole(0, 'no')('0'), '');
+});

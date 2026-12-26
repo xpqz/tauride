@@ -1,6 +1,6 @@
 const test = require('ava');
 const { Key } = require('webdriverio');
-const { tfw, keys } = require('./_utils');
+const { tfw, keys, openPreferences } = require('./_utils');
 const { tauriOnly } = require('./_target');
 
 const nativeTest = process.platform === 'darwin' ? tauriOnly(test, 'native menu') : test.skip;
@@ -16,33 +16,6 @@ async function mainEditorState(c) {
       selection: [range.startLineNumber, range.startColumn, range.endLineNumber, range.endColumn],
     };
   });
-}
-
-async function openPreferences(c) {
-  const main = await c.getWindowHandle();
-  await c.execute(() => D.commands.PRF());
-  await c.waitUntil(
-    async () => c.execute(() => !!(D.prf_bw && D.prf_bw.socket)),
-    { timeout: 10000, timeoutMsg: 'Preferences window did not connect' },
-  );
-  const label = await c.execute(() => D.prf_bw.win.label);
-  await c.switchToWindow(label);
-  await c.waitUntil(
-    async () => c.execute(() => !I.prf_dlg.hidden),
-    { timeout: 10000, timeoutMsg: 'Preferences did not open' },
-  );
-  return { main, label };
-}
-
-async function showTab(c, name) {
-  await c.execute((tab) => {
-    const link = document.querySelector(`#prf_nav a[href="#${tab}"]`);
-    link.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
-  }, name);
-  await c.waitUntil(
-    async () => c.execute((tab) => !document.getElementById(tab).hidden, name),
-    { timeout: 10000, timeoutMsg: `Preferences ${name} tab did not open` },
-  );
 }
 
 async function focusNativeWindow(c) {
@@ -82,13 +55,12 @@ async function assertFieldSelected(t, c, selector) {
 nativeTest('Edit Select All targets focused Preferences fields without changing the session', async (t) => {
   const c = t.context.app.client;
   const originalMain = await mainEditorState(c);
-  const { main, label } = await openPreferences(c);
   for (const { tab, selector, seed } of [
     { tab: 'title', selector: '#title_inp' },
     { tab: 'pmenu', selector: '#pmenu_ta' },
     { tab: 'shc', selector: '#shc_sc', seed: 'select' },
   ]) {
-    await showTab(c, tab);
+    await openPreferences(c, tab);
     await focusNativeWindow(c);
     await c.execute((target, value) => {
       const field = document.querySelector(target);
@@ -98,13 +70,9 @@ nativeTest('Edit Select All targets focused Preferences fields without changing 
     }, selector, seed);
     await invokeSelectAll(c);
     await assertFieldSelected(t, c, selector);
-    await c.switchToWindow(main);
     t.deepEqual(await mainEditorState(c), originalMain, `${selector} leaves the session alone`);
-    await c.switchToWindow(label);
   }
 
-  await c.switchToWindow(main);
-  await focusNativeWindow(c);
   await c.execute(() => D.ide.wins[0].me.focus());
   await invokeSelectAll(c);
   await c.waitUntil(async () => c.execute(() => {
@@ -118,8 +86,7 @@ nativeTest('Edit Select All targets focused Preferences fields without changing 
 nativeTest('physical Cmd+A replaces the focused Preferences Title text', async (t) => {
   const c = t.context.app.client;
   const originalMain = await mainEditorState(c);
-  const { main } = await openPreferences(c);
-  await showTab(c, 'title');
+  await openPreferences(c, 'title');
   await focusNativeWindow(c);
   t.is((await selectedField(c, '#title_inp')).value, '{CAPTION}');
   await c.execute(() => {
@@ -134,22 +101,23 @@ nativeTest('physical Cmd+A replaces the focused Preferences Title text', async (
     async () => (await selectedField(c, '#title_inp')).value === 'thread ',
     { timeout: 10000, timeoutMsg: 'Typing did not replace the selected Title text' },
   );
-  await c.switchToWindow(main);
   t.deepEqual(await mainEditorState(c), originalMain, 'Cmd+A leaves the session alone');
 });
 
 nativeTest('Select All in one session leaves another session’s Preferences selection alone', async (t) => {
   const c = t.context.app.client;
-  const { main: backgroundMain, label: background } = await openPreferences(c);
-  await showTab(c, 'title');
-  await c.execute(() => {
-    const field = document.querySelector('#title_inp');
-    field.value = 'background title';
-    field.focus();
-    field.setSelectionRange(3, 3);
-  });
+  const typeTitle = async (text) => {
+    await openPreferences(c, 'title');
+    await c.execute((value) => {
+      const field = document.querySelector('#title_inp');
+      field.value = value;
+      field.focus();
+      field.setSelectionRange(3, 3);
+    }, text);
+  };
+  const background = await c.getWindowHandle();
+  await typeTitle('background title');
   const backgroundField = await selectedField(c, '#title_inp');
-  await c.switchToWindow(backgroundMain);
   const backgroundEditor = await mainEditorState(c);
 
   const secondId = await c.execute(() => D.wm.newSession({ RIDE_SPAWN: D.lastSpawnedExe }));
@@ -159,14 +127,7 @@ nativeTest('Select All in one session leaves another session’s Preferences sel
     async () => c.execute(() => !!(D.ide && D.ide.wins[0] && D.ide.wins[0].me)),
     { timeout: 30000, timeoutMsg: 'Second session did not connect' },
   );
-  const { main: foregroundMain } = await openPreferences(c);
-  await showTab(c, 'title');
-  await c.execute(() => {
-    const field = document.querySelector('#title_inp');
-    field.value = 'foreground title';
-    field.focus();
-    field.setSelectionRange(3, 3);
-  });
+  await typeTitle('foreground title');
   await focusNativeWindow(c);
   await invokeSelectAll(c);
   await assertFieldSelected(t, c, '#title_inp');
@@ -178,7 +139,5 @@ nativeTest('Select All in one session leaves another session’s Preferences sel
     [backgroundField.value, backgroundField.start, backgroundField.end],
     'background Preferences keeps its text and partial selection',
   );
-  await c.switchToWindow(backgroundMain);
   t.deepEqual(await mainEditorState(c), backgroundEditor, 'background session editor is unchanged');
-  await c.switchToWindow(foregroundMain);
 });

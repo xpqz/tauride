@@ -56,6 +56,19 @@ test('native menu uses resolved custom/default bindings and preserves the suppli
   assert.equal(refreshed.find((item) => item.rideCommand === 'SI').accelerator, 'Ctrl+Option+I');
 });
 
+test('the native menu has no shortcuts while a page records a keystroke', () => {
+  const api = renderer(); api.install();
+  const shortcuts = () => api.Menu.current.items[0].submenu.items
+    .map((item) => item.accelerator).filter(Boolean);
+  const before = shortcuts();
+  assert.equal(before.length, 3);
+  api.D.suspendMenuKeys(true);
+  assert.deepEqual(shortcuts(), []);
+  assert.equal(api.Menu.current.items[0].submenu.items.length, commands.length, 'the items stay');
+  api.D.suspendMenuKeys(false);
+  assert.deepEqual(shortcuts(), before);
+});
+
 test('Mac native editing and interrupt menu clicks use the same guarded focused dispatcher as keys', () => {
   const api = renderer(); api.install();
   for (const item of api.Menu.current.items[0].submenu.items) item.click();
@@ -148,7 +161,7 @@ test('native focus requests the owning main menu for session, floating, and help
   const text = read('tauri/shim.js');
   const begin = text.indexOf('  const pageType =');
   const end = text.indexOf('  const menuReady =', begin);
-  for (const type of ['', 'editor', 'prf', 'other']) {
+  for (const type of ['', 'editor', 'other']) {
     const events = {};
     const refreshes = [];
     const availability = [];

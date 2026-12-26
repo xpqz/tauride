@@ -94,16 +94,11 @@ nativeTest('installed Preferences command opens a helper that Cancel closes', as
     'ui_test_menu_command',
     { command: 'PRF', expectedEnabled: true },
   ));
-  await c.waitUntil(() => c.execute(() => !!(D.prf_bw && D.prf_bw.socket)), { timeout: 10000 });
-  const helper = await c.execute(() => D.prf_bw.win.label);
-  await c.switchToWindow(helper);
-  await c.waitUntil(() => c.execute(() => !I.prf_dlg.hidden), { timeout: 10000 });
-  t.true(await c.execute(() => !!I.prf_dlg.querySelector('input, textarea, select')));
-  await c.execute(() => I.prf_dlg_cancel.click());
-  await c.switchToWindow(session);
-  await c.waitUntil(() => c.execute(async (label) => {
-    const win = await window.__TAURI__.webviewWindow.WebviewWindow.getByLabel(label);
-    return !!win && !(await win.isVisible());
-  }, helper), { timeout: 10000, timeoutMsg: 'Cancel did not hide Preferences' });
+  const shown = () => c.execute(() => document.getElementById('prf').offsetHeight > 0);
+  await c.waitUntil(shown, { timeout: 10000, timeoutMsg: 'Preferences did not open' });
+  t.is(await c.getWindowHandle(), session);
+  t.true(await c.execute(() => !!I.prf.querySelector('input, textarea, select')));
+  await c.execute(() => D.prfPane.close());
+  t.false(await shown());
   t.true(await c.execute(() => !!D.ide.wins[0].me.getModel()));
 });

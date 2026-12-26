@@ -11,7 +11,6 @@
   <link rel=stylesheet class=theme id=theme_light href='style/light-theme.css'>
   <link rel="stylesheet" href="node_modules/toastr/build/toastr.min.css"/>
   <style id=col_stl></style><!--src/prf_col.js injects css here-->
-  <style id=col_sample_stl></style><!--and here-->
   <script defer src="lib/fontawesome-all.min.js"></script>
 </head>
 <body>
@@ -595,28 +594,27 @@
 </div>
 
 <!--Preferences-->
-<div id=prf_dlg class=dlg hidden>
-  <div class=dlg_title>Preferences</div>
-  <div id=prf_nav>
-    <a href=#code>General</a>
-    <a href=#lyt class=sel>Keyboard</a>
-    <a href=#shc>Shortcuts</a>
-    <a href=#col>Style</a>
-    <a href=#title>Title</a>
-    <a href=#pmenu>Menu</a>
-    <a href=#wins>Trace/Edit</a>
-  </div>
-  <div id=prf_content>
+<!--Without a session, Preferences covers the connect page. In a session, a pane holds it.-->
+<div id=prf_page hidden>
+  <div id=prf_page_head><h1>Preferences</h1><a id=prf_page_close href=# title="Close">×</a></div>
+  <div id=prf_page_body></div>
+</div>
+<div id=prf hidden>
 
     <!--Layout-->
     <div id=lyt>
-      <div id=lyt_ctrls>
-        <button id=lyt_rst title="Restore defaults for selected locale"><u>R</u>eset</button>
-        <button id=lyt_prnt title="Print"><u>P</u>rint</button>
-        <label id=lyt_pfx_lbl><u>P</u>refix: <input id=lyt_pfx size=1></label>
-        <label id=lyt_lc_lbl for lyt_lc>Choose <u>l</u>ayout:</label>
-        <select id=lyt_lc></select>
+      <div id=lyt_ctrls class=prf_bar>
+        <div class=prf_ctl>
+          <label id=lyt_pfx_lbl><u>P</u>refix: <input id=lyt_pfx size=1></label>
+          <span><label id=lyt_lc_lbl for=lyt_lc>Choose <u>l</u>ayout:</label> <select id=lyt_lc></select></span>
+        </div>
+        <div class=prf_btns>
+          <button id=lyt_prnt title="Print"><u>P</u>rint</button>
+          <button id=lyt_rvt title="Undo the changes made on this tab since Preferences was opened">Revert</button>
+          <button id=lyt_rst title="Restore defaults for selected layout"><u>R</u>eset</button>
+        </div>
       </div>
+      <div class=prf_body>
       <div id=lyt_kbd>
         <b id=lyt_1  class=lyt_k><b class=lyt_g2></b><input class=lyt_g3><br><b class=lyt_g0></b><input class=lyt_g1></b>
         <b id=lyt_2  class=lyt_k><b class=lyt_g2></b><input class=lyt_g3><br><b class=lyt_g0></b><input class=lyt_g1></b>
@@ -684,23 +682,51 @@
       <label id=lyt_ime_wr for=lyt_ime>
         Also enable Dyalog IME (requires Ride restart)
       </label>
+      </div>
     </div>
 
     <!--Shortcuts-->
-    <div id=shc hidden>
-      <div id=shc_ctrls>
-        <button id=shc_rst_all title="Reset all to their defaults"><u>R</u>eset</button>
-        <button id=shc_prnt title="Print"><u>P</u>rint</button>
-        <input id=shc_sc placeholder=Search><a id=shc_sc_clr href=# hidden title="Clear search">×</a>
-        <input type=checkbox id=shc_defined>
-        <label id=shc_defined_lb for=shc_defined>Only show defined shortcuts</label>
+    <div id=shc>
+      <div id=shc_ctrls class=prf_bar>
+        <div class=prf_ctl>
+          <span><input id=shc_sc placeholder=Search><a id=shc_sc_clr href=# hidden title="Clear search">×</a></span>
+          <span><input type=checkbox id=shc_defined>
+            <label id=shc_defined_lb for=shc_defined>Only show defined shortcuts</label></span>
+        </div>
+        <div class=prf_btns>
+          <button id=shc_prnt title="Print"><u>P</u>rint</button>
+          <button id=shc_rvt title="Undo the changes made on this tab since Preferences was opened">Revert</button>
+          <button id=shc_rst title="Reset all to their defaults"><u>R</u>eset</button>
+        </div>
       </div>
       <div id=shc_tbl_wr></div>
       <div id=shc_no_res hidden>No results</div>
     </div>
 
     <!--Code-->
-    <div id=code hidden>
+    <div id=code>
+      <div class=prf_bar>
+        <div class=prf_btns>
+          <button id=code_rvt title="Undo the changes made on this tab since Preferences was opened">Revert</button>
+          <button id=code_rst title="Give this tab its default settings"><u>R</u>eset</button>
+        </div>
+      </div>
+      <div class=prf_body>
+      <h2>Session</h2>
+      <p><input id=code_ast type=checkbox><label for=code_ast>
+        Auto-start top-most configuration when Ride starts</label>
+      </p>
+      <p><input id=code_apw type=checkbox><label for=code_apw>Auto <u>P</u>W</label></p>
+      <p><input id=code_ph  type=checkbox><label for=code_ph >Persistent history</label>
+        <input id=code_phs size=4><label for=code_phs> lines</label>
+      </p>
+      <p><label for=code_sls>Session log size
+         <input id=code_sls size=6> lines (0 = unlimited)</label>
+      </p>
+      <p><input id=code_ssm type=checkbox><label for=code_ssm>Show session <u>m</u>argin</label></p>
+      <p><input id=code_sqp type=checkbox><label for=code_sqp>Show <u>q</u>uit prompt</label></p>
+      <p><input id=code_coq type=checkbox><label for=code_coq>Connect on quit</label></p>
+      <hr>
       <h2>Contextual help</h2>
       <p><input id=code_mb   type=checkbox><label for=code_mb  >
         <u>H</u>ighlight matching brackets: <tt>()[]{}</tt></label>
@@ -719,21 +745,6 @@
       <p><input id=code_sh  type=checkbox><label for=code_sh >Highlight matching words</label></p>
       <p><input id=code_vt  type=checkbox><label for=code_vt >Show <u>v</u>alue tips</label></p>
       <p><input id=code_sqt type=checkbox><label for=code_sqt>Show tips for <u>g</u>lyphs</label></p>
-      <hr>
-      <h2>Session</h2>
-      <p><input id=code_ast type=checkbox><label for=code_ast>
-        Auto-start top-most configuration when Ride starts</label>
-      </p>
-      <p><input id=code_apw type=checkbox><label for=code_apw>Auto <u>P</u>W</label></p>
-      <p><input id=code_ph  type=checkbox><label for=code_ph >Persistent history</label>
-        <input id=code_phs size=4><label for=code_phs> lines</label>
-      </p>
-      <p><label for=code_sls>Session log size
-         <input id=code_sls size=6> lines (0 = unlimited)</label>
-      </p>
-      <p><input id=code_ssm type=checkbox><label for=code_ssm>Show session <u>m</u>argin</label></p>
-      <p><input id=code_sqp type=checkbox><label for=code_sqp>Show <u>q</u>uit prompt</label></p>
-      <p><input id=code_coq type=checkbox><label for=code_coq>Connect on quit</label></p>
       <div id=code_agent hidden>
         <hr>
         <h2>Integration</h2>
@@ -774,19 +785,28 @@
           </select>
         </label>
       </p>
+      </div>
     </div>
 
     <!--Style-->
-    <div id=col hidden>
-      <div id=col_top>
-        <div>
-          <button id=col_fnt_rst class="pull-right"><u>R</u>eset</button>
+    <div id=col>
+      <div class=prf_bar>
+        <div class="prf_ctl prf_fill">
           <label for=col_fnt_sel>APL <u>f</u>ont:</label><select id=col_fnt_sel hidden></select><input id=col_fnt placeholder="APL385 Unicode">
         </div>
+        <div class=prf_btns>
+          <button id=col_rvt title="Undo the changes made on this tab since Preferences was opened">Revert</button>
+          <button id=col_rst title="Give this tab its default settings. Your own colour schemes are kept"><u>R</u>eset</button>
+        </div>
+      </div>
+      <div id=col_body class=prf_body>
+      <div id=col_top>
         <div id=col_sys>
-          <input type=checkbox id=col_follow><label for=col_follow>Follow s<u>y</u>stem appearance:</label>
-          <label>Li<u>g</u>ht <select id=col_lscm></select></label>
-          <label>Dar<u>k</u> <select id=col_dscm></select></label>
+          <span><input type=checkbox id=col_follow><label for=col_follow>Follow s<u>y</u>stem appearance:</label></span>
+          <div>
+            <label>Li<u>g</u>ht <select id=col_lscm></select></label>
+            <label>Dar<u>k</u> <select id=col_dscm></select></label>
+          </div>
         </div>
         <div>
           <label>Colour <u>s</u>cheme: <select id=col_scm></select></label>
@@ -795,6 +815,7 @@
           <button id=col_ren><u>R</u>ename</button>
           <button id=col_del><u>D</u>elete</button>
         </div>
+        <div id=col_note role=status></div>
       </div>
       <div id=col_me></div>
       <div id=col_settings>
@@ -822,12 +843,19 @@
           <input type=checkbox id=col_bc_cb><label for=col_bc_cb>Border colour</label>
           <input type=color id=col_bc list=col_list>
       </div>
+      </div>
     </div>
 
     <!--Title-->
-    <div id=title hidden>
-      <button id=title_rst><u>R</u>eset</button>
-      <label for=title_inp>Window title:</label><input id=title_inp>
+    <div id=title>
+      <div class=prf_bar>
+        <div class="prf_ctl prf_fill"><label for=title_inp>Window title:</label><input id=title_inp></div>
+        <div class=prf_btns>
+          <button id=title_rvt title="Undo the changes made on this tab since Preferences was opened">Revert</button>
+          <button id=title_rst title="Give this tab its default settings"><u>R</u>eset</button>
+        </div>
+      </div>
+      <div class=prf_body>
       <table id=title_subs>
         <tr><td>Session caption</td><td><a>{CAPTION}</a></td></tr>
         <tr><td>Workspace name</td><td><a>{WSID}</a></td></tr>
@@ -847,62 +875,48 @@
         <tr><td>- minor</td><td>- <a>{RIDE_VER_B}</a></td></tr>
         <tr><td>- git commit number</td><td>- <a>{RIDE_VER_C}</a></td></tr>
       </table>
+      </div>
     </div>
 
     <!--Menu-->
-    <div id=pmenu hidden>
-      <div><button id=pmenu_rst><u>R</u>eset</button>
-        <label>Menu configuration:</label>
+    <div id=pmenu>
+      <div class=prf_bar>
+        <div class=prf_ctl><label for=pmenu_ta>Menu configuration:</label></div>
+        <div class=prf_btns>
+          <button id=pmenu_rvt title="Undo the changes made on this tab since Preferences was opened">Revert</button>
+          <button id=pmenu_rst title="Give this tab its default settings"><u>R</u>eset</button>
+        </div>
       </div>
       <div id=pmenu_ta_wr><textarea id=pmenu_ta wrap=off></textarea></div>
     </div>
    
     <!--Trace/Edit-->
-    <div id=wins hidden>
+    <div id=wins>
+      <div class=prf_bar>
+        <div class=prf_btns>
+          <button id=wins_rvt title="Undo the changes made on this tab since Preferences was opened">Revert</button>
+          <button id=wins_rst title="Give this tab its default settings"><u>R</u>eset</button>
+        </div>
+      </div>
+      <div class=prf_body>
       <p><input id=wins_dce type=checkbox><label for=wins_dce>Double click to edit</label></p>
       <p><input id=wins_set type=checkbox><label for=wins_set>Show toolbar</label></p>
-      <div class="row">
-        <div class="col col-xs-5">
-          <input id=wins_fw type=checkbox>
-          <label for=wins_fw><u>F</u>loating windows</label>
+      <p><input id=wins_fw type=checkbox><label for=wins_fw><u>F</u>loating windows</label></p>
+      <p><input id=wins_fit type=checkbox class="sub"><label for=wins_fit>Include filename in editor title</label></p>
+      <p><input id=wins_fs type=checkbox class="sub"><label for=wins_fs><u>S</u>ingle floating window</label></p>
+      <p><input id=wins_mm type=checkbox class="sub"><label for=wins_mm><u>R</u>emember previous window position</label></p>
+      <div id=wins_pos class=sub>
+        <div class=row>
+          <label for=wins_sw>Size <u>w</u>idth:</label><input id=wins_sw size=4>
+          <label for=wins_sh><u>h</u>eight:</label><input id=wins_sh size=4>
         </div>
-      </div>
-      <div class="row">
-        <div class="col col-xs-5">
-          <input id=wins_fit type=checkbox class="sub">
-          <label for=wins_fit>Include filename in editor title</label>
+        <div class=row>
+          <label for=wins_px>Posn <u>x</u>:</label><input id=wins_px size=4>
+          <label for=wins_py><u>y</u>:</label><input id=wins_py size=4>
         </div>
-      </div>
-      <div class="row">
-        <div class="col col-xs-5">
-          <input id=wins_fs type=checkbox class="sub">
-          <label for=wins_fs><u>S</u>ingle floating window</label>
-        </div>
-      </div>
-      <div class="row">
-        <div class="col col-xs-6">
-          <input id=wins_mm type=checkbox class="sub">
-          <label for=wins_mm><u>R</u>emember previous window position</label>
-        </div>
-      </div>
-      <div class="sub">
-        <div class="row">
-          <div class="col col-xs-2"><label for=wins_sw>Size <u>w</u>idth:</label></div>
-          <div class="col col-xs-1"><input id=wins_sw size=4></div>
-          <div class="col col-xs-1"><label for=wins_sh><u>h</u>eight:</label></div>
-          <div class="col col-xs-1"><input id=wins_sh size=4></div>
-        </div>
-        <div class="row">
-          <div class="col col-xs-2"><label for=wins_px>Posn <u>x</u>:</label></div>
-          <div class="col col-xs-1"><input id=wins_px size=4></div>
-          <div class="col col-xs-1"><label for=wins_py><u>y</u>:</label></div>
-          <div class="col col-xs-1"><input id=wins_py size=4></div>
-        </div>
-        <div class="row">
-          <div class="col col-xs-2"><label for=wins_ox>Offset <u>x</u>:</label></div>
-          <div class="col col-xs-1"><input id=wins_ox size=4></div>
-          <div class="col col-xs-1"><label for=wins_oy><u>y</u>:</label></div>
-          <div class="col col-xs-1"><input id=wins_oy size=4></div>
+        <div class=row>
+          <label for=wins_ox>Offset <u>x</u>:</label><input id=wins_ox size=4>
+          <label for=wins_oy><u>y</u>:</label><input id=wins_oy size=4>
         </div>
       </div>
       <hr>
@@ -932,13 +946,8 @@
         <button id=wins_del title="Delete response"><u>D</u>elete</button>
       </div>
       <select id=wins_qns multiple></select>
+      </div>
     </div>
-  </div>
-  <div class=dlg_btns>
-    <button id=prf_dlg_ok><u>O</u>K</button>
-    <button id=prf_dlg_apply><u>A</u>pply</button>
-    <button id=prf_dlg_cancel><u>C</u>ancel</button>
-  </div>
 </div>
 <!-- need to force loading the apl font for the monaco editor to be able to detect character widths on load  -->
 <span id="apl_font" style="font-family: apl;">Ride</span> 
@@ -991,10 +1000,11 @@
 <script src=src/demo.js       ></script>
 <script src=src/ac.js         ></script>
 <script src=src/prf_ui.js     ></script>
+<!--the tabs of Preferences, in their order-->
+<script src=src/prf_code.js   ></script>
 <script src=src/prf_lyt.js    ></script>
 <script src=src/prf_shc_core.js></script>
 <script src=src/prf_shc.js    ></script>
-<script src=src/prf_code.js   ></script>
 <script src=src/prf_col.js    ></script>
 <script src=src/prf_title.js  ></script>
 <script src=src/prf_menu.js   ></script>

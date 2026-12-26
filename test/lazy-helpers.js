@@ -43,33 +43,13 @@ tauriTest('automatic session starts without a splash or unused helper webviews',
   t.false(await c.execute(() => !!document.getElementById('splash')));
 });
 
-tauriTest('Preferences opens once on demand, survives rapid requests and reuses its webview', async (t) => {
+tauriTest('Preferences survives rapid requests and needs no webview of its own', async (t) => {
   const c = t.context.app.client;
   const main = await c.getWindowHandle();
-  t.deepEqual(await labels(c), [main]);
   await c.execute(() => { D.commands.PRF(); D.commands.PRF(); D.prf_ui('title'); });
-  const preference = await helper(c, 'prf_bw');
-  await c.switchToWindow(preference);
-  await (await c.$('#prf_dlg')).waitForDisplayed();
-  await c.waitUntil(
-    () => c.execute(() => !document.getElementById('title').hidden),
-    { timeout: 10000, timeoutMsg: 'The latest rapid Preferences tab request was lost' },
-  );
-  t.is(await c.execute(() => document.querySelectorAll('#prf_dlg:not([hidden])').length), 1);
-  await c.execute(() => I.prf_dlg_cancel.click());
-  await c.switchToWindow(main);
-  await c.waitUntil(
-    () => visible(c, preference).then((x) => !x),
-    { timeout: 10000, timeoutMsg: 'Preferences did not hide' },
-  );
-  await c.execute(() => D.commands.PRF());
-  await c.waitUntil(
-    () => visible(c, preference),
-    { timeout: 10000, timeoutMsg: 'Preferences did not reopen' },
-  );
-  t.deepEqual(await labels(c), [main, preference].sort());
-  await c.switchToWindow(preference);
-  await (await c.$('#prf_dlg')).waitForDisplayed();
+  await (await c.$('#title_inp')).waitForDisplayed();
+  t.is(await c.execute(() => D.ide.gl.root.getComponentsByName('prf').length), 1);
+  t.deepEqual(await labels(c), [main]);
 });
 
 tauriTest('Status opens on demand, retains output and theme, and reuses its webview', async (t) => {

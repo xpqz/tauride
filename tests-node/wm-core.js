@@ -156,7 +156,7 @@ test('only a file:// URL that is not an app page names an outside file', () => {
   assert.equal(core.outsideFile('file:///tmp/a b/ib3500.html'), '/tmp/a b/ib3500.html');
   assert.equal(core.outsideFile('file://C:\\Users\\me\\ib3500.html'), 'C:\\Users\\me\\ib3500.html');
   assert.equal(core.outsideFile('file:///tmp/a#b/x?.html'), '/tmp/a#b/x?.html');
-  assert.equal(core.outsideFile('file:///index.html?type=prf'), null);
+  assert.equal(core.outsideFile('file:///index.html?type=editor'), null);
   assert.equal(core.outsideFile('file://dialog.html'), null);
   assert.equal(core.outsideFile('index.html'), null);
   assert.equal(core.outsideFile('https://example.com/x.html'), null);

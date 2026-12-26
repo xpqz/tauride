@@ -196,7 +196,7 @@ function load(mac = true, overrides = {}, tauri = false) {
       },
     };
     context.J = { shc: q };
-    const tab = {}; D.prf_tabs.shc.init(tab); D.prf_tabs.shc.load();
+    const tab = {}; D.prf_tabs.shc.init(tab, () => D.prf_tabs.shc.save()); D.prf_tabs.shc.load();
     // Removing a keystroke re-checks for duplicates; the click's removal is a no-op here.
     const deleteClick = {
       target: {
@@ -483,10 +483,14 @@ test('duplicate shortcuts are found through the real canonical form on macOS', (
 
 test('Preferences duplicate detection recognizes aliases and modifier ordering', () => {
   const api = load(); const ui = api.preferencesUI();
-  ui.set('AC', ['Shift+Meta+P']); ui.dup();
-  assert.equal(api.D.prf_tabs.shc.validate()?.msg, 'Duplicate shortcuts');
-  ui.set('AC', ['Alt+Cmd+F']); ui.dup();
-  assert.equal(api.D.prf_tabs.shc.validate()?.msg, 'Duplicate shortcuts');
+  [['Shift+Meta+P'], ['Alt+Cmd+F']].forEach((keys) => {
+    ui.set('AC', keys); ui.dup();
+    assert.match(api.D.prf_tabs.shc.save()?.msg, /^Duplicate shortcuts/);
+    assert.deepEqual(plain(api.D.prf.keys()), {}, 'nothing is saved');
+  });
+  ui.set('AC', ['Alt+Cmd+F9']); ui.dup();
+  assert.equal(api.D.prf_tabs.shc.save(), null);
+  assert.deepEqual(plain(api.D.prf.keys()), { AC: ['Cmd+Option+F9'] });
 });
 
 test('Fix keybinding uses real Monaco context keys and survives rebind/reset without stale actions', () => {
@@ -541,18 +545,18 @@ test('Electron native shortcuts forward to the focused floating editor and ignor
   api.D.runFocusedCommand('FX');
   assert.deepEqual(scripts, ['D.runFocusedCommand("FX")']);
   assert.equal(mainFixes, 0, 'the menu installer cannot receive the floating Fix');
-  url = 'file:///app/index.html?type=prf'; api.D.runFocusedCommand('FX');
-  assert.equal(scripts.length, 1, 'preferences receive no editor command');
+  url = 'file:///app/index.html?type=other'; api.D.runFocusedCommand('FX');
+  assert.equal(scripts.length, 1, 'a page of another type receives no editor command');
   url = 'file:///app/about.html'; api.D.runFocusedCommand('SI');
   assert.equal(api.sent.length, 0, 'About cannot interrupt the owning session');
 });
 
-test('Preferences Reset removes aliased overrides and Apply refreshes defaults freed by a custom mapping', () => {
+test('Preferences Reset removes aliased overrides and a change refreshes defaults freed by a custom mapping', () => {
   const reset = load(true, { FX: ['Meta+S'] }); const ui = reset.preferencesUI();
   ui.reset('FX'); assert.deepEqual(plain(ui.save()), {}, 'Reset removes the original saved override');
   const collision = load(true, { AC: ['Cmd+S'] }); const other = collision.preferencesUI();
   other.set('AC', []); assert.deepEqual(plain(other.save()), {});
-  assert.deepEqual(plain(other.get('FX')), ['Cmd+S'], 'Apply displays the newly available default');
+  assert.deepEqual(plain(other.get('FX')), ['Cmd+S'], 'the newly available default is shown');
 });
 
 test('busy Session typeahead excludes the effective Strong Interrupt binding without dropping text or PF keys', () => {

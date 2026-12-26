@@ -244,27 +244,6 @@ nativeTest('native checkbox and radio commands do nothing while a helper window 
   await setPreferences(c, { AGF: true, TTB: true });
   await listenForMenuBarrier(c);
   await c.switchToWindow(first);
-  await c.execute(() => D.commands.PRF());
-  await c.waitUntil(
-    async () => c.execute(() => !!(D.prf_bw && D.prf_bw.socket)),
-    { timeout: 10000, timeoutMsg: 'Preferences did not connect' },
-  );
-  const helper = await c.execute(() => D.prf_bw.win.label);
-  await c.switchToWindow(helper);
-  await c.waitUntil(
-    async () => c.execute(() => !I.prf_dlg.hidden),
-    { timeout: 10000, timeoutMsg: 'Preferences did not open' },
-  );
-  await dispatchFromHelper(c, helper, second, 'preferences');
-  await c.switchToWindow(first);
-  await reachedMenuBarrier(c, 'preferences');
-  t.deepEqual(await preferenceState(c), { AGF: false, TTB: false });
-  await c.switchToWindow(second);
-  await reachedMenuBarrier(c, 'preferences');
-  t.deepEqual(await preferenceState(c), { AGF: true, TTB: true });
-  for (const command of Object.keys(preferences)) await installedItem(c, command, 'main', false);
-
-  await c.switchToWindow(first);
   const handles = await c.getWindowHandles();
   await c.execute(() => D.commands.ABT());
   await c.waitUntil(

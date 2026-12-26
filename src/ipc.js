@@ -93,33 +93,6 @@
     });
   };
 
-  D.IPC_Prf = function IPCPrf() {
-    // start IPC client - preferences
-    D.ipc.config.id = 'prf';
-    D.ipc.config.retry = 1500;
-    D.ipc.config.silent = true;
-    D.ipc.connectTo('ride_master', () => {
-      const rm = D.ipc.of.ride_master;
-      rm.on('connect', () => {
-        D.ipc.log('## connected to ride_master ##'.rainbow, D.ipc.config.delay);
-        window.onbeforeunload = (e) => {
-          e.returnValue = false;
-          rm.emit('prfClose');
-        };
-        rm.emit('prfCreated');
-      });
-      rm.on('disconnect', () => {
-        D.ipc.log('disconnected from ride_master'.notice);
-        D.onbeforeunload = null;
-        window.close();
-      });
-      rm.on('caption', (c) => { document.title = `Preferences - ${c}`; });
-      rm.on('show', (x) => D.prf_ui(x));
-      rm.on('prf', ([k, x]) => D.prf[k](x, 1));
-      rm.on('nudge', () => rm.emit('nudge'));
-    });
-  };
-
   const WindowRect = (id, prf) => {
     const r = D.wmCore.cascade(id, prf);
     return D.wm.displayBounds(r).then((b) => D.wmCore.fitToDisplay(r, b));
@@ -147,7 +120,7 @@
 
   D.IPC_Server = function IPCServer(factories) {
     // start IPC server
-    const helpers = { prf: 'prf_bw', dialog: 'dlg_bw', status: 'stw_bw' };
+    const helpers = { dialog: 'dlg_bw', status: 'stw_bw' };
     const pending = {};
     D.ensureHelper = (kind) => {
       if (!factories || !factories[kind]) return Promise.reject(new Error(`Unknown helper: ${kind}`));
@@ -204,17 +177,7 @@
     D.ipc.config.silent = true;
     D.ipc.serve(() => {
       const srv = D.ipc.server;
-      srv.on('prfCreated', (data, socket) => {
-        if (!matches('prf', socket)) return;
-        Object.keys(D.prf).forEach((k) => srv.emit(socket, 'prf', [k, D.prf[k]()]));
-        connected('prf', socket);
-      });
-      srv.on('prfShow', (x) => D.prf_ui(x));
-      srv.on('prfClose', (data, socket) => {
-        if (!matches('prf', socket)) return;
-        D.prf_bw.win.hide();
-        D.ide && D.ide.focusMRUWin();
-      });
+      srv.on('prfShow', (x) => { D.prf_ui(x); D.wm.main().focus(); });
       srv.on('statCreated', (data, socket) => {
         if (!matches('status', socket)) return;
         srv.emit(socket, 'setTheme', D.theme);

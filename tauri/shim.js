@@ -725,20 +725,7 @@
     window.__TAURI__.webviewWindow.getCurrentWebviewWindow().listen('ride-inline-menu-refresh', refreshInlineMenu);
     refreshInlineMenu();
   });
-  if (pageType === 'prf') {
-    window.addEventListener('DOMContentLoaded', () => {
-      const preferencesWindow = window.__TAURI__.webviewWindow.getCurrentWebviewWindow();
-      preferencesWindow.listen('ride-preferences-select-all', () => {
-        const active = document.activeElement;
-        if (active instanceof HTMLTextAreaElement
-          || (active instanceof HTMLInputElement && /^(text|search|url|tel|email|password)$/.test(active.type))) {
-          active.select();
-        } else {
-          document.execCommand('SelectAll');
-        }
-      });
-    });
-  } else if (!pageType || pageType === 'editor') {
+  if (!pageType || pageType === 'editor') {
     window.addEventListener('DOMContentLoaded', () => {
       const sessionWindow = window.__TAURI__.webviewWindow.getCurrentWebviewWindow();
       if (!pageType) {

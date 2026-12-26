@@ -6,7 +6,7 @@
   p {
 		margin: 5px;
   }
-  &>hr {
+  hr {
     margin-top: 5px !important;
   }
 }
@@ -21,3 +21,27 @@
 #wins .row{
 	padding: 3px 5px;
 }
+// Each column is as wide as its widest cell. A message about a field does not widen them.
+#wins_pos {
+	display: grid;
+	grid-template-columns: repeat(4, auto);
+	justify-content: start;
+	column-gap: 10px;
+	.row {
+		display: grid;
+		grid-column: 1 / -1;
+		grid-template-columns: subgrid;
+		align-items: center;
+		margin: 0;
+		&::before, &::after {
+			display: none;
+		}
+	}
+	.prf_fault {
+		grid-column: 1 / -1;
+		width: 0;
+		min-width: 100%;
+		box-sizing: border-box;
+	}
+}
+

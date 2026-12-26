@@ -118,11 +118,7 @@ const Console = console;
     const loc = window.location;
     if (D.el) {
       const qp = nodeRequire('querystring').parse(loc.search.slice(1));
-      if (qp.type === 'prf') {
-        D.ipc.config.appspace = qp.appid;
-        document.body.className += ' floating-window';
-        D.IPC_Prf();
-      } else if (qp.type === 'editor') {
+      if (qp.type === 'editor') {
         D.ipc.config.appspace = qp.appid;
         document.body.className += ' floating-window';
         D.IPC_Client(+qp.winId);
@@ -146,11 +142,6 @@ const Console = console;
           return { id: win.id, win };
         };
         Promise.resolve(D.IPC_Server({
-          prf: (fail) => helper(
-            { minWidth: 790, minHeight: 600 },
-            `${loc}?type=prf&appid=${D.ipc.config.appspace}`,
-            fail,
-          ),
           dialog: (fail) => helper(
             {
               modal: true,
@@ -307,13 +298,20 @@ const Console = console;
           ? $('.ui-dialog:visible').last()
           : $('body'); // modal dialogs take priority
 
-        const $a = $('u:visible', $ctx).map((i, n) => {
+        const targets = ($u) => $u.map((i, n) => {
           const h = n.innerHTML;
           if (h !== c && h !== C) return undefined;
           let $i = $(n).closest(':input,label,a').eq(0);
           if ($i.is('label')) $i = $(`#${$i.attr('for')}`).add($i.find(':input')).not(':disabled').eq(0);
           return $i[0];
         });
+        // Preferences can be open next to other things, some with the same letters. Its letters
+        // count only while it has the focus, and then before those of the menu. As a page, it
+        // covers the connection screen.
+        const page = !I.prf_page.hidden;
+        let $a = $();
+        if (page || I.prf.contains(document.activeElement)) $a = targets($('#prf u:visible', $ctx));
+        if (!$a.length) $a = targets($('u:visible', $ctx).not(page ? '#prf u,#cn u' : '#prf u'));
         if ($a.length > 1) {
           $a.eq(($a.index(':focus') + 1) % $a.length).focus();
         } else if ($a.is(':checkbox')) {

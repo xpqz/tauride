@@ -1,23 +1,26 @@
-#prf_dlg hr{
-  border-top: 1px solid @HR_TOP;
-  border-bottom: 1px solid @HR_BTM;
-}
-#prf_nav {
-  font-family: Roboto;
-  font-size: 14px;
-  font-weight: 600;
-  background-color: @DLG_BOTTOM_BG;
-  a {
-    color: @PRF_NAV_COL;
-    &.sel {
-      cursor: default;
-      border-bottom: 0.5ex solid @PRF_ACT_NAV_COL;
-    }
+#prf, #prf_page {
+  background-color: @DLG_BG_COL;
+  hr {
+    border-top: 1px solid @HR_TOP;
+    border-bottom: 1px solid @HR_BTM;
+  }
+  h1, h2 {
+    color: @LABEL_COL;
   }
 }
-#prf_content {
-  h2 {
-    color: @PRF_NAV_COL;
+.prf_page {
+  background-color: @DLG_BG_COL;
+}
+.prf_fault {
+  color: @PRF_FAULT_COL;
+}
+#prf {
+  input[aria-invalid=true], textarea[aria-invalid=true] {
+    border-color: @PRF_FAULT_COL;
+    outline: 1px solid @PRF_FAULT_COL;
+  }
+  .lm_tab.prf_wrong .lm_title {
+    color: @PRF_FAULT_COL;
   }
 }
 #lyt_kbd{
@@ -136,6 +139,10 @@ input.lyt_g1, input.lyt_g3 {
 
 // PREFS_COLS
 
+#col_note {
+  color: @LABEL_COL;
+}
+
 #col_me {
   background-color: @COL_ME_BG;
   outline: solid @COL_ME_OUTLINE 1px;
@@ -177,7 +184,7 @@ a {
   .lyt_k,.lyt_g0,.lyt_g1,.lyt_g2,.lyt_g3,#lyt_43:before{
     background: #eee;
   }
-  #prf_content select {
+  #prf_print select {
     appearance: none;
     -webkit-appearance: none;
     background: white;

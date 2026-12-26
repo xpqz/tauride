@@ -91,11 +91,45 @@ exports.drag = async (client, from, to, { steps = 20, frame = 'webview', failAft
 exports.frame = (client) => (client.zf ? zfOnly('window geometry')
   : nativeInput(client, 'ui_test_frame', {}));
 
+// Sets the size of the page in the current window, and waits until its panes fill the room for
+// them. The size does not include the frame of the window, which differs between platforms.
+exports.setPageSize = async (client, width, height) => {
+  if (client.zf) await client.page.setViewportSize({ width, height });
+  else {
+    await client.execute(async (w, h) => {
+      const T = window.__TAURI__;
+      await T.window.getCurrentWindow().setSize(new T.dpi.LogicalSize(w, h));
+    }, width, height);
+  }
+  const sizes = () => client.execute(() => ({
+    page: [window.innerWidth, window.innerHeight],
+    panes: [D.ide.gl.width, D.ide.gl.height],
+    room: [I.ide.clientWidth, I.ide.clientHeight],
+  }));
+  const near = (a, b, most) => a.every((x, i) => Math.abs(x - b[i]) <= most);
+  let now;
+  await client.waitUntil(async () => {
+    now = await sizes();
+    // At a fractional scale a window can miss the size asked for by up to 2 px.
+    return near(now.page, [width, height], 2) && near(now.panes, now.room, 1);
+  }, { timeout: 10000, interval: 50, timeoutMsg: 'timeout' }).catch(() => {
+    throw new Error(`the page did not become ${width} x ${height}: ${JSON.stringify(now)}`);
+  });
+};
+
 exports.inWin = function inWin(id, s) {
   const w = D.ide.wins[id];
   s.replace(/<(.+?)>|(.)/g, (_, x, y) => {
     y ? w.insert(y) : D.commands[x] && D.commands[x](w.me);
   });
+};
+// Opens Preferences on a tab, or on the one shown last, and waits for its page.
+exports.openPreferences = async (client, tab) => {
+  await client.execute((x) => { D.prf_ui(x); }, tab);
+  await client.waitUntil(() => client.execute((x) => {
+    const page = document.getElementById(x) || document.querySelector('#prf .lm_item_container:not([style*="display: none"]) > .lm_content > div');
+    return !!page && page.offsetHeight > 0 && document.getElementById('prf').contains(page);
+  }, tab), { timeout: 10000, timeoutMsg: `Preferences did not open${tab ? ` on ${tab}` : ''}` });
 };
 
 exports.sessionLastLines = function sessionLastLines(n) {

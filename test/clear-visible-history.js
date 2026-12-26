@@ -453,25 +453,22 @@ nativeTest('native View clear follows the focused session after its menu is refr
     const se = D.ide.wins[0];
     se.QT(se.me);
   });
-  await runLine(c, "⎕←'first-before-preferences-86'", 'first-before-preferences-86');
+  await runLine(c, "⎕←'first-before-about-86'", 'first-before-about-86');
   await c.execute(() => D.ide.wins[0].loadLine('      first-draft-86'));
-  const beforePreferences = await session(c);
-  t.true(beforePreferences.text.includes('first-before-preferences-86'));
-  await c.execute(() => D.commands.PRF());
+  const beforeAbout = await session(c);
+  t.true(beforeAbout.text.includes('first-before-about-86'));
+  const handles = await c.getWindowHandles();
+  await c.execute(() => D.commands.ABT());
   await c.waitUntil(
-    async () => c.execute(() => !!(D.prf_bw && D.prf_bw.socket)),
-    { timeout: 10000, timeoutMsg: 'First session Preferences did not connect' },
+    async () => (await c.getWindowHandles()).length > handles.length,
+    { timeout: 10000, timeoutMsg: 'About did not open' },
   );
-  const preferences = await c.execute(() => D.prf_bw.win.label);
-  await c.switchToWindow(preferences);
-  await c.waitUntil(
-    async () => c.execute(() => !I.prf_dlg.hidden),
-    { timeout: 10000, timeoutMsg: 'First session Preferences did not open' },
-  );
+  await c.switchToWindow((await c.getWindowHandles()).find((handle) => !handles.includes(handle)));
+  await (await c.$('textarea[readonly]')).waitForExist();
   await focusNativeWindow(c);
   await c.execute(() => window.__TAURI_INTERNALS__.invoke('ui_test_menu_command', { command: 'CVH' }));
   await c.switchToWindow(first);
-  t.deepEqual(await session(c), beforePreferences, 'Preferences focus does not clear the first session');
+  t.deepEqual(await session(c), beforeAbout, 'About focus does not clear the first session');
   await c.switchToWindow(second);
   t.deepEqual(await session(c), secondBefore, 'background session keeps its history and draft');
 });

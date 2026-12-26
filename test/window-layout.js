@@ -212,88 +212,67 @@ async function helperState(c, selector, content, buttons) {
   }, selector, content, buttons);
 }
 
-for (const helper of ['Preferences', 'About']) {
-  tauriTest(`${helper} content and controls follow native resize`, async (t) => {
-    const c = t.context.app.client;
-    const main = await c.getWindowHandle();
-    let label;
-    if (helper === 'Preferences') {
-      await c.execute(() => D.commands.PRF());
-      await c.waitUntil(
-        async () => c.execute(() => !!(D.prf_bw && D.prf_bw.socket)),
-        { timeout: 10000 },
-      );
-      label = await c.execute(() => D.prf_bw.win.label);
-    } else {
-      const before = await c.getWindowHandles();
-      await c.execute(() => D.commands.ABT());
-      await c.waitUntil(
-        async () => (await c.getWindowHandles()).length > before.length,
-        { timeout: 10000 },
-      );
-      label = (await c.getWindowHandles()).find((h) => !before.includes(h));
-    }
-    await c.switchToWindow(label);
-    const root = helper === 'Preferences' ? '#prf_dlg' : '#abt';
-    const field = helper === 'Preferences' ? '#title_inp' : '#abt_ta';
-    const buttons = helper === 'Preferences' ? ['#prf_dlg_ok', '#prf_dlg_cancel'] : ['#abt_copy', '#abt_close'];
-    await (await c.$(root)).waitForDisplayed();
-    if (helper === 'Preferences') {
-      await c.execute(() => document.querySelector('#prf_nav a[href="#title"]')
-        .dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })));
-      await (await c.$(field)).waitForDisplayed();
-    }
-    await c.execute((s) => {
-      const f = document.querySelector(s);
-      f.focus();
-      f.setSelectionRange(1, 4);
-    }, field);
-    const read = () => helperState(c, root, field, buttons);
-    const before = await settled(c, read);
-    // On Linux tao reports a window's outer size as 0x0 until the window
-    // manager configures it. An X11 test display without one (RIDE_TEST_WM
-    // unset) draws no frame, so there the outer size is the viewport size.
-    const unmanaged = process.platform === 'linux' && process.env.DISPLAY && !process.env.RIDE_TEST_WM;
-    const original = unmanaged
-      ? { width: before.width, height: before.height }
-      : await c.getWindowRect();
-    const layouts = [];
-    const sizes = helper === 'Preferences' ? [[820, 640], [1100, 800]] : [[700, 540], [950, 700]];
-    for (const [width, height] of [...sizes, [original.width, original.height]]) {
-      await c.setWindowRect(null, null, width, height);
-      const current = await settled(c, read);
-      t.deepEqual(
-        [current.value, current.start, current.end],
-        [before.value, before.start, before.end],
-        'Helper retains text and selection',
-      );
-      t.true(
-        Math.abs(current.root.width - current.width) <= 2
-          && Math.abs(current.root.height - current.height) <= 2,
-        'Helper fills the native viewport',
-      );
-      for (const r of [current.field, ...current.buttons]) {
-        t.true(
-          r.width > 20 && r.height > 10 && r.x >= -2 && r.y >= -2
-          && r.right <= current.width + 2 && r.bottom <= current.height + 2,
-          'Text and action controls remain usable inside viewport',
-        );
-      }
-      layouts.push(current);
-    }
-    t.true(
-      layouts[1].width > layouts[0].width + 100 && layouts[1].height > layouts[0].height + 80,
-      'Helper native viewport actually resized',
+tauriTest('About content and controls follow native resize', async (t) => {
+  const c = t.context.app.client;
+  const main = await c.getWindowHandle();
+  const handles = await c.getWindowHandles();
+  await c.execute(() => D.commands.ABT());
+  await c.waitUntil(
+    async () => (await c.getWindowHandles()).length > handles.length,
+    { timeout: 10000 },
+  );
+  const label = (await c.getWindowHandles()).find((h) => !handles.includes(h));
+  await c.switchToWindow(label);
+  const field = '#abt_ta';
+  const buttons = ['#abt_copy', '#abt_close'];
+  await (await c.$('#abt')).waitForDisplayed();
+  await c.execute((s) => {
+    const f = document.querySelector(s);
+    f.focus();
+    f.setSelectionRange(1, 4);
+  }, field);
+  const read = () => helperState(c, '#abt', field, buttons);
+  const before = await settled(c, read);
+  // On Linux tao reports a window's outer size as 0x0 until the window
+  // manager configures it. An X11 test display without one (RIDE_TEST_WM
+  // unset) draws no frame, so there the outer size is the viewport size.
+  const unmanaged = process.platform === 'linux' && process.env.DISPLAY && !process.env.RIDE_TEST_WM;
+  const original = unmanaged
+    ? { width: before.width, height: before.height }
+    : await c.getWindowRect();
+  const layouts = [];
+  for (const [width, height] of [[700, 540], [950, 700], [original.width, original.height]]) {
+    await c.setWindowRect(null, null, width, height);
+    const current = await settled(c, read);
+    t.deepEqual(
+      [current.value, current.start, current.end],
+      [before.value, before.start, before.end],
+      'About retains text and selection',
     );
-    t.is(layouts[2].width, before.width, 'Helper restores viewport width');
-    t.is(layouts[2].height, before.height, 'Helper restores viewport height');
-    if (helper === 'About') {
-      t.true(layouts[1].field.width > layouts[0].field.width + 100
-      && layouts[1].field.height > layouts[0].field.height + 80, 'Diagnostic text expands with viewport');
+    t.true(
+      Math.abs(current.root.width - current.width) <= 2
+        && Math.abs(current.root.height - current.height) <= 2,
+      'About fills the native viewport',
+    );
+    for (const r of [current.field, ...current.buttons]) {
+      t.true(
+        r.width > 20 && r.height > 10 && r.x >= -2 && r.y >= -2
+        && r.right <= current.width + 2 && r.bottom <= current.height + 2,
+        'Text and action controls remain usable inside viewport',
+      );
     }
-    await (await c.$(buttons[1])).click();
-    if (helper === 'Preferences') { await c.waitUntil(async () => c.execute(async () => !(await window.__TAURI__.window.getCurrentWindow().isVisible())), { timeout: 10000 }); } else await c.waitUntil(async () => !(await c.getWindowHandles()).includes(label), { timeout: 10000 });
-    await c.switchToWindow(main);
-    fits(t, await settled(c, () => state(c, [0])));
-  });
-}
+    layouts.push(current);
+  }
+  t.true(
+    layouts[1].width > layouts[0].width + 100 && layouts[1].height > layouts[0].height + 80,
+    'About native viewport actually resized',
+  );
+  t.is(layouts[2].width, before.width, 'About restores viewport width');
+  t.is(layouts[2].height, before.height, 'About restores viewport height');
+  t.true(layouts[1].field.width > layouts[0].field.width + 100
+    && layouts[1].field.height > layouts[0].field.height + 80, 'Diagnostic text expands with viewport');
+  await (await c.$(buttons[1])).click();
+  await c.waitUntil(async () => !(await c.getWindowHandles()).includes(label), { timeout: 10000 });
+  await c.switchToWindow(main);
+  fits(t, await settled(c, () => state(c, [0])));
+});

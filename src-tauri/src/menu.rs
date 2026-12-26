@@ -300,10 +300,6 @@ pub fn on_event<R: Runtime>(app: &tauri::AppHandle<R>, id: &str) {
                             let _ = window.emit_to(window.label(), "ride-diagnostic-menu", command);
                             return;
                         }
-                        if command == "SA" && url.query_pairs().any(|(key, value)| key == "type" && value == "prf") {
-                            let _ = window.emit_to(window.label(), "ride-preferences-select-all", ());
-                            return;
-                        }
                     }
                 }
             }
@@ -355,11 +351,11 @@ mod tests {
 
     #[test]
     fn helpers_release_contextual_accelerators_but_preserve_diagnostic_find() {
-        let preferences = tauri::Url::parse("http://tauri.localhost/index.html?type=prf").unwrap();
+        let other = tauri::Url::parse("http://tauri.localhost/index.html?type=other").unwrap();
         let diagnostic = tauri::Url::parse("http://tauri.localhost/about.html").unwrap();
         let session = tauri::Url::parse("http://tauri.localhost/index.html?type=editor").unwrap();
         for command in ["FX", "SI", "SC", "RP", "QCP", "TGC", "RD"] {
-            assert!(!allow_edit_accelerator(command, &preferences));
+            assert!(!allow_edit_accelerator(command, &other));
             assert_eq!(allow_edit_accelerator(command, &diagnostic), command == "SC");
             assert!(allow_edit_accelerator(command, &session));
         }
@@ -370,7 +366,7 @@ mod tests {
         let commands: Vec<_> = ["FX", "SI", "SC", "RP", "QCP", "TGC", "RD", "IT", "AGC", "AGO", "TTB"]
             .into_iter().chain(INLINE_INSPECTIONS.iter().copied()).chain(OUTPUT_COMMANDS.iter().copied())
             .chain(INTEGRATION_COMMANDS.iter().copied()).collect();
-        for page in ["http://tauri.localhost/index.html?type=prf", "http://tauri.localhost/about.html",
+        for page in ["http://tauri.localhost/index.html?type=other", "http://tauri.localhost/about.html",
             "http://tauri.localhost/log.html", "http://tauri.localhost/index.html?type=editor&winId=12"] {
             let url = tauri::Url::parse(page).unwrap();
             let item = |command: &str| Item {
@@ -397,7 +393,7 @@ mod tests {
             "http://tauri.localhost/index.html?type=editor&winId=12"] {
             assert!(is_session_page(&tauri::Url::parse(url).unwrap()));
         }
-        for url in ["http://tauri.localhost/index.html?type=prf", "http://tauri.localhost/about.html",
+        for url in ["http://tauri.localhost/index.html?type=other", "http://tauri.localhost/about.html",
             "http://tauri.localhost/log.html", "http://tauri.localhost/status.html",
             "http://tauri.localhost/dialog.html"] {
             assert!(!is_session_page(&tauri::Url::parse(url).unwrap()));
@@ -459,7 +455,7 @@ mod tests {
         assert!(silex_click_allowed(Some(&url("http://tauri.localhost/index.html"))));
         assert!(silex_click_allowed(Some(&url("http://tauri.localhost/index.html?type=editor&id=12"))));
         assert!(!silex_click_allowed(Some(&url("http://tauri.localhost/about.html"))));
-        assert!(!silex_click_allowed(Some(&url("http://tauri.localhost/index.html?type=prf"))));
+        assert!(!silex_click_allowed(Some(&url("http://tauri.localhost/index.html?type=other"))));
         assert!(!silex_click_allowed(None));
     }
 
@@ -469,7 +465,7 @@ mod tests {
             "http://tauri.localhost/index.html?type=editor&id=12"] {
             assert!(is_session_page(&tauri::Url::parse(page).unwrap()), "{page}");
         }
-        for page in ["http://tauri.localhost/index.html?type=prf", "http://tauri.localhost/about.html",
+        for page in ["http://tauri.localhost/about.html",
             "http://tauri.localhost/log.html", "http://tauri.localhost/status.html",
             "http://tauri.localhost/dialog.html", "http://tauri.localhost/index.html?type=other"] {
             assert!(!is_session_page(&tauri::Url::parse(page).unwrap()), "{page}");

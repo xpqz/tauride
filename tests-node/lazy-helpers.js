@@ -15,41 +15,6 @@ function gate() {
   return { promise, resolve, reject };
 }
 
-function preferences() {
-  const ready = gate();
-  const emitted = [];
-  const shown = [];
-  const D = {
-    el: {},
-    ipc: { server: { emit: (...args) => emitted.push(args) } },
-    ensureHelper: (kind) => {
-      assert.equal(kind, 'prf');
-      D.prf_bw = { socket: 'preferences', win: { show: () => shown.push('preferences') } };
-      return ready.promise;
-    },
-  };
-  const $ = () => ({});
-  $.err = (error) => { throw new Error(error); };
-  const context = vm.createContext({ D, I: {}, $ });
-  vm.runInContext(source('src/prf_ui.js'), context);
-  return {
-    D, ready, emitted, shown,
-  };
-}
-
-test('Preferences first use waits for its IPC handshake and keeps its requested tab', async () => {
-  const {
-    D, ready, emitted, shown,
-  } = preferences();
-  D.prf_ui('shc');
-  assert.deepEqual(emitted, []);
-  assert.deepEqual(shown, []);
-  ready.resolve(D.prf_bw);
-  await tick();
-  assert.deepEqual(emitted, [['preferences', 'show', 'shc']]);
-  assert.deepEqual(shown, ['preferences']);
-});
-
 function dialogs() {
   const ready = gate();
   const emitted = [];
@@ -226,7 +191,7 @@ function ipcServer() {
   vm.runInNewContext(source('src/ipc.js'), {
     D, Date, console, setTimeout, clearTimeout,
   });
-  const factories = Object.fromEntries(['prf', 'dialog', 'status'].map((kind) => [kind, () => {
+  const factories = Object.fromEntries(['dialog', 'status'].map((kind) => [kind, () => {
     creations.push(kind);
     const ready = gate();
     pending.push(ready);
@@ -252,23 +217,37 @@ test('IPC helper creation is shared and waits for matching client registration',
   } = ipcServer();
   assert.deepEqual(creations, []);
   assert.equal(typeof D.ensureHelper, 'function');
-  const first = D.ensureHelper('prf');
-  const second = D.ensureHelper('prf');
-  assert.deepEqual(creations, ['prf']);
+  const first = D.ensureHelper('dialog');
+  const second = D.ensureHelper('dialog');
+  assert.deepEqual(creations, ['dialog']);
   pending[0].resolve();
   await tick();
   let settled = false;
   first.then(() => { settled = true; });
   await tick();
   assert.equal(settled, false);
-  const socket = { label: 'prf-1' };
-  handlers.prfCreated(null, socket);
+  const socket = { label: 'dialog-1' };
+  handlers.dialogCreated(null, socket);
   await Promise.all([first, second]);
-  assert.equal(D.prf_bw.socket, socket);
-  assert.deepEqual(
-    emitted.filter(([, name]) => name === 'prf').map(([, , [key, value]]) => [key, value]),
-    [['title', 'current title'], ['statusWindow', 0]],
-  );
+  assert.equal(D.dlg_bw.socket, socket);
+  assert.deepEqual(emitted, [[socket, 'setTheme', 'dark']]);
+});
+
+test('Preferences asked for in a floating window opens in the session window, which gets the focus', () => {
+  const sent = [];
+  const floating = {
+    ide: { floating: 1 },
+    ipc: { of: { ride_master: { emit: (...args) => sent.push(args) } } },
+  };
+  vm.runInNewContext(source('src/prf_ui.js'), { D: floating });
+  floating.prf_ui('shc');
+  assert.deepEqual(sent, [['prfShow', 'shc']]);
+  const { D, handlers } = ipcServer();
+  const calls = [];
+  D.prf_ui = (tab) => calls.push(['open', tab]);
+  D.wm = { main: () => ({ focus: () => calls.push(['focus']) }) };
+  handlers.prfShow('shc');
+  assert.deepEqual(calls, [['open', 'shc'], ['focus']]);
 });
 
 test('helper creation failures reject and a later call retries', async () => {
