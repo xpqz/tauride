@@ -87,6 +87,18 @@ D.Ribbon = function Ribbon(hooks) {
     window.removeEventListener('keydown', onKey, true);
     window.removeEventListener('mousedown', onDown, true);
   };
+  // Puts the fold-out below the ribbon, at the left edge of its group if there is room for it.
+  const place = () => {
+    const f = I.rbn_fold;
+    const { bottom } = I.rbn.getBoundingClientRect();
+    f.style.top = `${bottom}px`;
+    f.style.maxHeight = `${window.innerHeight - bottom - 10}px`;
+    // Measured at the left edge, as the labels wrap where there is less room.
+    f.style.left = '0';
+    const width = Math.ceil(f.getBoundingClientRect().width);
+    const { left } = unfolded.dom.getBoundingClientRect();
+    f.style.left = `${Math.max(0, Math.min(left, window.innerWidth - width))}px`;
+  };
   const unfold = (g) => {
     this.fold();
     hooks.closeTip();
@@ -99,14 +111,7 @@ D.Ribbon = function Ribbon(hooks) {
     f.hidden = false;
     f.scrollTop = 0;
     f.scrollLeft = 0;
-    const { bottom } = I.rbn.getBoundingClientRect();
-    f.style.top = `${bottom}px`;
-    f.style.maxHeight = `${window.innerHeight - bottom - 10}px`;
-    // Measured at the left edge, as the labels wrap where there is less room.
-    f.style.left = '0';
-    const width = Math.ceil(f.getBoundingClientRect().width);
-    const { left } = g.dom.getBoundingClientRect();
-    f.style.left = `${Math.max(0, Math.min(left, window.innerWidth - width))}px`;
+    place();
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('mousedown', onDown, true);
   };
@@ -147,11 +152,19 @@ D.Ribbon = function Ribbon(hooks) {
   this.limit = (height) => {
     I.rbn.style.setProperty('--max-height', `${Math.max(0, height)}px`);
   };
-  // Shows as much of each group as there is room for.
+  // What decides the items in the fold-out of a group.
+  const shape = (g) => g && `${rows} ${g.level}`;
+  const inView = (g) => {
+    const { left, right } = g.dom.getBoundingClientRect();
+    return right > 0 && left < window.innerWidth;
+  };
+  // Shows as much of each group as there is room for. The panes are laid out again for reasons that
+  // leave the groups as they are, so a fold-out only closes when its group shows other items or is
+  // out of view.
   this.fit = () => {
-    this.fold();
+    const before = shape(unfolded);
     stopScrolling();
-    if (!I.rbn.offsetWidth) return;
+    if (!I.rbn.offsetWidth) { this.fold(); return; }
     const widths = () => shown.map((g) => g.dom.getBoundingClientRect().width);
     const sizes = shown.map((g) => g.buttons.length);
     const show = (width) => {
@@ -169,6 +182,8 @@ D.Ribbon = function Ribbon(hooks) {
     scrollBar() && show(width - scrollBar());
     widths().forEach((w, i) => { shown[i].width = w; });
     showEnds();
+    if (!unfolded) return;
+    if (shape(unfolded) === before && inView(unfolded)) place(); else this.fold();
   };
   // Makes the groups from the items that the interpreter supports.
   const make = () => {

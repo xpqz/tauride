@@ -49,7 +49,7 @@ const groups = (c) => c.execute(() => [...I.rbn.querySelectorAll('.rbn_group')].
   right: g.getBoundingClientRect().right,
 })));
 
-// Describes the ribbon anew, and waits for the panes to follow its height, which closes a fold-out.
+// Describes the ribbon anew, which closes a fold-out, and waits for the panes to follow its height.
 const describe = async (c, ...lines) => {
   await c.execute((s) => { D.prf.ribbonItems(s); }, lines.join('\n'));
   await settled(c);
@@ -458,6 +458,71 @@ test('the π in the label of ○ is italic, and the rest of the label is not', a
     const parts = [...label.children].map((e) => [e.textContent, style(e)]);
     return [label.textContent, style(label), parts];
   }), ['π ×', 'normal', [['π', 'italic']]]);
+});
+
+// The fold-out, and whether it is right below the ribbon and in the window.
+const foldOut = (c) => c.execute(() => {
+  const f = I.rbn_fold.getBoundingClientRect();
+  const { bottom } = I.rbn.getBoundingClientRect();
+  return {
+    open: !I.rbn_fold.hidden,
+    items: [...I.rbn_fold.querySelectorAll('.rbn_item')].map((b) => b.dataset.text).join(''),
+    placed: Math.abs(f.top - bottom) <= 1 && f.bottom <= window.innerHeight,
+  };
+});
+
+test('a fold-out stays open when the status bar is hidden or shown', async (t) => {
+  const c = t.context.app.client;
+  await useRibbon(c);
+  await foldedOut(c, 'Iteration');
+  const before = await foldOut(c);
+  for (const shown of [false, true]) {
+    await command(c, 'SBR');
+    // The panes end where the status bar starts once they are laid out again.
+    await c.waitUntil(() => c.execute((on) => {
+      const { bottom } = I.ide.getBoundingClientRect();
+      const height = I.sb.offsetHeight;
+      return (height > 0) === on && Math.abs(window.innerHeight - height - bottom) <= 1;
+    }, shown), { timeout, timeoutMsg: 'the panes did not follow the status bar' });
+    t.deepEqual(await foldOut(c), before);
+  }
+});
+
+test('a fold-out stays open in a window of another height', async (t) => {
+  const c = t.context.app.client;
+  await useRibbon(c);
+  await setWidth(c, 1000);
+  await foldedOut(c, 'Iteration');
+  const before = await foldOut(c);
+  await setWidth(c, 1000, 300);
+  t.deepEqual(await foldOut(c), before);
+});
+
+test('a fold-out closes when its group shows other items', async (t) => {
+  const c = t.context.app.client;
+  await useRibbon(c);
+  await setWidth(c, 1000);
+  await foldedOut(c, 'Arithmetic');
+  await setWidth(c, 500);
+  t.true(await folded(c));
+});
+
+test('a fold-out closes when its group is no longer in view', async (t) => {
+  const c = t.context.app.client;
+  await useRibbon(c);
+  await setWidth(c, 500);
+  const levels = async () => (await groups(c)).map((g) => g.level);
+  const before = await levels();
+  // The last group that is whole in the window.
+  const { name, left } = await c.execute(() => [...I.rbn.querySelectorAll('.rbn_group')]
+    .map((g) => {
+      const r = g.getBoundingClientRect();
+      return { name: g.dataset.name, left: Math.floor(r.left), right: r.right };
+    }).filter((g) => g.right < I.rbn_right.getBoundingClientRect().left).pop());
+  await foldedOut(c, name);
+  await setWidth(c, left - 5);
+  t.deepEqual(await levels(), before);
+  t.true(await folded(c));
 });
 
 test('choosing an item in a fold-out types it and closes the fold-out', async (t) => {
