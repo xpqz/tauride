@@ -1,7 +1,7 @@
 const test = require('ava');
 const { Key } = require('webdriverio');
 const {
-  tfw, keys, click, clickAt, drag, setFieldValue, openPreferences, setPageSize,
+  tfw, keys, click, clickAt, drag, parkPointer, setFieldValue, openPreferences, setPageSize,
 } = require('./_utils');
 const { target, tauriOnly } = require('./_target');
 
@@ -659,6 +659,8 @@ test('Preferences fits a small window, where the tabs that have no room are in a
     return [r.left >= 0, r.top >= 0, r.right <= window.innerWidth, r.bottom <= window.innerHeight];
   });
   t.deepEqual(box, [true, true, true, true]);
+  // A tooltip of the language bar would take the click.
+  await parkPointer(c);
   await click(c, await c.$('#prf .lm_tabdropdown'));
   await becomes(c, () => document.querySelector('#prf .lm_tabdropdown_list').offsetHeight > 0, true);
   const item = await c.execute(() => {
