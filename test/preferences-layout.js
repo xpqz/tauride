@@ -62,10 +62,16 @@ const TABS = {
   col: ['col_fnt_rst', 'col_scm', 'col_me'],
   title: ['title_rst'],
   pmenu: ['pmenu_rst', 'pmenu_ta_wr'],
+  pribbon: ['pribbon_rst', 'pribbon_rows', 'pribbon_ta_wr'],
   wins: ['wins_dce'],
 };
 const RESETS = {
-  lyt: 'lyt_rst', shc: 'shc_rst_all', col: 'col_fnt_rst', title: 'title_rst', pmenu: 'pmenu_rst',
+  lyt: 'lyt_rst',
+  shc: 'shc_rst_all',
+  col: 'col_fnt_rst',
+  title: 'title_rst',
+  pmenu: 'pmenu_rst',
+  pribbon: 'pribbon_rst',
 };
 const middle = (b) => (b.top + b.bottom) / 2;
 

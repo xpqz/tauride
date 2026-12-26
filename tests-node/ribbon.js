@@ -1,7 +1,8 @@
 // npm run test:unit
-// The ribbon's content and the decisions behind its display (src/ribbon_core.js), and the
-// command, preference and menu item that choose it over the language bar.
-// test/ribbon.js covers the ribbon in the running app.
+// The description of the ribbon, by default (src/prf.js) and as a syntax, the decisions behind its
+// display (src/ribbon_core.js), and the command, preference and menu item that choose it over the
+// language bar. test/ribbon.js covers the ribbon in the running app, and
+// test/ribbon-preferences.js its tab in Preferences.
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const test = require('node:test');
@@ -15,16 +16,15 @@ const core = () => require(path.join(root, 'src/ribbon_core.js'));
 const { D: bundled } = loadFrontend({ files: ['src/lb.js'] });
 const { order, tips } = bundled.lb;
 
-// One item per line, as the ribbon shows it: the label left of the glyph, the glyph, the label
-// right of it. A function has its dyadic meaning on the left and its monadic meaning on the
-// right; an operator or a piece of syntax has its label on the right. Secondary items follow --.
+// The ribbon by default, one item per line: the label left of the glyph, the glyph, the label right
+// of it. A function has its dyadic meaning on the left and its monadic meaning on the right; an
+// operator or a piece of syntax has its label on the right.
 const CONTENT = {
   Arithmetic: `
     Plus · + · Conj
     Minus · - · Neg
     Times · × · Sign
     Divide · ÷ · Recip
-    --
     Mod · | · Abs
     Max · ⌈ · Ceil
     Min · ⌊ · Floor
@@ -36,7 +36,6 @@ const CONTENT = {
     Log · ⍟ · Ln
     Binom · ! · Fact
     Deal · ? · Roll
-    --
     Decode · ⊥ ·
     Encode · ⊤ ·
     · ⍉ · Transp
@@ -44,11 +43,10 @@ const CONTENT = {
     Mat mult · +.× ·
     Root · *∘÷⍨ ·`,
   Logic: `
-    · ~ · NOT
     AND · ∧ ·
     OR · ∨ ·
     XOR · ≠ ·
-    --
+    · ~ · NOT
     NAND · ⍲ ·
     NOR · ⍱ ·
     XNOR · = ·
@@ -57,11 +55,10 @@ const CONTENT = {
     NIMPLY · > ·
     CNIMPLY · < ·`,
   Comparison: `
-    Less · < ·
-    Greater · > ·
     Equal · = ·
     Not Eq · ≠ ·
-    --
+    Less · < ·
+    Greater · > ·
     Match · ≡ ·
     Not match · ≢ ·
     Less or eq · ≤ ·
@@ -71,7 +68,6 @@ const CONTENT = {
     Catenate · , · Ravel
     Take · ↑ · Mix
     Drop · ↓ · Split
-    --
     · ≢ · Tally
     Cat first · ⍪ · Table
     · ∊ · Enlist
@@ -82,42 +78,40 @@ const CONTENT = {
     Part encl · ⊂ · Enclose
     Partition · ⊆ · Nest`,
   Selection: `
-    Index · ⌷ ·
     Pick · ⊃ · First
+    Index · ⌷ ·
     Replicate · / ·
     Repl first · ⌿ ·
-    --
     Expand · \\ ·
     Exp first · ⍀ ·
     Left · ⊣ · Same
     Right · ⊢ · Same
     Index · [;] ·`,
   Sets: `
-    Without · ~ ·
-    Intersect · ∩ ·
     Union · ∪ · Unique
-    · ≠ · Uniq mask`,
+    Intersect · ∩ ·
+    Without · ~ ·
+    · ≠ · Uniq mask
+    Sym diff · (∪~∩) ·`,
   'Search & Order': `
     Index of · ⍳ · Indices
     Member · ∊ ·
     Interval · ⍸ · Where
     Find · ⍷ ·
-    --
     Grades up · ⍋ · Grade up
     Grades down · ⍒ · Grade down
     Sorts up · ⊂⍤⍋⍛⌷ · Sort up
     Sorts down · ⊂⍤⍒⍛⌷ · Sort down`,
   Combinators: `
-    · ⍤ · Atop
     · ⍥ · Over
+    · ⍤ · Atop
     · ∘ · Beside
     · ⍛ · Behind`,
   'Function Application': `
-    · ∘ · Bind
     · ⍨ · Const/Commute
+    · ∘ · Bind
     · / · Reduce
     · ⌿ · Reduce first
-    --
     · \\ · Scan
     · ⍀ · Scan first
     · @ · At
@@ -125,11 +119,10 @@ const CONTENT = {
     · ⍠ · Variant
     · ⌶ · I-beam`,
   Iteration: `
+    · ⍣ · Power
     · ¨ · Each
     · ⍤ · Rank
-    · ⍣ · Power
     · . · Inner prod
-    --
     · ⌸ · Key
     · ⌺ · Stencil
     · ∘. · Outer prod
@@ -139,7 +132,6 @@ const CONTENT = {
     · ⍝ · Comment
     · ⎕ · Eval input/stdout
     · ⍞ · stdin/stderr
-    --
     · ⍎ · Execute
     · → · Branch
     · : · Label
@@ -151,7 +143,6 @@ const CONTENT = {
     · ¯ · Negative
     · ⍬ · Empty num vec
     · ⍕ · Format
-    --
     · ⌷ · Materialise
     · '' · Char vec
     · [⋄] · High-rank
@@ -162,7 +153,6 @@ const CONTENT = {
     · ⍺ · Left arg
     · ⍵ · Right arg
     · : · Guard
-    --
     · ∇ · Recur fn
     · ⍺⍺ · Left op
     · ⍵⍵ · Right op
@@ -180,59 +170,225 @@ const TILES = `
   Selection · ⊃ · Select
   Sets · ∪ · Sets
   Search & Order · ⍳ · Order
-  Combinators · ∘ · Comb
+  Combinators · ⍥ · Comb
   Function Application · ⍨ · Func
   Iteration · ⍣ · Iter
   Execution · ⋄ · Exec
   Values · ← · Vals
   Dfns & Dops · {} · Dfns`;
 
-const glyphs = () => core().tabs[0].groups;
-const group = (name) => glyphs().find((g) => g.name === name);
-const itemsOf = (g) => [...g.primary, ...g.secondary];
+// The commands, the preferences and the default menu, over the stand-in DOM.
+function commands() {
+  const dom = createJQuery();
+  const $ = Object.assign(dom.$, { extend: Object.assign, err: () => {} });
+  const timers = [];
+  // electron: false keeps km.js off os-locale; the Tauri shim (window.__RIDE__) stays.
+  const { D } = loadFrontend({
+    electron: false,
+    files: [
+      'src/cmds.js', 'src/prf_core.js', 'src/menu_dsl.js', 'src/prf.js', 'src/prf_menu.js',
+      'src/kbds.js', 'src/prf_shc_core.js', 'src/prf_shc.js', 'src/km.js', 'src/menu.js',
+    ],
+    extra: {
+      $, document: dom.document, J: {}, setTimeout: (fn) => timers.push(fn),
+    },
+  });
+  timers.forEach((fn) => fn());
+  return { D, dom };
+}
+
+const description = () => commands().D.prf.ribbonItems.getDefault();
+const groups = () => core().parse(description());
+const group = (name) => groups().find((g) => g.name === name);
+const ROWS = 4; // by default
+const arranged = (name) => core().arrange(group(name), ROWS);
 const texts = (items) => items.map((x) => x.text);
-const shown = (items) => items.map((x) => `${x.left || ''} · ${x.text} · ${x.right || ''}`.trim());
+const shown = (items) => items.map((x) => `${x.left} · ${x.text} · ${x.right}`.trim());
 const listed = (s) => s.split('\n').map((x) => x.trim()).filter(Boolean);
 
-test('the ribbon has one tab, for glyphs', () => {
-  assert.deepEqual(core().tabs.map((t) => t.name), ['Glyphs']);
-});
-
 test('the groups are in order of priority', () => {
-  assert.deepEqual(glyphs().map((g) => g.name), Object.keys(CONTENT));
+  assert.deepEqual(groups().map((g) => g.name), Object.keys(CONTENT));
 });
 
 Object.entries(CONTENT).forEach(([name, content]) => {
-  test(`${name} has its primary and secondary items, with each label on its side`, () => {
-    const lines = listed(content);
-    const split = lines.includes('--') ? lines.indexOf('--') : lines.length;
-    assert.deepEqual(shown(group(name).primary), lines.slice(0, split));
-    assert.deepEqual(shown(group(name).secondary), lines.slice(split + 1));
+  test(`${name} has its items in order, with each label on its side`, () => {
+    assert.deepEqual(shown(group(name).items), listed(content));
   });
 });
 
 test('each group has an icon and a short name', () => {
-  assert.deepEqual(glyphs().map((g) => `${g.name} · ${g.icon} · ${g.short}`), listed(TILES));
+  assert.deepEqual(
+    groups().map((g) => `${g.name} · ${core().arrange(g, ROWS).icon} · ${g.short}`),
+    listed(TILES),
+  );
 });
 
-test('the icon of a group is one of its items', () => {
-  glyphs().forEach((g) => assert.ok(texts(itemsOf(g)).includes(g.icon), g.name));
+// parse(description): the groups that a description lists
+
+const parsed = (...lines) => core().parse(lines.join('\n'));
+const onlyItem = (line) => {
+  const [{ items }] = parsed('Mine', line);
+  assert.equal(items.length, 1);
+  return items[0];
+};
+
+test('a line that starts in the first column starts a group', () => {
+  assert.deepEqual(parsed('One', '  a  +  b', 'Two', '  c  -  d', '  e  ×  f').map((g) => [g.name, texts(g.items)]), [
+    ['One', ['+']], ['Two', ['-', '×']],
+  ]);
 });
 
-test('the primary items of a group fit the four rows of the ribbon', () => {
-  glyphs().forEach((g) => assert.ok(g.primary.length >= 1 && g.primary.length <= 4, g.name));
+test('the short name of a group leaves out what is in brackets', () => {
+  const names = (line) => { const [g] = parsed(line); return [g.name, g.short]; };
+  assert.deepEqual(names('Func[tion Application]'), ['Function Application', 'Func']);
+  assert.deepEqual(names('[Search & ]Order'), ['Search & Order', 'Order']);
+  assert.deepEqual(names('Val[ue]s'), ['Values', 'Vals']);
+  assert.deepEqual(names('Logic'), ['Logic', 'Logic']);
+});
+
+test('the name of a group can have an icon after it', () => {
+  const icon = (line) => { const [g] = parsed(line); return [g.name, g.short, g.icon]; };
+  assert.deepEqual(icon('Func[tion Application]  ⍨'), ['Function Application', 'Func', '⍨']);
+  assert.deepEqual(icon('Axis     []  '), ['Axis', 'Axis', '[]']);
+  assert.deepEqual(icon('My phrases  +.×'), ['My phrases', 'My phrases', '+.×']);
+  assert.deepEqual(icon('My phrases'), ['My phrases', 'My phrases', '']);
+});
+
+test('an item has a label on the left, the text to type and a label on the right', () => {
+  assert.deepEqual(onlyItem('  Mat div  ⌹  Mat inv'), { left: 'Mat div', text: '⌹', right: 'Mat inv' });
+});
+
+test('_ stands for a label that is missing', () => {
+  assert.deepEqual(onlyItem('  _  ⍨  Commute'), { left: '', text: '⍨', right: 'Commute' });
+  assert.deepEqual(onlyItem('  GCD  ∨  _'), { left: 'GCD', text: '∨', right: '' });
+  assert.deepEqual(onlyItem('  _  ┌  _'), { left: '', text: '┌', right: '' });
+});
+
+test('more spaces than two can line up the parts', () => {
+  assert.deepEqual(onlyItem('    Not Eq      ≠        Uniq mask   '), { left: 'Not Eq', text: '≠', right: 'Uniq mask' });
+});
+
+test('the text to type can have several spaces in a row', () => {
+  assert.equal(onlyItem("  _  {⍵,'  '}  Pad").text, "{⍵,'  '}");
+  assert.equal(onlyItem("  a  '   '   'x  y'  b").text, "'   '   'x  y'");
+});
+
+test('# in the first column starts a comment, and is an item elsewhere', () => {
+  assert.deepEqual(parsed('# One', 'Mine', '#  a  +  b', '  _  #  Root', '  _  ##  Parent').map((g) => [g.name, texts(g.items)]), [
+    ['Mine', ['#', '##']],
+  ]);
+});
+
+test('empty lines are skipped', () => {
+  assert.deepEqual(texts(parsed('', 'Mine', '', '  a  +  b', '   ', '  c  -  d', '')[0].items), ['+', '-']);
+});
+
+// validate(description): null, or { msg, from, to } with the offsets of the line at fault
+
+test('a description that follows the syntax is valid', () => {
+  assert.equal(core().validate(description()), null);
+  assert.equal(core().validate('Mine\n  _  +  _'), null);
+});
+
+['  _  ┌', '  ┌', '  _ ┌ Corner', '  Corner  ┌ _'].forEach((line) => {
+  test(`an item without three parts, "${line}", is reported with its line`, () => {
+    const before = '# Mine\n\nMine\n  a  +  b\n';
+    const { msg, from, to } = core().validate(`${before}${line}\n  c  -  d`);
+    assert.match(msg, /^Line 5\b.*two or more spaces/s);
+    assert.deepEqual([from, to], [before.length, before.length + line.length]);
+  });
+});
+
+test('a line in the first column with more than a name and an icon is reported with its line', () => {
+  const { msg, from, to } = core().validate('Mine  +\n  a  +  b\nc  -  d\n  e  ×  f');
+  assert.match(msg, /^Line 3\b.*icon/s);
+  assert.deepEqual([from, to], [18, 25]);
+});
+
+test('an item before the first group is reported with its line', () => {
+  const { msg, from, to } = core().validate('# Mine\n  a  +  b\nMine\n  c  -  d');
+  assert.match(msg, /^Line 2\b.*group/s);
+  assert.deepEqual([from, to], [7, 16]);
+});
+
+test('the first of several lines at fault is the one reported', () => {
+  assert.match(core().validate('Mine\n  a  +  b\n  c\n  d').msg, /^Line 3\b/);
+});
+
+test('a description without items is not valid', () => {
+  ['', '# Mine', 'Mine\nYours'].forEach((text) => {
+    assert.match(core().validate(text).msg, /item/, JSON.stringify(text));
+  });
+});
+
+// arrange(group, rows): what the ribbon shows of a group at its different widths
+
+const mine = (rows, ...items) => core()
+  .arrange(parsed('Mine', ...items.map((x) => `  _  ${x}  _`))[0], rows);
+
+test('the primary items of a group are its first, as many as the ribbon has rows', () => {
+  const split = (rows) => {
+    const g = mine(rows, 'a', 'b', 'c', 'd', 'e', 'f');
+    return [texts(g.primary).join(''), texts(g.secondary).join('')];
+  };
+  assert.deepEqual(split(4), ['abcd', 'ef']);
+  assert.deepEqual(split(1), ['a', 'bcdef']);
+  assert.deepEqual(split(10), ['abcdef', '']);
+  assert.deepEqual(split(0), ['', 'abcdef']);
+});
+
+test('the icon of a group is the one it names, as it is', () => {
+  const icon = (line) => core().arrange(parsed(line, '  _  (+⌿÷≢)  _')[0], ROWS).icon;
+  assert.equal(icon('Mine  ⌀'), '⌀');
+  assert.equal(icon('Mine  +.×'), '+.×');
+});
+
+test('a group that names no icon has its first item for one, cut to two characters', () => {
+  assert.equal(mine(ROWS, '⍺', '⍵').icon, '⍺');
+  assert.equal(mine(ROWS, '{}', '⍵').icon, '{}');
+  assert.equal(mine(ROWS, '{(+⌿⍵)÷≢⍵}').icon, '{(');
+  assert.equal(mine(ROWS, '😀😀😀').icon, '😀😀');
+});
+
+// isRows(number)
+
+test('the number of rows is a whole number from 0 to 9', () => {
+  [0, 1, 4, 9].forEach((x) => assert.equal(core().isRows(x), true, String(x)));
+  [-1, 2.5, 10, NaN, Infinity].forEach((x) => assert.equal(core().isRows(x), false, String(x)));
+});
+
+test('the ribbon has four rows by default', () => {
+  assert.equal(commands().D.prf.ribbonRows(), ROWS);
 });
 
 test('every glyph of the language bar is in the ribbon', () => {
-  const inRibbon = new Set(glyphs().flatMap(itemsOf).flatMap((x) => [...x.text]));
+  const inRibbon = new Set(groups().flatMap((g) => g.items).flatMap((x) => [...x.text]));
   assert.deepEqual([...order].filter((c) => /\S/.test(c) && !inRibbon.has(c)), []);
 });
 
-test('every item has a tooltip, its own or that of its language bar glyph', () => {
-  glyphs().flatMap(itemsOf).forEach((x) => {
+test('every item has a tooltip that explains it, its own or that of its language bar glyph', () => {
+  groups().flatMap((g) => g.items).forEach((x) => {
     const [title, text] = core().tip(x, tips);
     assert.ok(title.includes(x.text), `the title for ${x.text} names it`);
     assert.ok(text.length > 0, `${x.text} is explained`);
+  });
+});
+
+test('the tooltip of the symmetric difference has an example', () => {
+  const [title, text] = core().tip({ text: '(∪~∩)' }, tips);
+  assert.match(title, /^Symmetric difference/);
+  assert.ok(text.includes('1 2 3 (∪~∩) 3 4 5\n1 2 4 5'), text);
+});
+
+test('an item that Ride does not know has no tooltip', () => {
+  ['{(+⌿⍵)÷≢⍵}', '┌', 'foo', '“”'].forEach((text) => {
+    assert.equal(core().tip({ left: '', text, right: 'Mine' }, tips), null, text);
+  });
+});
+
+test('an item named like a method of an object has no tooltip either', () => {
+  ['constructor', 'toString', '__proto__'].forEach((text) => {
+    assert.equal(core().tip({ left: '', text, right: 'Mine' }, tips), null, text);
   });
 });
 
@@ -264,52 +420,70 @@ test('the tooltips of brackets and parentheses leave out array notation before D
 
 test('a language bar glyph has the interpreter\'s own tooltip', () => {
   const live = { '⍴': ['Rho (⍴)', 'from the interpreter'] };
-  assert.deepEqual(core().tip(group('Structure').primary[0], live), ['Rho (⍴)', 'from the interpreter']);
+  assert.deepEqual(core().tip(group('Structure').items[0], live), ['Rho (⍴)', 'from the interpreter']);
 });
 
 // available(groups, bundledOrder, interpreterOrder, interpreterVersion)
 
+const itemsOf = (all) => all.flatMap((g) => g.items);
+
 test('every item is available when the interpreter knows every glyph', () => {
-  assert.deepEqual(core().available(glyphs(), order, order), glyphs());
+  assert.deepEqual(core().available(groups(), order, order), groups());
 });
 
 test('items with a glyph that the interpreter lacks are left out', () => {
-  const before20 = core().available(glyphs(), order, order.replace('⍛', ''));
-  const of = (name) => before20.find((g) => g.name === name);
-  assert.deepEqual(texts(of('Combinators').primary), ['⍤', '⍥', '∘']);
-  assert.deepEqual(texts(of('Search & Order').secondary), ['⍋', '⍒']);
-  const count = (groups) => groups.flatMap(itemsOf).length;
-  assert.equal(count(before20), count(glyphs()) - 3);
+  const before20 = core().available(groups(), order, order.replace('⍛', ''));
+  const of = (name) => texts(before20.find((g) => g.name === name).items);
+  assert.deepEqual(of('Combinators'), ['⍥', '⍤', '∘']);
+  assert.deepEqual(of('Search & Order'), ['⍳', '∊', '⍸', '⍷', '⍋', '⍒']);
+  assert.equal(itemsOf(before20).length, itemsOf(groups()).length - 3);
 });
 
-test('text that no language bar lists is always available', () => {
-  const none = core().available(glyphs(), order, '');
-  assert.deepEqual(none.flatMap(itemsOf).map((x) => x.text), [
-    '[;]', '[]', ':', '#', '##', '()', "''", '(:)', '{}', ':', '::',
-  ]);
+test('the item after one that is left out takes its place, and its icon', () => {
+  const [g] = core().available(parsed('Mine', '  _  ⍛  _', '  _  a  _', '  _  b  _', '  _  c  _', '  _  d  _'), order, order.replace('⍛', ''));
+  const { icon, primary } = core().arrange(g, ROWS);
+  assert.deepEqual([icon, texts(primary)], ['a', ['a', 'b', 'c', 'd']]);
+});
+
+// Whether an interpreter without ⍛ is offered an item.
+const without = (text) => core()
+  .available(parsed('Mine', `  _  ${text}  _`), order, order.replace('⍛', '')).length > 0;
+
+test('a phrase with a glyph that the interpreter lacks is left out', () => {
+  ['⍛', '+⍛×', "'a'⍛,'b'", "'⍝' ⍛", "'⍛'⍛"].forEach((x) => assert.equal(without(x), false, x));
+});
+
+test('a glyph that the interpreter lacks can be in a string or a comment', () => {
+  ["'⍛'", "'it''s ⍛'", "foo '⍛' ⍝ bar", '⍝ ⍛', "⍝ don't use ⍛"].forEach((x) => assert.equal(without(x), true, x));
+});
+
+test('characters that no language bar lists are always available', () => {
+  const all = ['┌', '┬', '“”', '#', '##', ':', '()', 'foo', '😀'];
+  const none = core().available(parsed('Mine', ...all.map((x) => `  _  ${x}  _`)), order, '');
+  assert.deepEqual(texts(itemsOf(none)), all);
 });
 
 test('array notation is available from Dyalog 20.0, and while the version is unknown', () => {
   ['20.0.52753', '21.0.55109', undefined].forEach((version) => {
-    assert.deepEqual(core().available(glyphs(), order, order, version), glyphs());
+    assert.deepEqual(core().available(groups(), order, order, version), groups());
   });
 });
 
 test('array notation is left out before Dyalog 20.0', () => {
-  const before20 = core().available(glyphs(), order, order, '19.0.50027');
-  const gone = glyphs().flatMap(itemsOf).filter((x) => !before20.flatMap(itemsOf).includes(x));
+  const before20 = itemsOf(core().available(groups(), order, order, '19.0.50027'));
+  const gone = itemsOf(groups()).filter((x) => !texts(before20).includes(x.text));
   assert.deepEqual(texts(gone), ['[⋄]', '(⋄)', '(:)']);
 });
 
-test('a group without available items is left out', () => {
-  const names = core().available(glyphs(), order, '').map((g) => g.name);
-  assert.deepEqual(names, ['Selection', 'Iteration', 'Execution', 'Values', 'Dfns & Dops']);
+test('array notation is left out before Dyalog 20.0 whichever group it is in', () => {
+  const all = parsed('Mine', '  a  +  b', '  a  (⋄)  b', '  a  [⋄]  b', '  a  (:)  b');
+  assert.deepEqual(texts(itemsOf(core().available(all, order, order, '19.0.50027'))), ['+']);
 });
 
-test('finding the available items leaves the ribbon\'s content alone', () => {
-  const before = JSON.stringify(core().tabs);
-  core().available(glyphs(), order, '');
-  assert.equal(JSON.stringify(core().tabs), before);
+test('a group without available items is left out', () => {
+  const all = parsed('One', '  _  ⍛  _', 'Two', '  _  +  _', 'Three');
+  const names = core().available(all, order, order.replace('⍛', '')).map((g) => g.name);
+  assert.deepEqual(names, ['Two']);
 });
 
 // fit(widths, room): one { full, labelled, compact } per group, and the room for all of them
@@ -342,20 +516,78 @@ test('all groups are compact when even that is too wide', () => {
   assert.deepEqual(core().fit([], 10), []);
 });
 
+// layout(sizes, most, room, widths): the number of rows, and the level of each group. sizes are the
+// numbers of items in the groups, and most is the greatest number of rows.
+
+// A column is 100 px wide, and a group without labels 30 px.
+const layout = (sizes, most, room) => {
+  const widths = (rows, level) => sizes.map((n) => ({
+    full: 100 * Math.ceil(n / rows), labelled: 100, compact: 30,
+  }[level]));
+  const { rows, levels } = core().layout(sizes, most, room, widths);
+  return `${rows} ${[...new Set(levels)].join('+')}`;
+};
+
+test('a ribbon has no more rows than its largest group has items', () => {
+  assert.equal(layout([3, 2], 9, 200), '3 full');
+  assert.equal(layout([12, 2], 9, 299), '9 labelled');
+});
+
+test('groups that are all shown in full get further columns where there is room, the highest first', () => {
+  assert.equal(layout([8, 4, 3], 9, 300), '8 full');
+  assert.equal(layout([8, 4, 3], 9, 399), '8 full');
+  assert.equal(layout([8, 4, 3], 9, 400), '4 full');
+  assert.equal(layout([8, 4, 3], 9, 600), '3 full');
+  assert.equal(layout([8, 4, 3], 9, 800), '2 full');
+  assert.equal(layout([8, 4, 3], 9, 1500), '1 full');
+});
+
+test('further columns never make a ribbon higher than it may be', () => {
+  assert.equal(layout([8, 4, 3], 4, 400), '4 full');
+  assert.equal(layout([8, 4, 3], 4, 600), '3 full');
+});
+
+test('groups without labels take at most four rows', () => {
+  [[9, 4], [5, 4], [4, 4], [3, 3], [1, 1]].forEach(([most, rows]) => {
+    assert.equal(layout([10, 10, 10], most, 95), `${rows} compact`, `at most ${most}`);
+  });
+  assert.equal(layout([2, 2, 2], 9, 95), '2 compact');
+});
+
+test('next to groups without labels, a ribbon is as high as its highest group', () => {
+  assert.equal(layout([12, 12, 12], 9, 160), '9 labelled+compact');
+  assert.equal(layout([6, 12, 12], 9, 160), '6 labelled+compact');
+  assert.equal(layout([2, 12, 12], 9, 160), '4 labelled+compact');
+  assert.equal(layout([2, 12, 12], 3, 160), '3 labelled+compact');
+});
+
+test('a ribbon without rows has none, however much room there is', () => {
+  const widths = (rows, level) => [{ full: 50, labelled: 50, compact: 30 }[level]];
+  assert.deepEqual(core().layout([5], 0, 1000, widths), { rows: 0, levels: ['full'] });
+  assert.deepEqual(core().layout([], 4, 1000, () => []), { rows: 0, levels: [] });
+});
+
 // foldOut(group, level)
 
 test('a full group has nothing in its fold-out', () => {
-  assert.deepEqual(core().foldOut(group('Algebra'), 'full'), []);
+  assert.deepEqual(core().foldOut(arranged('Algebra'), 'full'), []);
 });
 
 test('a labelled group has its secondary items in its fold-out', () => {
-  assert.deepEqual(core().foldOut(group('Algebra'), 'labelled'), group('Algebra').secondary);
-  assert.deepEqual(core().foldOut(group('Sets'), 'labelled'), []);
+  assert.deepEqual(core().foldOut(arranged('Algebra'), 'labelled'), group('Algebra').items.slice(4));
+  assert.deepEqual(core().foldOut(arranged('Combinators'), 'labelled'), []);
 });
 
 test('a compact group has all its items in its fold-out', () => {
-  assert.deepEqual(core().foldOut(group('Algebra'), 'compact'), itemsOf(group('Algebra')));
-  assert.deepEqual(core().foldOut(group('Sets'), 'compact'), group('Sets').primary);
+  assert.deepEqual(core().foldOut(arranged('Algebra'), 'compact'), group('Algebra').items);
+  assert.deepEqual(core().foldOut(arranged('Combinators'), 'compact'), group('Combinators').items);
+});
+
+test('without rows, every item of a group is in its fold-out', () => {
+  const g = core().arrange(group('Combinators'), 0);
+  ['full', 'labelled', 'compact'].forEach((level) => {
+    assert.deepEqual(core().foldOut(g, level), group('Combinators').items, level);
+  });
 });
 
 // scrolled(widths, room, button, at, step): where a scroll button takes a ribbon of compact groups.
@@ -432,21 +664,35 @@ const typing = (item, selection) => {
 };
 
 test('an item that is not an enclosure replaces the selection', () => {
-  ['⍴', '⍺⍺', '##', ':', '::', '∘.'].forEach((item) => {
+  ['⍴', '⍺⍺', '##', ':', '::', '∘.', '()foo', '(a)', '{(+⌿⍵)÷≢⍵}', '┌┐'].forEach((item) => {
     assert.equal(typing(item, ''), `${item}|`);
     assert.equal(typing(item, 'abc'), `${item}|`);
   });
 });
 
-["''", '()', '[]', '{}'].forEach((pair) => {
-  test(`${pair} takes the caret inside`, () => {
-    assert.equal(typing(pair, ''), `${pair[0]}|${pair[1]}`);
-  });
+// The last line has the pairs that ⎕FMT takes around text.
+const PAIRS = `
+  () [] {} '' ""
+  “” ‘’ „” ‚’ „“ «» ‹› ”” ’’ »« 『』 「」 ‚‘ ›‹ »» ‟”
+  ”„ ’‚ „» «” 《》 〈〉 ’‘ ⹂⹂ 〝〞 ‛’ ❛❜ ❝❞ ❮❯
+  ⟪⟫ ⟨⟩ ⌜⌝ ⌞⌟ ⁅⁆ ｟｠ ⎸⎹ ⟅⟆ ⟓⟔ ⟦⟧ ⟬⟭ ⦉⦊ ⦓⦔ ⦕⦖ ⦗⦘ ⧘⧙
+  ⧚⧛ 〚〛 ⸢⸣ ⸤⸥ ﹙﹚ ﹛﹜ ﹝﹞ ❲❳ ⸜⸝ ᚛᚜ ༺༻ ༼༽ ⸂⸃ ⸄⸅ ⸉⸊ ⸌⸍
+  ⸦⸧ ⹕⹖ ⹗⹘ ⹢⹣ 〔〕 〖〗 〘〙 ｢｣ 【】 ⁽⁾ ₍₎ ⌈⌉ ⌊⌋ ❨❩ ❪❫ ❬❭
+  ❰❱ ❴❵ ⟮⟯ ⦃⦄ ⦅⦆ ⦇⦈ ⦋⦌ ⦍⦎ ⦏⦐ ⦑⦒ ⧼⧽ ⸠⸡ ⸨⸩ ⹙⹚ ⹛⹜ （）
+  ［］ ｛｝
+  ⍞⍞ <> ⊂⊃ ⎕⎕ ¨¨`.trim().split(/\s+/);
+
+test('an item that is a pair of quotation marks or brackets takes the caret inside', () => {
+  PAIRS.forEach((pair) => assert.equal(typing(pair, ''), `${pair[0]}|${pair[1]}`));
 });
 
-['()', '[]', '{}'].forEach((pair) => {
-  test(`${pair} encloses a selection, and leaves it selected`, () => {
-    assert.equal(typing(pair, "a+'b'"), `${pair[0]}‹a+'b'›${pair[1]}`);
+test('an item that is a pair encloses a selection, and leaves it selected', () => {
+  PAIRS.forEach((pair) => assert.equal(typing(pair, 'a+"b"'), `${pair[0]}‹a+"b"›${pair[1]}`));
+});
+
+test("only '' doubles quotes in a selection", () => {
+  PAIRS.filter((pair) => pair !== "''").forEach((pair) => {
+    assert.equal(typing(pair, "can't “”"), `${pair[0]}‹can't “”›${pair[1]}`);
   });
 });
 
@@ -466,26 +712,7 @@ test("'' encloses a selection, doubles the quotes in it, and leaves it selected"
   });
 });
 
-// Choosing the ribbon: the commands and the default menu, over the stand-in DOM
-
-function commands() {
-  const dom = createJQuery();
-  const $ = Object.assign(dom.$, { extend: Object.assign, err: () => {} });
-  const timers = [];
-  // electron: false keeps km.js off os-locale; the Tauri shim (window.__RIDE__) stays.
-  const { D } = loadFrontend({
-    electron: false,
-    files: [
-      'src/cmds.js', 'src/prf_core.js', 'src/menu_dsl.js', 'src/prf.js', 'src/prf_menu.js',
-      'src/kbds.js', 'src/prf_shc_core.js', 'src/prf_shc.js', 'src/km.js', 'src/menu.js',
-    ],
-    extra: {
-      $, document: dom.document, J: {}, setTimeout: (fn) => timers.push(fn),
-    },
-  });
-  timers.forEach((fn) => fn());
-  return { D, dom };
-}
+// Choosing the ribbon
 
 test('the language bar shows by default, not the ribbon', () => {
   const { D } = commands();
@@ -521,6 +748,6 @@ test('View > Use Ribbon follows Show Language Bar, is checked while the ribbon i
 
 test('a shortcut can be given to the command that switches to the ribbon', () => {
   const { D } = commands();
-  const [code, description, keys] = D.cmds.find(([c]) => c === 'RBN');
-  assert.deepEqual([code, description, keys.length], ['RBN', 'Toggle ribbon', 0]);
+  const [code, name, keys] = D.cmds.find(([c]) => c === 'RBN');
+  assert.deepEqual([code, name, keys.length], ['RBN', 'Toggle ribbon', 0]);
 });

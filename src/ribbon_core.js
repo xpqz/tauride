@@ -1,19 +1,70 @@
-// The ribbon without the DOM: what it offers, which items an interpreter supports, how much of
-// each group fits, and what a click types. Loads as a plain script (D.ribbonCore) and as a node
-// module. src/ribbon.js shows it.
+// The ribbon without the DOM: the syntax of its description, which items an interpreter supports,
+// how much of each group fits, and what a click types.
+// Loads as a plain script (D.ribbonCore) and as a node module. src/ribbon.js shows it.
 (function ribbonCoreModule(root) {
-  // A function has its dyadic meaning left of the glyph and its monadic meaning right of it.
-  const fn = (left, text, right = '') => ({ text, left, right });
-  // An operator or a piece of syntax has one label, right of the glyph.
-  const op = (text, right) => ({ text, left: '', right });
+  // The syntax of a description, which the default one explains (ribbonItems in src/prf.js).
+  // An item has three parts with a gap of at least two spaces between them. The labels have no
+  // gaps in them, so the text between them can.
+  const ITEM = /^(\S+(?: \S+)*) {2,}(\S.*?) {2,}(\S+(?: \S+)*)$/;
+  const NO_LABEL = '_';
 
-  // An item that needs a version of Dyalog.
-  const since = (version, item) => ({ ...item, since: version });
+  // A group has a name and, after such a gap, an icon.
+  const GROUP = /^(\S+(?: \S+)*)(?: {2,}(\S+(?: \S+)*))?$/;
+
+  // The groups that a description lists, as { name, short, icon, items }. short stands for the
+  // name where there is little room, and icon is empty if the description has none. An item is
+  // { left, text, right }: the text to type and its labels.
+  // Throws an error for a line that does not follow the syntax, with the offsets of that line in
+  // the description as from and to.
+  const parse = (description) => {
+    const groups = [];
+    let from = 0;
+    description.split('\n').forEach((line, i) => {
+      const fail = (why) => {
+        throw Object.assign(new Error(`Line ${i + 1} of the ribbon ${why}`), { from, to: from + line.length });
+      };
+      const content = line.trim();
+      if (content && /^\S/.test(line) && line[0] !== '#') {
+        const parts = GROUP.exec(content);
+        if (!parts) {
+          fail('starts a group, which has only a name and, after two or more spaces, an icon. '
+            + 'An item must be indented.');
+        }
+        const name = parts[1].replace(/\[([^[\]]*)\]/g, '$1');
+        const short = parts[1].replace(/\[[^[\]]*\]/g, '').trim();
+        const icon = parts[2] || '';
+        groups.push({ name, short, icon, items: [] }); // eslint-disable-line object-curly-newline
+      } else if (content && line[0] !== '#') {
+        if (!groups.length) fail('is an item, but there is no group above it.');
+        const parts = ITEM.exec(content);
+        if (!parts) {
+          fail('must have three parts, with two or more spaces between them: a label, the text to '
+            + `type, and a label. Use ${NO_LABEL} for a missing label.`);
+        }
+        const [left, right] = [parts[1], parts[3]].map((x) => (x === NO_LABEL ? '' : x));
+        groups[groups.length - 1].items.push({ left, text: parts[2], right });
+      }
+      from += line.length + 1;
+    });
+    return groups;
+  };
+
+  // null for a description that the ribbon can use, else { msg, from, to }. from and to are the
+  // offsets of the line at fault, if it is a line.
+  const validate = (description) => {
+    try {
+      const groups = parse(description);
+      return groups.some((g) => g.items.length) ? null : { msg: 'The ribbon must have at least one item.' };
+    } catch (e) {
+      return { msg: e.message, from: e.from, to: e.to };
+    }
+  };
 
   // Whether the interpreter, of the version it gives, is at least of another. A version that is
   // not known yet counts as current.
   const isFrom = (first, version) => !(parseFloat(version) < first);
   const ARRAY_NOTATION = 20;
+  const ARRAYS = ['[⋄]', '(⋄)', '(:)'];
 
   // One tooltip for all the uses of a pair of brackets, and one for those of parentheses.
   // arrays: whether the interpreter has array notation.
@@ -36,6 +87,7 @@
     '∘.': ['Outer product (∘.)', 'Monadic operator: Outer Product\n\nUsed as ∘.g\n\n      1 2 3 ∘.× 1 2 3 4\n1 2 3  4\n2 4 6  8\n3 6 9 12'],
     '⊂⍤⍋⍛⌷': ['Sort up (⊂⍤⍋⍛⌷)', "Monadic function:  Sort ascending\n\n      ⊂⍤⍋⍛⌷ 3 1 4 1 5\n1 1 3 4 5\n\nDyadic function:   Sort the right argument by the left\n\n      3 1 2 ⊂⍤⍋⍛⌷ 'abc'\nbca"],
     '⊂⍤⍒⍛⌷': ['Sort down (⊂⍤⍒⍛⌷)', "Monadic function:  Sort descending\n\n      ⊂⍤⍒⍛⌷ 3 1 4 1 5\n5 4 3 1 1\n\nDyadic function:   Sort the right argument by the left\n\n      3 1 2 ⊂⍤⍒⍛⌷ 'abc'\nacb"],
+    '(∪~∩)': ['Symmetric difference (∪~∩)', 'Dyadic function:   Symmetric Difference\n\nThe items that are in only one of the arguments:\n\n      1 2 3 (∪~∩) 3 4 5\n1 2 4 5\n\nThe union without the intersection. The parentheses are needed.'],
     '#': ['Root namespace (#)', 'Niladic:  Root namespace\n\nThe top level of the workspace:\n\n      #.x ← 3'],
     '##': ['Parent namespace (##)', 'Niladic:  Parent namespace\n\nThe space that contains the current one:\n\n      ##.x\n\nThe space that contains ns:\n\n      ns.##'],
     '{}': ['Braces ({})', 'Dfn (function):\n\n      {⍵÷2} 10\n5\n\n      3 {⍺+⍵} 4\n7\n\nDop (operator), if ⍺⍺ or ⍵⍵ appears:\n\n      twice ← {⍺⍺ ⍺⍺ ⍵}\n\nIn the header of a tradfn:\n    {r} ← Foo y      the result is shy\n    r ← {x} Foo y    the left argument is optional'],
@@ -53,265 +105,39 @@
     '()': parentheses,
   };
 
-  // Groups are in order of priority: a narrow ribbon shows less of the later ones. Primary items
-  // stay visible longest; there are at most as many as the ribbon has rows. The icon and the short
-  // name stand for a group that has no room for its labels.
-  const tabs = [{
-    name: 'Glyphs',
-    groups: [{
-      name: 'Arithmetic',
-      icon: '+',
-      short: 'Arith',
-      primary: [
-        fn('Plus', '+', 'Conj'),
-        fn('Minus', '-', 'Neg'),
-        fn('Times', '×', 'Sign'),
-        fn('Divide', '÷', 'Recip'),
-      ],
-      secondary: [
-        fn('Mod', '|', 'Abs'),
-        fn('Max', '⌈', 'Ceil'),
-        fn('Min', '⌊', 'Floor'),
-        fn('Circ', '○', 'π ×'),
-        fn('GCD', '∨'),
-        fn('LCM', '∧'),
-      ],
-    }, {
-      name: 'Algebra',
-      icon: '*',
-      short: 'Alg',
-      primary: [
-        fn('Power', '*', 'Exp'),
-        fn('Log', '⍟', 'Ln'),
-        fn('Binom', '!', 'Fact'),
-        fn('Deal', '?', 'Roll'),
-      ],
-      secondary: [
-        fn('Decode', '⊥'),
-        fn('Encode', '⊤'),
-        fn('', '⍉', 'Transp'),
-        fn('Mat div', '⌹', 'Mat inv'),
-        fn('Mat mult', '+.×'),
-        fn('Root', '*∘÷⍨'),
-      ],
-    }, {
-      name: 'Logic',
-      icon: '∧',
-      short: 'Logic',
-      primary: [
-        fn('', '~', 'NOT'),
-        fn('AND', '∧'),
-        fn('OR', '∨'),
-        fn('XOR', '≠'),
-      ],
-      secondary: [
-        fn('NAND', '⍲'),
-        fn('NOR', '⍱'),
-        fn('XNOR', '='),
-        fn('IMPLY', '≤'),
-        fn('CIMPLY', '≥'),
-        fn('NIMPLY', '>'),
-        fn('CNIMPLY', '<'),
-      ],
-    }, {
-      name: 'Comparison',
-      icon: '=',
-      short: 'Comp',
-      primary: [
-        fn('Less', '<'),
-        fn('Greater', '>'),
-        fn('Equal', '='),
-        fn('Not Eq', '≠'),
-      ],
-      secondary: [
-        fn('Match', '≡'),
-        fn('Not match', '≢'),
-        fn('Less or eq', '≤'),
-        fn('Greater or eq', '≥'),
-      ],
-    }, {
-      name: 'Structure',
-      icon: '⍴',
-      short: 'Struct',
-      primary: [
-        fn('Reshape', '⍴', 'Shape'),
-        fn('Catenate', ',', 'Ravel'),
-        fn('Take', '↑', 'Mix'),
-        fn('Drop', '↓', 'Split'),
-      ],
-      secondary: [
-        fn('', '≢', 'Tally'),
-        fn('Cat first', '⍪', 'Table'),
-        fn('', '∊', 'Enlist'),
-        fn('Rotate', '⌽', 'Reverse'),
-        fn('Rot first', '⊖', 'Rev first'),
-        fn('Re-axis', '⍉', 'Transp'),
-        fn('', '≡', 'Depth'),
-        fn('Part encl', '⊂', 'Enclose'),
-        fn('Partition', '⊆', 'Nest'),
-      ],
-    }, {
-      name: 'Selection',
-      icon: '⊃',
-      short: 'Select',
-      primary: [
-        fn('Index', '⌷'),
-        fn('Pick', '⊃', 'First'),
-        fn('Replicate', '/'),
-        fn('Repl first', '⌿'),
-      ],
-      secondary: [
-        fn('Expand', '\\'),
-        fn('Exp first', '⍀'),
-        fn('Left', '⊣', 'Same'),
-        fn('Right', '⊢', 'Same'),
-        fn('Index', '[;]'),
-      ],
-    }, {
-      name: 'Sets',
-      icon: '∪',
-      short: 'Sets',
-      primary: [
-        fn('Without', '~'),
-        fn('Intersect', '∩'),
-        fn('Union', '∪', 'Unique'),
-        fn('', '≠', 'Uniq mask'),
-      ],
-      secondary: [],
-    }, {
-      name: 'Search & Order',
-      icon: '⍳',
-      short: 'Order',
-      primary: [
-        fn('Index of', '⍳', 'Indices'),
-        fn('Member', '∊'),
-        fn('Interval', '⍸', 'Where'),
-        fn('Find', '⍷'),
-      ],
-      secondary: [
-        fn('Grades up', '⍋', 'Grade up'),
-        fn('Grades down', '⍒', 'Grade down'),
-        fn('Sorts up', '⊂⍤⍋⍛⌷', 'Sort up'),
-        fn('Sorts down', '⊂⍤⍒⍛⌷', 'Sort down'),
-      ],
-    }, {
-      name: 'Combinators',
-      icon: '∘',
-      short: 'Comb',
-      primary: [
-        op('⍤', 'Atop'),
-        op('⍥', 'Over'),
-        op('∘', 'Beside'),
-        op('⍛', 'Behind'),
-      ],
-      secondary: [],
-    }, {
-      name: 'Function Application',
-      icon: '⍨',
-      short: 'Func',
-      primary: [
-        op('∘', 'Bind'),
-        op('⍨', 'Const/Commute'),
-        op('/', 'Reduce'),
-        op('⌿', 'Reduce first'),
-      ],
-      secondary: [
-        op('\\', 'Scan'),
-        op('⍀', 'Scan first'),
-        op('@', 'At'),
-        op('&', 'Spawn'),
-        op('⍠', 'Variant'),
-        op('⌶', 'I-beam'),
-      ],
-    }, {
-      name: 'Iteration',
-      icon: '⍣',
-      short: 'Iter',
-      primary: [
-        op('¨', 'Each'),
-        op('⍤', 'Rank'),
-        op('⍣', 'Power'),
-        op('.', 'Inner prod'),
-      ],
-      secondary: [
-        op('⌸', 'Key'),
-        op('⌺', 'Stencil'),
-        op('∘.', 'Outer prod'),
-        op('[]', 'Axis'),
-      ],
-    }, {
-      name: 'Execution',
-      icon: '⋄',
-      short: 'Exec',
-      primary: [
-        op('⋄', 'Statement sep'),
-        op('⍝', 'Comment'),
-        op('⎕', 'Eval input/stdout'),
-        op('⍞', 'stdin/stderr'),
-      ],
-      secondary: [
-        fn('', '⍎', 'Execute'),
-        op('→', 'Branch'),
-        op(':', 'Label'),
-        op('#', 'Root'),
-        op('##', 'Parent'),
-        op('()', 'Precede'),
-      ],
-    }, {
-      name: 'Values',
-      icon: '←',
-      short: 'Vals',
-      primary: [
-        op('←', 'Assign'),
-        op('¯', 'Negative'),
-        op('⍬', 'Empty num vec'),
-        fn('', '⍕', 'Format'),
-      ],
-      secondary: [
-        fn('', '⌷', 'Materialise'),
-        op("''", 'Char vec'),
-        since(ARRAY_NOTATION, op('[⋄]', 'High-rank')),
-        since(ARRAY_NOTATION, op('(⋄)', 'Vector')),
-        since(ARRAY_NOTATION, op('(:)', 'Namespace')),
-      ],
-    }, {
-      name: 'Dfns & Dops',
-      icon: '{}',
-      short: 'Dfns',
-      primary: [
-        op('{}', 'Dfn/dop'),
-        op('⍺', 'Left arg'),
-        op('⍵', 'Right arg'),
-        op(':', 'Guard'),
-      ],
-      secondary: [
-        op('∇', 'Recur fn'),
-        op('⍺⍺', 'Left op'),
-        op('⍵⍵', 'Right op'),
-        op('::', 'Err guard'),
-        op('∇∇', 'Recur op'),
-      ],
-    }],
-  }];
+  // Whether n can be the greatest number of rows of the ribbon.
+  const isRows = (n) => Number.isInteger(n) && n >= 0 && n <= 9;
 
-  // The tooltip of an item, as [title, text]. tips: D.lb.tips, which hold the interpreter's own
-  // texts once it has sent them; version: the interpreter's, if it is known.
+  // A group as a ribbon with some number of rows shows it. Its primary items, one for each row,
+  // stay visible longest. The icon and the short name stand for a group that has no room for its
+  // labels.
+  const arrange = (group, rows) => ({
+    ...group,
+    icon: group.icon || [...group.items[0].text].slice(0, 2).join(''),
+    primary: group.items.slice(0, rows),
+    secondary: group.items.slice(rows),
+  });
+
+  // The tooltip of an item, as [title, text], or null for an item without one, such as a phrase
+  // of the user's. tips: D.lb.tips, which hold the interpreter's own texts once it has sent them;
+  // version: the interpreter's, if it is known.
   const tip = (item, tips, version) => {
-    const own = TIPS[item.text];
+    const of = (list) => Object.prototype.hasOwnProperty.call(list, item.text) && list[item.text];
+    const own = of(TIPS);
     if (typeof own === 'function') return own(isFrom(ARRAY_NOTATION, version));
-    return own || tips[item.text] || [item.text, ''];
+    return own || of(tips) || null;
   };
 
   // The groups without the items that need a glyph or a version the interpreter lacks, and
-  // without the groups this empties. bundled: the glyphs of Ride's own language bar; supported:
-  // those of the interpreter's; version: the interpreter's, if it is known. Only a bundled glyph
-  // can be missing, as no language bar lists the others.
+  // without the groups that have no items then. bundled: the glyphs of Ride's own language bar;
+  // supported: those of the interpreter's; version: the interpreter's, if it is known. Only a
+  // bundled glyph can be missing, as no language bar lists the others. Strings and comments can
+  // have any character.
   const available = (groups, bundled, supported, version) => {
-    const has = (item) => isFrom(item.since || 0, version)
-      && [...item.text].every((c) => supported.includes(c) || !bundled.includes(c));
-    return groups
-      .map((g) => ({ ...g, primary: g.primary.filter(has), secondary: g.secondary.filter(has) }))
-      .filter((g) => g.primary.length || g.secondary.length);
+    const has = ({ text }) => isFrom(ARRAYS.includes(text) ? ARRAY_NOTATION : 0, version)
+      && [...text.replace(/'[^']*'/g, '').replace(/⍝.*/, '')]
+        .every((c) => supported.includes(c) || !bundled.includes(c));
+    return groups.map((g) => ({ ...g, items: g.items.filter(has) })).filter((g) => g.items.length);
   };
 
   // How much of a group is shown, from most to least:
@@ -332,6 +158,39 @@
       }
     });
     return levels;
+  };
+
+  // The most rows that compact groups take: enough for a large icon and the short name.
+  const COMPACT_ROWS = 4;
+
+  // How a ribbon shows its groups in room: { rows, levels }. sizes: the number of items in each
+  // group; most: the greatest number of rows; widths(rows, level): the width of each group at
+  // that level.
+  // If every item can be shown, the groups get as many columns as there is room for, the highest
+  // group first, so that the ribbon has as few rows as possible. Else the ribbon has as many rows
+  // as it may, but no more than its groups use.
+  const layout = (sizes, most, room, widths) => {
+    const [full, , compact] = LEVELS;
+    const isFull = (n) => n > 0 && widths(n, full).reduce((sum, w) => sum + w, 0) <= room;
+    const levelsFor = (n) => {
+      const byGroup = sizes.map(() => ({}));
+      LEVELS.forEach((level) => {
+        widths(n, level).forEach((w, i) => { byGroup[i][level] = w; });
+      });
+      return fit(byGroup, room);
+    };
+    let rows = Math.min(most, Math.max(0, ...sizes));
+    if (isFull(rows)) {
+      while (isFull(rows - 1)) rows -= 1;
+      return { rows, levels: sizes.map(() => full) };
+    }
+    let levels = levelsFor(rows);
+    if (rows > COMPACT_ROWS && levels.every((x) => x === compact)) {
+      rows = COMPACT_ROWS;
+      levels = levelsFor(rows);
+    }
+    const used = sizes.map((n, i) => Math.min(rows, levels[i] === compact ? COMPACT_ROWS : n));
+    return { rows: Math.max(0, ...used), levels };
   };
 
   // A ribbon whose compact groups do not fit scrolls. In what follows, widths are those of its
@@ -373,16 +232,27 @@
     return { left: box.left, top: box.bottom };
   };
 
-  // The items of a group that the ribbon does not show.
+  // The items of an arranged group that the ribbon does not show. Without rows it shows none.
   const foldOut = (group, level) => {
-    if (level === 'full') return [];
-    return level === 'labelled' ? group.secondary : [...group.primary, ...group.secondary];
+    if (level === 'compact' || !group.primary.length) return group.items;
+    return level === 'labelled' ? group.secondary : [];
   };
 
+  // Pairs of quotation marks and brackets that stand beside the text they enclose. The last line
+  // has those that ⎕FMT takes.
   const QUOTES = "''";
-  const isPair = (text) => [QUOTES, '()', '[]', '{}'].includes(text);
+  const PAIRS = new Set(`
+    () [] {} '' ""
+    “” ‘’ „” ‚’ „“ «» ‹› ”” ’’ »« 『』 「」 ‚‘ ›‹ »» ‟”
+    ”„ ’‚ „» «” 《》 〈〉 ’‘ ⹂⹂ 〝〞 ‛’ ❛❜ ❝❞ ❮❯
+    ⟪⟫ ⟨⟩ ⌜⌝ ⌞⌟ ⁅⁆ ｟｠ ⎸⎹ ⟅⟆ ⟓⟔ ⟦⟧ ⟬⟭ ⦉⦊ ⦓⦔ ⦕⦖ ⦗⦘ ⧘⧙
+    ⧚⧛ 〚〛 ⸢⸣ ⸤⸥ ﹙﹚ ﹛﹜ ﹝﹞ ❲❳ ⸜⸝ ᚛᚜ ༺༻ ༼༽ ⸂⸃ ⸄⸅ ⸉⸊ ⸌⸍
+    ⸦⸧ ⹕⹖ ⹗⹘ ⹢⹣ 〔〕 〖〗 〘〙 ｢｣ 【】 ⁽⁾ ₍₎ ⌈⌉ ⌊⌋ ❨❩ ❪❫ ❬❭
+    ❰❱ ❴❵ ⟮⟯ ⦃⦄ ⦅⦆ ⦇⦈ ⦋⦌ ⦍⦎ ⦏⦐ ⦑⦒ ⧼⧽ ⸠⸡ ⸨⸩ ⹙⹚ ⹛⹜ （）
+    ［］ ｛｝
+    ⍞⍞ <> ⊂⊃ ⎕⎕ ¨¨`.trim().split(/\s+/));
   // Whether an item goes around the selected text: a pair, or a pair with a separator inside.
-  const encloses = (text) => isPair(text) || ['[;]', '[⋄]', '(⋄)', '(:)'].includes(text);
+  const encloses = (text) => PAIRS.has(text) || ['[;]', ...ARRAYS].includes(text);
 
   // What typing an item over the selected text gives. from and to are the offsets in it between
   // which the text is then selected; they are equal for a caret.
@@ -394,7 +264,21 @@
   };
 
   const api = {
-    LEVELS, tabs, tip, available, fit, ends, scrolled, beside, foldOut, isPair, encloses, typed,
+    LEVELS,
+    parse,
+    validate,
+    isRows,
+    arrange,
+    tip,
+    available,
+    fit,
+    layout,
+    ends,
+    scrolled,
+    beside,
+    foldOut,
+    encloses,
+    typed,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.D.ribbonCore = api;

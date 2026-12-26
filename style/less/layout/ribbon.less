@@ -1,29 +1,47 @@
-// The ribbon (src/ribbon.js). Sizes are in em, so it follows the zoom level.
+// The ribbon (src/ribbon.js), which sets --rows and --max-height. Sizes are in em, so it follows the
+// zoom level.
+@ROW: 1.25em;
+// Only the labels can be narrower than their text.
+@COLUMNS: auto max-content auto;
+@ROWS: ~"var(--rows) * @{ROW}";
+@MAX_HEIGHT: ~"var(--max-height, 100vh)";
+// The bar with the name of a group: the font size and line height of .rbn_bar.
+@BAR: 1.05em;
+// The height of a compact group above its bar: that of the rows, but in a low window what is left
+// of the greatest height after the bar and 3px of padding and border. An icon with its short name
+// needs two rows, though.
+@TILE: ~"max(min(var(--rows), 2) * @{ROW}, min(@{ROWS}, @{MAX_HEIGHT} - @{BAR} - 3px))";
 #rbn {
 	position: relative;
 	display: flex;
+	box-sizing: border-box;
+	max-height: ~"@{MAX_HEIGHT}";
 	cursor: default;
 	font-family: @SANS_SERIF_FONT;
 	&[hidden] {
 		display: none;
 	}
 }
+// Every group is as high as the highest, also when that is higher than the ribbon.
 #rbn_groups {
-	display: flex;
+	display: grid;
+	grid-auto-columns: max-content;
+	grid-auto-flow: column;
+	justify-content: start;
 	flex: 1 1 auto;
 	min-width: 0;
-	overflow-x: auto;
-	overflow-y: hidden;
-	scrollbar-width: none;
+	overflow: auto;
+	// The buttons at the ends stand for a horizontal scroll bar.
 	&::-webkit-scrollbar {
-		display: none;
+		height: 0;
+	}
+	@supports not selector(::-webkit-scrollbar) {
+		overflow-x: hidden;
 	}
 }
 .rbn_group {
 	display: flex;
-	flex: none;
 	flex-direction: column;
-	justify-content: space-between;
 	box-sizing: border-box;
 	padding: 2px 3px 0;
 	border-right: 1px solid;
@@ -36,13 +54,20 @@
 // grid of its own.
 .rbn_column, #rbn_fold_items {
 	display: grid;
-	grid-template-columns: repeat(3, auto);
-	grid-auto-rows: 1.25em;
+	grid-template-columns: @COLUMNS;
+	grid-auto-rows: @ROW;
+}
+// A label that is too long for the window wraps.
+#rbn_fold_items {
+	grid-auto-rows: minmax(@ROW, auto);
+	.rbn_label {
+		white-space: normal;
+	}
 }
 .rbn_item {
 	display: grid;
 	grid-column: 1 / -1;
-	grid-template-columns: repeat(3, auto);
+	grid-template-columns: @COLUMNS;
 	grid-template-columns: subgrid;
 	align-items: center;
 	margin: 0;
@@ -72,11 +97,15 @@
 	font-family: @APL_FONT;
 	font-size: 1.2em;
 	text-align: center;
+	white-space: pre;
 }
-// The name of a group and the arrow of its fold-out. For a compact group this is all of it.
+// The name of a group and the arrow of its fold-out. For a compact group this is all of it. It stays
+// at the bottom when the rows scroll.
 .rbn_more {
+	position: sticky;
+	bottom: 0;
 	overflow: hidden;
-	margin: 0;
+	margin: auto 0 0;
 	padding: 0 0.2em;
 	border-radius: 3px 3px 0 0;
 	font-family: inherit;
@@ -87,18 +116,22 @@
 	transition: none;
 	cursor: default;
 }
-// As high as the four rows it replaces, so the ribbon keeps its height.
+// As high as the rows it replaces, so the ribbon keeps its height, or lower in a low window.
 .rbn_tile {
 	display: none;
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
 	box-sizing: border-box;
-	height: 5em;
+	height: @TILE;
 }
+// As large as there is room for above the short name, or without it if that is in the bar.
 .rbn_icon {
 	font-family: @APL_FONT;
-	font-size: 2.8em;
+	font-size: ~"min(2.8em, @{TILE} / 1.1)";
+	&:not(:last-child) {
+		font-size: ~"min(2.8em, (@{TILE} - 1.05em) / 1.1)";
+	}
 	line-height: 1.1;
 	// The halves of a pair have empty space on both sides.
 	&.rbn_pair {
@@ -110,6 +143,13 @@
 .rbn_short {
 	font-size: 0.75em;
 	line-height: 1.4;
+	.rbn_bar & {
+		font-size: inherit;
+		line-height: inherit;
+	}
+	.rbn_group:not([data-level=compact]) & {
+		display: none;
+	}
 }
 .rbn_bar {
 	display: block;
@@ -177,22 +217,18 @@
 .rbn_group[data-level=compact] .rbn_tile {
 	display: flex;
 }
-.rbn_group[data-level=compact] .rbn_arrow {
+// In the middle below an icon, or after a short name.
+.rbn_group[data-level=compact] .rbn_arrow:nth-child(2) {
 	margin-left: 0;
 }
 #rbn_fold {
 	position: absolute;
+	max-width: 100%;
 	overflow: auto;
 	box-sizing: border-box;
-	padding: 0 4px 4px;
+	padding: 4px;
 	border: 1px solid;
 	border-radius: 0 0 4px 4px;
 	font-family: @SANS_SERIF_FONT;
 	cursor: default;
-}
-#rbn_fold_name {
-	padding: 0.5em 0.4em;
-	font-size: 0.75em;
-	font-weight: bold;
-	text-align: center;
 }

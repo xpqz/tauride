@@ -217,7 +217,7 @@ Ride protocol handlers that need only the IDE's state, spread into the handler
 table in `src/ide.js`), `src/prf_core.js`
 (preference coercion and the preferences file), `src/menu_dsl.js` (the menu
 language and the default-menu fallback), `src/prf_shc_core.js` (shortcut
-duplicates and overrides), `src/ribbon_core.js` (the ribbon's content, how much of it
+duplicates and overrides), `src/ribbon_core.js` (the syntax that describes the ribbon, how much of it
 fits, and what an item types) and `tauri/shim_core.js` (path, querystring, event
 emitter, sync-bridge errors). `src/cn_core.js` is required by `src/cn.js` and
 listed in `tauri/stage.js` with it; the others are `<script>` tags ahead of their

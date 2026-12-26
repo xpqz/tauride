@@ -19,9 +19,11 @@
 		color: white;
 	}
 }
-// Opaque, as it is over the groups.
-.rbn_scroll:not(:hover) {
-	background: @LB_BG_COL;
+// Opaque, as they are over the rows that scroll and over the groups.
+.rbn_more, .rbn_scroll {
+	&, &:disabled {
+		background: @LB_BG_COL;
+	}
 }
 .rbn_more[aria-expanded=true] {
 	background: @MENU_HOVER;

@@ -622,6 +622,13 @@ D.Se.prototype = {
     const llt = me.getTopForLineNumber(ll);
     const onbottom = (me.getPosition().lineNumber === ll)
       && ((llt + lh + lh - top) > se.dom.clientHeight);
+    // An empty line below the input line, or room for a scroll bar, would hide the result above it
+    // when there are only two lines.
+    const low = se.dom.clientHeight < 3 * lh;
+    me.updateOptions({
+      scrollBeyondLastLine: !low,
+      scrollbar: { ignoreHorizontalScrollbarInContentHeight: low },
+    });
     me.layout({ width: se.dom.clientWidth, height: se.dom.clientHeight });
     se.boxes && se.boxes.fit();
     const newHeight = me.getContentHeight();

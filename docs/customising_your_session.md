@@ -64,6 +64,7 @@ The Preferences dialog box can be used to customise:
 - the [style](#colours-tab) for syntax and background colouring
 - the [caption](#title-tab) of the **Session** window
 - the [menu](#menu-tab) configuration
+- the content of the [ribbon](#ribbon-tab)
 - the display of floating [Trace/Edit](#windows-tab) windows 
 
 The Preferences dialog box can be opened in any of the following ways:
@@ -360,6 +361,40 @@ The expression follows `=SILEX(` and runs to the last `)` on the line, so it can
 PF keys accept the same in angle brackets, alongside text and command codes: `<SILEX(⎕SE.UCMD'rows on -style=cut')>`. Here the expression runs to the first `)>`.
 
 Silent execution needs a Dyalog 18.0 or later Unicode interpreter. With an older or Classic interpreter, a `=SILEX` entry or PF key runs its expression visibly in the Session instead.
+
+### Ribbon Tab
+
+Allows customisation of the [Ribbon](the_dyalog_development_environment.md/#ribbon). Changes take effect when you click **OK** or **Apply**.
+
+**Max number of rows** is a whole number from 0 to 9. The ribbon has fewer rows if no group has that many items, or if the window is wide enough to show every item in more columns. If all groups are shown as icons, it has at most four. The first items of each group, as many as there are rows, stay visible longest when the window gets narrower. With 0 rows, the ribbon has only the names of the groups, and a click on a name shows its items.
+
+The text below it lists the groups and their items:
+
+```
+Sets
+  Union      ∪      Unique
+  Intersect  ∩      _
+  Without    ~      _
+  _          ≠      Uniq mask
+Func[tion Application]
+  _  ⍨  Const/Commute
+  _  /  Reduce
+My phrases  ⌀
+  _  {(+⌿⍵)÷≢⍵}  Average
+  _  {⍵,'  '}  Pad
+# This line is a comment
+```
+
+- A line that starts in the first column starts a group. It has the name of the group and, after two or more spaces, its icon. The icon stands for the group when there is no room for its items. Without an icon, the start of the first item is used. The part of the name in square brackets is left out when there is little room.
+- An indented line is an item of the group. It has three parts, with two or more spaces between them: a label, the text to type when the item is clicked, and another label. `_` stands for a missing label. The text to type can itself have several spaces in a row.
+- A line with `#` in the first column is a comment.
+
+An item can be a glyph, a phrase or any other text. If you cannot type a glyph, copy it from the Session.
+
+A line that does not follow these rules is reported and selected, and no changes are saved until it is corrected. **Reset** restores the default text and maximum number of rows.
+
+!!!note
+    If the ribbon is customised, then updates to its default content are ignored when updating the installed version of Ride.
 
 ### Trace/Edit Tab
 

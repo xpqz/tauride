@@ -10,6 +10,7 @@ What has changed since Tauride was forked from [Dyalog Ride](https://github.com/
 
 - Getting Started pane that introduces APL and Ride, with expressions to click and run. † [Tauride #186](https://github.com/xpqz/tauride/issues/186)
 - Glyph ribbon: primitives grouped by meaning, as an alternative to the language bar (View > Use Ribbon). † [Tauride #325](https://github.com/xpqz/tauride/issues/325)
+- The ribbon can be configured in Preferences > Ribbon: its groups, items and icons, phrases of your own, and the maximum number of rows. † [Tauride #351](https://github.com/xpqz/tauride/issues/351)
 - View > HTML Output shows `3500⌶` pages in one window, several windows, a pane or the session. † [Ride #1423](https://github.com/Dyalog/ride/issues/1423), [Ride #588](https://github.com/Dyalog/ride/issues/588) *(partly)*, [Tauride #69](https://github.com/xpqz/tauride/issues/69)
 - Open Dyalog Jupyter notebooks in a pane and run their cells in the session. Notebooks are not saved. † [Tauride #172](https://github.com/xpqz/tauride/issues/172), [Tauride #173](https://github.com/xpqz/tauride/issues/173), [Tauride #338](https://github.com/xpqz/tauride/issues/338)
 - Threads and SI Stack are separate panes, replacing the Debug pane. † [Ride #1030](https://github.com/Dyalog/ride/issues/1030), [Tauride #97](https://github.com/xpqz/tauride/issues/97), [Tauride #329](https://github.com/xpqz/tauride/issues/329)

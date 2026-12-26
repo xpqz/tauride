@@ -439,6 +439,7 @@ D.IDE = function IDE(opts = {}) {
     return !1;
   };
   function hideTT() { I.lb_tip.hidden = 1; tthide = 0; }
+  const closeTip = () => { clearTimeout(ttid); ttid = 0; clearTimeout(tthide); hideTT(); };
   const leaveItem = () => {
     clearTimeout(ttid); ttid = 0;
     tthide = tthide || setTimeout(hideTT, 200);
@@ -451,17 +452,17 @@ D.IDE = function IDE(opts = {}) {
     clearTimeout(tthide);
     tthide = setTimeout(hideTT, 200);
   };
-  const itemTip = (item, place) => {
-    const c = item.text;
+  const tipOf = (text) => D.ribbonCore.tip({ text }, D.lb.tips, ide.version);
+  // Requests the tooltip tip, as tipOf gives it, for the text c.
+  const itemTip = (c, tip, place) => {
     const k = D.getBQKeyFor(c);
     const s = k && c.charCodeAt(0) > 127 ? `Keyboard: ${D.prf.prefixKey()}${k}\n\n` : '';
-    const [desc, text] = D.ribbonCore.tip(item, D.lb.tips, ide.version);
-    reqTip(desc, s + text, place);
+    reqTip(tip[0], s + tip[1], place);
   };
   I.lb.onmouseover = (x) => {
     if (lbDragged || x.target.nodeName !== 'B') return;
     const c = x.target.textContent;
-    if (/\S/.test(c)) itemTip({ text: c }, below(x.target));
+    if (/\S/.test(c)) itemTip(c, tipOf(c) || [c, ''], below(x.target));
   };
   I.lb_prf.onmouseover = (x) => {
     const h = D.prf.keys();
@@ -492,7 +493,7 @@ D.IDE = function IDE(opts = {}) {
   ide.ribbon = new D.Ribbon({
     type: typeItem,
     // Clear of the items around the one it belongs to: below the ribbon, or outside a fold-out.
-    tip: (item, b, fold) => itemTip(item, (width) => {
+    tip: ({ text }, b, fold) => tipOf(text) && itemTip(text, tipOf(text), (width) => {
       if (fold) {
         const box = I.rbn_fold.getBoundingClientRect();
         return D.ribbonCore.beside(box, width, document.body.offsetWidth);
@@ -501,8 +502,9 @@ D.IDE = function IDE(opts = {}) {
       return { left: b.getBoundingClientRect().left - 21, top };
     }),
     hideTip: leaveItem,
-    closeTip() { clearTimeout(ttid); ttid = 0; clearTimeout(tthide); hideTT(); },
+    closeTip,
     version: () => ide.version,
+    resized() { updTopBtm(); }, // eslint-disable-line no-use-before-define
   });
   // The interpreter's version, which the ribbon depends on. The windows of floating editors have
   // it from the main window.
@@ -794,13 +796,27 @@ D.IDE = function IDE(opts = {}) {
   };
   if (!ide.floating) D.prf.title(() => { toggleStats(); ide.updTitle(); });
   toggleStats();
+  // The least height of the panes: two lines of the Session, which hold a result of one line and
+  // the next input line. A floating window has an editor instead, with a toolbar, and with tabs if
+  // there are several. A hidden element has no height.
+  const leastHeight = () => {
+    const lines = 2 * (D.zoom2fs[D.prf.zoom() + 10] + 2);
+    if (!ide.floating) return lines;
+    const height = (selector) => Math.max(
+      0,
+      ...[...ide.dom.querySelectorAll(selector)].map((e) => e.offsetHeight),
+    );
+    return height('.lm_header') + height('.toolbar') + lines;
+  };
   const updTopBtm = $.debounce(100, () => {
     // The html menu (browser and Tauri builds, see menu.js) takes 23px. Tauri on macOS has the
     // native menu bar instead, and a floating window has no menu.
     const htmlMenu = !ide.floating && (!D.el || (window.__RIDE__ && !D.mac));
+    const menuHeight = htmlMenu ? 23 : 0;
+    ide.ribbon.limit(window.innerHeight - menuHeight - leastHeight() - I.sb.offsetHeight);
     ide.ribbon.fit();
     // a hidden bar has no height
-    ide.dom.style.top = `${I.lb.offsetHeight + I.rbn.offsetHeight + (htmlMenu ? 23 : 0)}px`;
+    ide.dom.style.top = `${I.lb.offsetHeight + I.rbn.offsetHeight + menuHeight}px`;
     ide.dom.style.bottom = `${I.sb.offsetHeight}px`;
     notePanels();
     gl.updateSize(ide.dom.clientWidth, ide.dom.clientHeight);
@@ -817,6 +833,8 @@ D.IDE = function IDE(opts = {}) {
   I.sb.hidden = !D.prf.sbar();
   updTopBtm();
   $(window).resize(updTopBtm);
+  // The toolbar and the tabs take room.
+  ide.floating && ['componentCreated', 'itemDestroyed'].forEach((e) => { gl.on(e, updTopBtm); });
   const updMenu = () => {
     if (D.ide.floating) return;
     const onError = (e) => {
@@ -829,9 +847,12 @@ D.IDE = function IDE(opts = {}) {
     );
   };
   ide.updMenu = updMenu;
-  const updBar = () => { showBar(); updTopBtm(); updMenu(); };
+  // A tooltip of the bar that goes would cover the other one.
+  const updBar = () => { closeTip(); showBar(); updTopBtm(); updMenu(); };
   D.prf.lbar(updBar);
   D.prf.ribbon(updBar);
+  D.prf.ribbonItems(() => { ide.ribbon.build(); });
+  D.prf.ribbonRows(() => { ide.ribbon.build(); });
   D.prf.sbar((x) => {
     toggleStats();
     I.sb.hidden = !x; updTopBtm();

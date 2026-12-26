@@ -1,8 +1,8 @@
-/*Prefs>Menu*/
-#pmenu_rst {
+/*Prefs>Menu, Prefs>Ribbon*/
+#pmenu_rst, #pribbon_rst {
 	float: right;
 }
-#pmenu {
+#pmenu, #pribbon {
 	flex-direction: column;
 	&:not([hidden]) {
 		display: flex;
@@ -15,13 +15,19 @@
 		margin: 10px 8px;
 	}
 }
-#pmenu_ta_wr {
+#pmenu_ta_wr, #pribbon_ta_wr {
 	flex: 1;
 	min-height: 0;
 	margin-top: 8px;
 }
-#pmenu_ta {
+#pmenu_ta, #pribbon_ta {
 	width: 100%;
 	height: 100%;
 	resize: none;
+}
+#pribbon_rows_lb {
+	margin-left: 24px;
+}
+#pribbon_rows {
+	width: 4em;
 }
