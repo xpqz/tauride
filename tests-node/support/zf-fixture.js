@@ -4,7 +4,6 @@
 // prints its pid, its working directory and the setting for multi-line input on
 // stdout.
 const fs = require('node:fs');
-const net = require('node:net');
 const path = require('node:path');
 
 const LAUNCHER = `#!/usr/bin/env node
@@ -32,9 +31,4 @@ const writeLauncher = (dir, mode = 0o755) => {
   return launcher;
 };
 
-const freePort = () => new Promise((resolve) => {
-  const s = net.createServer();
-  s.listen({ host: '127.0.0.1', port: 0 }, () => { const { port } = s.address(); s.close(() => resolve(port)); });
-});
-
-module.exports = { writeLauncher, freePort };
+module.exports = { writeLauncher };

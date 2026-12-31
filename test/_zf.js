@@ -4,9 +4,9 @@
 // tests use. Each start has its own interpreter and browser context; the
 // process shares one Chrome and one installation copy.
 const fs = require('node:fs');
-const net = require('node:net');
 const path = require('node:path');
 const { resolveLauncher, copyInstallation, startInterpreter } = require('../tools/zf-serve');
+const { freePort } = require('../tools/free-port');
 
 const OUTPUT_LIMIT = 24000;
 const WAIT = 10000;
@@ -16,12 +16,6 @@ let browser; // a promise of the process's Chrome
 let copy; // the process's installation copy
 const interpreters = new Set();
 let hooked;
-
-const freePort = () => new Promise((resolve, reject) => {
-  const server = net.createServer();
-  server.once('error', reject);
-  server.listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => resolve(port)); });
-});
 
 const launchBrowser = () => {
   if (!browser) {

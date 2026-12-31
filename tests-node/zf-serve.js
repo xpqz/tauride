@@ -5,7 +5,8 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const test = require('node:test');
 const { copyInstallation, startInterpreter } = require('../tools/zf-serve');
-const { writeLauncher, freePort } = require('./support/zf-fixture');
+const { writeLauncher } = require('./support/zf-fixture');
+const { freePort } = require('../tools/free-port');
 
 // The fixture launcher is a script run through its shebang line.
 const skip = process.platform === 'win32' && 'the fixture launcher needs a shebang line';
