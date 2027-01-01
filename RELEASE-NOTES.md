@@ -79,6 +79,7 @@ What has changed since Tauride was forked from [Dyalog Ride](https://github.com/
 - An input line of more than 512 characters stays whole when it is run. † [Tauride #429](https://github.com/xpqz/tauride/issues/429)
 - Reformat (`<RD>`) works in the Session too, on the current line or multi-line block. † [Tauride #456](https://github.com/xpqz/tauride/issues/456)
 - Unmatched opening brackets are marked. [Ride #1383](https://github.com/Dyalog/ride/issues/1383), [Tauride #21](https://github.com/xpqz/tauride/issues/21)
+- The bracket beside a changed block is red, as the dot beside a changed line is. † [Tauride #462](https://github.com/xpqz/tauride/issues/462)
 - An error while handling one message no longer stops the session. [Ride #1417](https://github.com/Dyalog/ride/issues/1417), [Tauride #37](https://github.com/xpqz/tauride/issues/37)
 - An error while an editor opens no longer freezes the session. [Tauride #269](https://github.com/xpqz/tauride/issues/269)
 - Trace on an empty line no longer leaves the session marked as busy. [Tauride #271](https://github.com/xpqz/tauride/issues/271)
