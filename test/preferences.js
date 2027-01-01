@@ -488,7 +488,8 @@ test('a duplicate shortcut is marked, and used once it is the only one', async (
   t.deepEqual(await c.execute(pref, 'keys'), { LN: ['Ctrl+Alt+Y'] });
   await c.execute(() => document.querySelector('#shc_itm_LN .shc_del').click());
   t.deepEqual(await c.execute(faults, 'shc'), NONE);
-  t.deepEqual((await c.execute(pref, 'keys')).WSE, ['Ctrl+Alt+Y']);
+  const recorded = await c.execute(() => (D.mac ? 'Ctrl+Option+Y' : 'Ctrl+Alt+Y'));
+  t.deepEqual((await c.execute(pref, 'keys')).WSE, [recorded]);
   t.deepEqual(before, {});
 });
 
