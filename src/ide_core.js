@@ -26,6 +26,7 @@
       I.sb_sis.innerText = `⎕SI:${x.SI}`;
       // I.sb_trap.innerText = `⎕TRAP:${x.TRAP}`; // TRAP doesn't display a value
       I.sb_dq.innerText = `⎕DQ:${x.DQ}`;
+      ide.numThreads = x.NumThreads;
       I.sb_threads.innerText = `&:${x.NumThreads}`;
       I.sb_cc.innerText = `CC:${x.CompactCount}`;
       I.sb_gc.innerText = `GC:${x.GarbageCount}`;
@@ -127,6 +128,7 @@
       if (t === 1) {
         ide.getStats();
         ide.wse && ide.wse.refresh();
+        ide.refreshTokens && ide.refreshTokens();
       }
       if (t === 1 && ide.bannerDone === 0) {
         // arrange for the banner to appear at the top of the session window

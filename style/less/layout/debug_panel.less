@@ -11,7 +11,7 @@
     padding:3px 10px;
   }
 }
-#threads>table,#sistack>table{
+#threads>table,#sistack>table,#tokens>table{
   width:100%;
 }
 .debug_pane:not([hidden]){
@@ -19,7 +19,48 @@
   display:flex;
   flex-direction:column;
 }
-#threads,#sistack{
+#threads,#sistack,#tokens{
   flex:1;
   min-height:0;
+}
+// The counts end at the same place in every row, whatever the tokens are: at the right edge, or
+// where the longest token type (24 characters) leaves room for them, if the pane is wider than that.
+#tokens{
+  font-family:@APL_FONT; // the columns line up
+  table,tbody{
+    display:block;
+  }
+  tr{
+    display:flex;
+    justify-content:space-between;
+    box-sizing:border-box;
+    // The type, 999 tokens, and the padding of both cells. Less would evaluate max().
+    padding-right:~"max(0px, 100% - 24ch - 10ch - 40px)";
+    cursor:default; // a token type is not something to choose
+  }
+  .token_type,.token_count{
+    flex:none;
+    white-space:pre; // a positive type has a space where a negative one has its sign
+  }
+  .token_count.one{
+    padding-right:calc(10px + 1ch); // the s of tokens
+  }
+  .letter{
+    display:none;
+  }
+  // Some type does not fit beside its count. If abbreviated counts do not help, the list scrolls.
+  &.narrow{
+    table{
+      min-width:max-content;
+    }
+    .token_count.one{
+      padding-right:10px;
+    }
+    .word{
+      display:none;
+    }
+    .letter{
+      display:inline;
+    }
+  }
 }

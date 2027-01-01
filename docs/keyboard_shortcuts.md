@@ -104,6 +104,7 @@ The Dyalog keyboard shortcuts that are supported by the Ride are listed below; t
 | TVB* | Toggle view steps |  | Trace/Edit : Toggle display of an additional column at the left-hand side of the window in which break-points can be set/unset. Hiding this column does not remove any previously-set break points. |
 | TVO* | Toggle view outline |  | Edit : Toggle code folding/outlining for control structures (including `:Section` structures) and functions. When toggled, existing code in an open Edit window is automatically updated to reflect the new rules. |
 | TFR* | Refresh threads |  | Threads pane: Forces a refresh of the threads, and of the SI Stack pane if that is open |
+| TKP* | Toggle Token Pool |  | Toggle display of the Token Pool pane to the right of the Session window |
 | UC | Up cursor | <kbd>Up Arrow</kbd> | Move cursor up one character |
 | UL | Up limit | Linux: <kbd>Ctrl</kbd> + <kbd>Home</kbd> macOS: <kbd>⌘</kbd> + <kbd>Up Arrow</kbd> Windows: <kbd>Ctrl</kbd> + <kbd>Home</kbd> | Session : Move cursor to top left corner of Session log Edit : Move cursor to top left corner of content |
 | US | Up screen | Linux: <kbd>Page Up</kbd> macOS: <kbd>Fn</kbd> + <kbd>Up Arrow</kbd> Windows: <kbd>Page Up</kbd> | Move cursor up one screen |

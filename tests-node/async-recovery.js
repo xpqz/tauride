@@ -277,6 +277,8 @@ function explorer() {
   context.restoreMRUFocus = () => {};
   context.notePanels = () => {};
   context.endsInDebug = () => false;
+  context.DEBUG = [];
+  context.OUTPUT = [];
   ide.fitPanels = () => {};
   ide.focusMRUWin = () => {};
   ide.restoreBeforeClose = () => {};

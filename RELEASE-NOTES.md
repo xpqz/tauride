@@ -17,6 +17,7 @@ What has changed since Tauride was forked from [Dyalog Ride](https://github.com/
 - Threads and SI Stack are separate panes, replacing the Debug pane. † [Ride #1030](https://github.com/Dyalog/ride/issues/1030), [Tauride #97](https://github.com/xpqz/tauride/issues/97), [Tauride #329](https://github.com/xpqz/tauride/issues/329)
 - File > New Item… asks for a name and a type, and opens the editor. [Ride #1071](https://github.com/Dyalog/ride/issues/1071) *(partly)*, [Tauride #185](https://github.com/xpqz/tauride/issues/185)
 - The SI Stack pane has buttons to clear the stack, quit the function, and interrupt weakly or strongly. † [Tauride #369](https://github.com/xpqz/tauride/issues/369)
+- View > Show Token Pool opens a pane that shows how many tokens of each type there are. † [Tauride #368](https://github.com/xpqz/tauride/issues/368)
 - File > Link Folder… links a folder to the workspace. [Ride #1071](https://github.com/Dyalog/ride/issues/1071) *(partly)*, [Tauride #185](https://github.com/xpqz/tauride/issues/185)
 - Menu items and PF keys can run APL without showing it in the session, with `=SILEX(expr)` and `<SILEX(expr)>`. [Tauride #185](https://github.com/xpqz/tauride/issues/185)
 - View > Boxing and View > Rows set the `]box` and `]rows` options. [Tauride #123](https://github.com/xpqz/tauride/issues/123)

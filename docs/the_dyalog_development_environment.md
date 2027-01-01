@@ -76,6 +76,14 @@ Its toolbar has these buttons:
 
 Display of the panes can be toggled with the `View > Show Threads` and `View > Show SI Stack` menu options.
 
+## Token Pool
+
+The **Token Pool** pane shows how many tokens of each type are in the token pool (`⎕TPOOL`). Negative types come directly after their positive equivalents. In a pane that is too narrow for the whole list, `T` stands for the word tokens. It opens below Threads and SI Stack.
+
+The interpreter does not tell when the pool changes. The pane therefore reads it each time the Session returns to its prompt or a thread ends, and every five seconds while the Session waits at its prompt and other threads exist. **Refresh now** reads it at once. While a function runs in the Session, the pool cannot be read, and the pane keeps what it showed last. The pane needs a Dyalog 18.0 or later Unicode interpreter.
+
+Display of the pane can be toggled with the `View > Show Token Pool` menu option.
+
 ## Language Bar
 
 At the top of the interactive session, you can find the language bar. Click on an APL glyph to type it. You can also hover your mouse over a glyph for a brief description and information about how to type it without using the language bar.

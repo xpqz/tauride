@@ -516,6 +516,7 @@ function docking({ prefs = {}, floating = false, windowWidth = 1280 } = {}) {
     contentItems: [row],
     getComponentsByName: (name) => row.contentItems
       .filter((s) => s.name === name).map((s) => s.component),
+    getItemsByFilter: () => [],
   };
   const ide = {
     floating,
@@ -543,7 +544,7 @@ function docking({ prefs = {}, floating = false, windowWidth = 1280 } = {}) {
   D.ide = ide;
   vm.runInNewContext([
     part('  ide.restoreBeforeClose =', '  gl.registerComponent('),
-    part('  const joinPanel =', '  // Restore editor focus only while'),
+    part('  const joinPanels =', '  // Restore editor focus only while'),
   ].join('\n'), {
     D,
     ide,
@@ -551,8 +552,14 @@ function docking({ prefs = {}, floating = false, windowWidth = 1280 } = {}) {
     updMenu: () => menu.push(ide.gettingStartedOpen()),
     toggleStats() {},
     notePanels() {},
+    DEBUG: ['threads', 'sistack', 'tokens'],
+    OUTPUT: ['log', 'status'],
     endsInDebug: () => false,
     restoreFocus() {},
+    document: { hidden: false, addEventListener() {} },
+    $: { debounce: (ms, f) => f },
+    setInterval() {},
+    clearInterval() {},
     restoreMRUFocus() {},
     setTimeout: (f, ms) => timers.push([f, ms]),
   });

@@ -450,6 +450,7 @@
     DO(me) { me.trigger('editor', 'editor.action.removeCommentLine'); },
     THR() { D.prf.threads.toggle(); },
     SIS() { D.prf.sistack.toggle(); },
+    TKP() { D.prf.tokens.toggle(); },
     // Switches both panels, for a saved menu or shortcut made when they were one.
     DBG() {
       const on = +!(D.prf.threads() || D.prf.sistack());

@@ -367,7 +367,7 @@ D.IDE = function IDE(opts = {}) {
   // The panels at the sides of the Session keep their widths in pixels: the width wanted for 'wse'
   // is ide.wsew, and so on. GoldenLayout keeps percentages of the row, which stay the same when the
   // window is resized, so fitPanels sets them again after each change of the layout.
-  const PANELS = ['wse', 'threads', 'sistack', 'gst', 'htm', 'log', 'status'];
+  const PANELS = ['wse', 'threads', 'sistack', 'tokens', 'gst', 'htm', 'log', 'status'];
   const LEAST_WIDTH = 100; // of the Session, and of the editors beside it
   const fitted = {}; // the widths that fitPanels gave, which can be less than those wanted
   // The row that a panel is at a side of, and the item of that row that holds the panel. A panel
@@ -659,6 +659,13 @@ D.IDE = function IDE(opts = {}) {
     c.getElement().append(u.dom);
     return u;
   }
+  function Tokens(c) {
+    const u = new D.Tokens();
+    ide.tokens = u;
+    u.container = c;
+    c.getElement().append(u.dom);
+    return u;
+  }
   function GST(c) {
     const u = ide.gst || new D.GST();
     ide.gst = u;
@@ -715,6 +722,7 @@ D.IDE = function IDE(opts = {}) {
   gl.registerComponent('wse', WSE);
   gl.registerComponent('threads', Threads);
   gl.registerComponent('sistack', SIStack);
+  gl.registerComponent('tokens', Tokens);
   function NB(c, state) { return D.nb.mount(c, state); }
   gl.registerComponent('nb', NB);
   gl.registerComponent('gst', GST);
@@ -782,6 +790,7 @@ D.IDE = function IDE(opts = {}) {
     switch (x.contentItem.componentName) {
       case 'threads':
       case 'sistack':
+      case 'tokens':
       case 'wse': {
         const { toggle } = D.prf[x.contentItem.componentName];
         x.middleClick = toggle;
@@ -893,7 +902,8 @@ D.IDE = function IDE(opts = {}) {
     if (ide.hasSubscribe) {
       // New code for interpreters that support the Subscribe message
       const sbarFields = [
-        ...(statusFields ? ['statusfields'] : []),
+        // The pane for the token pool needs the number of threads.
+        ...(statusFields || D.prf.tokens() ? ['statusfields'] : []),
         ...(D.prf.sistack() ? ['stack'] : []),
         ...(D.prf.threads() ? ['threads'] : []),
       ];
@@ -1010,29 +1020,46 @@ D.IDE = function IDE(opts = {}) {
     updMenu();
   });
   D.prf.matchBrackets((x) => { eachWin((w) => { !w.bwId && w.matchBrackets(!!x); }); });
-  // Whether Threads or SI Stack ends the row p; other panes go before them.
+  // The panels that open one above the other at the end of the row, from the top.
+  const DEBUG = ['threads', 'sistack', 'tokens'];
+  // The same for those that open one above the other before the end.
+  const OUTPUT = ['log', 'status'];
+  // Whether one of them ends the row p; other panes go before them.
   const endsInDebug = (p) => {
     const end = p.contentItems[p.contentItems.length - 1];
-    return !!end && ['threads', 'sistack'].some((name) => end.getComponentsByName(name).length > 0);
+    return !!end && DEBUG.some((name) => end.getComponentsByName(name).length > 0);
   };
-  // Puts a new panel above or below the panel `mate`, in half of its height, if that one stands
-  // alone at the side of a row.
-  const joinPanel = (mate, config, above) => {
-    const comp = gl.root.getComponentsByName(mate)[0];
-    const stack = comp && comp.container.parent.parent;
-    if (!stack || stack.contentItems.length > 1 || stack.parent.type !== 'row') return false;
-    const row = stack.parent;
-    const column = gl.createContentItem({ type: 'column', fixedSize: true }, row);
-    row.replaceChild(stack, column);
-    column.addChild(stack, 0, true);
-    column.addChild(config, above ? 0 : 1, true);
-    column.contentItems.forEach((x) => { x.config.height = 50; });
-    column.callDownwards('setSize');
-    column.emitBubblingEvent('stateChanged');
-    return true;
+  // Puts a new one of those panels in a column with those that are open, if they stand alone in a
+  // row, each in a stack of its own. The result is the name of one of the others.
+  const joinPanels = (config, group) => {
+    const names = (x) => x.getItemsByType('component').map((y) => y.componentName);
+    let [item] = gl.root.getItemsByFilter((x) => x.parent && x.parent.type === 'row'
+      && ['stack', 'column'].includes(x.type) && names(x).length > 0
+      && names(x).every((y) => group.includes(y))
+      && (x.type === 'stack' ? [x] : x.contentItems)
+        .every((y) => y.type === 'stack' && y.contentItems.length === 1));
+    if (!item) return null;
+    const [mate] = names(item);
+    if (item.type === 'stack') {
+      const { parent: row } = item;
+      const column = gl.createContentItem({ type: 'column', fixedSize: true }, row);
+      row.replaceChild(item, column);
+      column.addChild(item, 0, true);
+      item.config.height = 100;
+      item = column;
+    }
+    const place = group.indexOf(config.componentName);
+    const above = names(item).filter((x) => group.indexOf(x) < place).length;
+    const n = item.contentItems.length + 1;
+    const heights = item.contentItems.map((x) => (x.config.height * (n - 1)) / n);
+    item.addChild(config, above, true);
+    heights.splice(above, 0, 100 / n);
+    item.contentItems.forEach((x, i) => { x.config.height = heights[i]; });
+    item.callDownwards('setSize');
+    item.emitBubblingEvent('stateChanged');
+    return mate;
   };
-  // `mate` names the panel that this one opens above or below, if that is open.
-  const togglePanel = (on, compName, compTitle, left, w, mate, above) => {
+  const togglePanel = (on, compName, compTitle, left, w) => {
     if (!on) {
       gl.root.getComponentsByName(compName).forEach((x) => {
         ide.restoreBeforeClose(x.container);
@@ -1049,7 +1076,9 @@ D.IDE = function IDE(opts = {}) {
     const config = {
       type: 'component', componentName: compName, title: compTitle, fixedSize: true,
     };
-    if (mate && joinPanel(mate, config, above)) {
+    const group = [DEBUG, OUTPUT].find((x) => x.includes(compName));
+    const mate = group && joinPanels(config, group);
+    if (mate) {
       ide[`${compName}w`] = ide[`${mate}w`]; // they share a column
       ide.fitPanels();
       D.ide.focusMRUWin();
@@ -1064,7 +1093,7 @@ D.IDE = function IDE(opts = {}) {
       row.addChild(p, 0, true); row.callDownwards('setSize');
       p = row;
     }
-    const beforeEnd = !['threads', 'sistack'].includes(compName) && endsInDebug(p);
+    const beforeEnd = !DEBUG.includes(compName) && endsInDebug(p);
     p.addChild(config, left ? 0 : p.contentItems.length - beforeEnd);
     // // D.ide.wins[0].me.scrollTo(si.left,si.top)
     ide[`${compName}w`] = w;
@@ -1081,14 +1110,32 @@ D.IDE = function IDE(opts = {}) {
   // is added to the subscription, only when it next changes. So a pane that opens asks for it.
   const toggleThreads = (x) => {
     toggleStats();
-    togglePanel(x, 'threads', 'Threads', 0, 300, 'sistack', true);
+    togglePanel(x, 'threads', 'Threads', 0, 300);
     x && ide.refreshStats();
     updMenu();
   };
   const toggleSIStack = (x) => {
     toggleStats();
-    togglePanel(x, 'sistack', 'SI Stack', 0, 300, 'threads');
+    togglePanel(x, 'sistack', 'SI Stack', 0, 300);
     x && ide.refreshStats();
+    updMenu();
+  };
+  // The interpreter does not report changes of the token pool. The pane reads it at each ready
+  // prompt, which also comes when a thread ends, and at intervals while other threads exist, as
+  // only they can change it then. Each time adds a silent line to the interpreter's log.
+  ide.refreshTokens = $.debounce(100, () => {
+    if (ide.tokens && D.prf.tokens() && !document.hidden) ide.tokens.refresh();
+  });
+  let tokensTid = 0;
+  const toggleTokens = (x) => {
+    clearInterval(tokensTid);
+    toggleStats();
+    togglePanel(x, 'tokens', 'Token Pool', 0, 300);
+    if (x) {
+      ide.numThreads = undefined; // not known before the interpreter reports it
+      tokensTid = setInterval(() => { ide.numThreads === 1 || ide.refreshTokens(); }, 5000);
+      ide.refreshTokens();
+    }
     updMenu();
   };
   // The preference says whether the pane opens at startup, not whether it is open.
@@ -1135,9 +1182,12 @@ D.IDE = function IDE(opts = {}) {
     D.prf.wse(toggleWSE);
     D.prf.threads(toggleThreads);
     D.prf.sistack(toggleSIStack);
+    D.prf.tokens(toggleTokens);
+    document.addEventListener('visibilitychange', ide.refreshTokens);
     D.prf.wse() && setTimeout(() => toggleWSE(D.prf.wse()), 500);
     D.prf.threads() && setTimeout(() => toggleThreads(D.prf.threads()), 500);
     D.prf.sistack() && setTimeout(() => toggleSIStack(D.prf.sistack()), 500);
+    D.prf.tokens() && setTimeout(() => toggleTokens(D.prf.tokens()), 500);
     // Its expressions need 270px to stay on one line each. Where there is less, the pane opens
     // only when it is asked for.
     D.prf.gettingStarted() && setTimeout(() => {
@@ -1175,8 +1225,7 @@ D.IDE = function IDE(opts = {}) {
       // The width is the unmaximised one.
       gl._maximisedItem && ide.toggleMaximise(gl._maximisedItem);
       const w = ide.wins[0].dom.clientWidth / 2;
-      const isLog = name === 'log';
-      togglePanel(1, name, D.outputPanes.title(name), 0, w, isLog ? 'status' : 'log', isLog);
+      togglePanel(1, name, D.outputPanes.title(name), 0, w);
     } else togglePanel(0, name);
   };
   ide.toggleLogPane = () => {

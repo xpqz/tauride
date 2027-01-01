@@ -41,6 +41,7 @@
       WSE: { checkBoxPref: D.prf.wse },
       THR: { checkBoxPref: D.prf.threads },
       SIS: { checkBoxPref: D.prf.sistack },
+      TKP: { checkBoxPref: D.prf.tokens },
       DBG: { checkBoxPref: () => !!(D.prf.threads() || D.prf.sistack()) },
       // Checked while the pane is open. No preference holds that; src/ide.js rebuilds the
       // menu when it changes.

@@ -115,4 +115,68 @@
     WI() { D.commands.WI(); },
     SI() { D.commands.SI(); },
   };
+
+  // A number as APL writes it with ⎕PP←17, which is enough for all digits.
+  const aplNumber = (x) => {
+    const digits = Number.isInteger(x) ? x.toFixed() : `${x}`;
+    return (Math.abs(x) < 1e17 ? digits : x.toExponential()).replace(/-/g, '¯').replace(/e\+?/, 'E');
+  };
+
+  // The token pool pane: how many tokens there are of each type.
+  D.Tokens = function Tokens() {
+    const u = this;
+    u.dom = I.tokens_pane;
+    u.dom.hidden = 0;
+    u.list = new D.ListView('tokens', {
+      item_class: 'tokenitem',
+      renderItem([type, count]) {
+        const text = encodeHTML(aplNumber(type));
+        const one = count === 1;
+        return `<td class=token_type>${type < 0 ? '' : ' '}${text}</td>`
+          + `<td class="token_count${one ? ' one' : ''}">${encodeHTML(count)}`
+          + `<span class=word> token${one ? '' : 's'}</span><span class=letter>T</span></td>`;
+      },
+      // ⎕TGET 2 takes a token of type 2, or else uses one of type ¯2.
+      sortFn: ([x], [y]) => Math.abs(x) - Math.abs(y) || y - x,
+      no_item_message: '&lt;no tokens&gt;',
+    });
+    I.tokens.onclick = null; // a token type cannot be chosen
+    toolbar(u);
+    // The zoom level changes the height of the toolbar. The list itself is not observed, because
+    // its size changes when fit gives it a scrollbar or takes it away.
+    const sizes = new ResizeObserver(u.fit);
+    [u.dom, u.tb[0]].forEach((x) => sizes.observe(x));
+  };
+  D.Tokens.prototype = {
+    TFR() { this.refresh(true); },
+    // Abbreviates the word in all rows while one of them is too long for the pane.
+    fit() {
+      const { classList } = I.tokens;
+      classList.remove('narrow');
+      classList.toggle('narrow', I.tokens.scrollWidth > I.tokens.clientWidth);
+    },
+    show(pool) {
+      this.list.render(pool);
+      this.fit();
+    },
+    // The protocol has no message for the pool, so this runs an expression, which it can only do
+    // at the ready prompt. Nothing but a click on the button (asked) says when it cannot.
+    refresh(asked) {
+      const { list } = this;
+      const say = (kind, text) => { asked && toastr[kind](text, 'Token Pool'); };
+      if (!D.remoteIdentification) return; // the first prompt comes after it
+      if (!D.silexCore.supports(D.remoteIdentification)) {
+        list.no_item_message = 'The token pool needs Dyalog 18.0 or later Unicode.';
+        this.show([]);
+      } else if (!D.ide.canRunOutputCommand()) say('warning', 'The Session is not at its prompt.');
+      else {
+        // The types come as text, as ⎕JSON can round the greatest number up to infinity.
+        const number = (type) => Number(type.replace(/¯/g, '-'));
+        D.silex('{⎕PP←17 ⋄ (⍕¨⍺),≢⍵}⌸,⎕TPOOL', { background: true }).then(
+          (pool) => this.show(pool.map(([type, count]) => [number(type), count])),
+          (e) => say('error', e.message),
+        );
+      }
+    },
+  };
 }

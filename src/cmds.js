@@ -103,6 +103,7 @@ D.cmds = [
   ['TGC','Toggle comment',          D.mac?['Cmd+/']:[]],
   ['THR','Toggle Threads',          []],
   ['TIP','Show value tip',          []],
+  ['TKP','Toggle Token Pool',       []],
   ['TL', 'Toggle localisation',     ['Ctrl+Up']],
   ['TO', 'Toggle fold',             []],
   ['TTB','Toggle Trace/Edit toolbar',[]],

@@ -83,6 +83,7 @@ D.prfCore.definePrefs(D.prf = {}, [
   ['dbg', 0], // show the one panel that Threads and SI Stack replace (below)
   ['threads', 0], // show threads panel
   ['sistack', 0], // show SI stack panel
+  ['tokens', 0], // show token pool panel
   ['sqp', 1], // show quit prompt
   ['squiggleTips', 0],
   ['wrap', 0], // line wrapping in session
@@ -144,6 +145,7 @@ D.prfCore.definePrefs(D.prf = {}, [
     + '\n  Show Workspace Explorer  =WSE'
     + '\n  Show Threads             =THR'
     + '\n  Show SI Stack            =SIS'
+    + '\n  Show Token Pool          =TKP'
     + '\n  Line Wrapping in Session =WRP'
     + '\n  Boxing'
     + '\n    Off                      =SILEX(⎕SE.UCMD\'box off\')'

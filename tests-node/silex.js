@@ -143,6 +143,25 @@ test('cancel rejects the query in flight and those queued, and drops held sends'
   assert.equal(sent.length, 1);
 });
 
+test('a background query is not reported, but one that the user runs meanwhile is', async () => {
+  const { s, busy } = fake();
+  const answer = () => {
+    s.filter('AppendSessionOutput', { result: 'T1-RIDE:[0,1]\n' });
+    s.filter('SetPromptType', { type: 1 });
+  };
+  const background = s.run('⎕TPOOL', { background: true });
+  assert.deepEqual([s.running(), s.busy(), busy], [true, false, []]);
+  answer(); await background;
+  assert.deepEqual(busy, []);
+  const first = s.run('⎕TPOOL', { background: true });
+  const second = s.run('1');
+  assert.deepEqual([s.busy(), busy], [true, [true]]);
+  answer(); await first;
+  assert.deepEqual([s.busy(), busy], [true, [true]]);
+  answer(); await second;
+  assert.deepEqual([s.running(), s.busy(), busy], [false, false, [true, false]]);
+});
+
 test('a background query does not count as busy, and holds what the user sends', async () => {
   const { s, sent, busy } = fake();
   const p = s.run('1', { background: true });
