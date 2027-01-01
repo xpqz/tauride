@@ -53,6 +53,10 @@ const TABS = {
   wins: ['wins_rst'],
 };
 const middle = (b) => (b.top + b.bottom) / 2;
+// WebKit can put a tab's controls at half a pixel.
+const sameBox = (t, actual, expected, message) => {
+  Object.keys(expected).forEach((k) => t.true(Math.abs(actual[k] - expected[k]) < 1, `${message}: ${k} is ${actual[k]}, not ${expected[k]}`));
+};
 
 [640, 480].forEach((height) => {
   test(`each tab of Preferences fits the pane, with its buttons at the top right, ${height} high`, async (t) => {
@@ -68,7 +72,7 @@ const middle = (b) => (b.top + b.bottom) / 2;
       const [revert, reset] = [r[`${tab}_rvt`], r[`${tab}_rst`]];
       t.is(revert.top, reset.top);
       t.true(revert.right < reset.left && reset.left - revert.right < 10, `${tab}: Revert is just left of Reset`);
-      t.deepEqual(reset, m.code.code_rst, `Reset is in the same place on ${tab}`);
+      sameBox(t, reset, m.code.code_rst, `Reset is in the same place on ${tab}`);
     });
     t.true(m.col.col_me.top >= m.col.col_scm.bottom, 'the preview is below the colour scheme');
     t.true(m.col.col_me.bottom - m.col.col_me.top > 100, 'the preview keeps a usable height');
@@ -124,7 +128,7 @@ test('controls at the top of a tab are beside its buttons, or below for lack of 
       await openPreferences(c, tab);
       const [controls, buttons] = await contents(c, tab, selector, 'button[id$=_rvt],button[id$=_rst]');
       const where = `${tab}, ${width} px wide`;
-      t.deepEqual(buttons[1], top, `Reset stays in its place on ${where}`);
+      sameBox(t, buttons[1], top, `Reset stays in its place on ${where}`);
       t.true(controls.length > 0);
       controls.forEach((x) => {
         if (beside) t.true(Math.abs(middle(x) - middle(top)) <= 2, `beside the buttons on ${where}`);
