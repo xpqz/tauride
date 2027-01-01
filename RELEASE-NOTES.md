@@ -77,6 +77,7 @@ What has changed since Tauride was forked from [Dyalog Ride](https://github.com/
 - Enter on empty input at a `⎕:` prompt no longer gives a VALUE ERROR. [Ride #1256](https://github.com/Dyalog/ride/issues/1256), [Tauride #16](https://github.com/xpqz/tauride/issues/16)
 - Pasting a numbered function listing redefines the function. [Ride #939](https://github.com/Dyalog/ride/issues/939), [Tauride #9](https://github.com/xpqz/tauride/issues/9)
 - An input line of more than 512 characters stays whole when it is run. † [Tauride #429](https://github.com/xpqz/tauride/issues/429)
+- Reformat (`<RD>`) works in the Session too, on the current line or multi-line block. † [Tauride #456](https://github.com/xpqz/tauride/issues/456)
 - Unmatched opening brackets are marked. [Ride #1383](https://github.com/Dyalog/ride/issues/1383), [Tauride #21](https://github.com/xpqz/tauride/issues/21)
 - An error while handling one message no longer stops the session. [Ride #1417](https://github.com/Dyalog/ride/issues/1417), [Tauride #37](https://github.com/xpqz/tauride/issues/37)
 - An error while an editor opens no longer freezes the session. [Tauride #269](https://github.com/xpqz/tauride/issues/269)

@@ -1138,6 +1138,21 @@
       return this.formatLines(model, range, options);
     },
   };
+  // The lines with Ride's own indentation, as they stand in a script or in the body of a function
+  // that starts at the left edge.
+  D.indentLines = (lines, script) => {
+    const format = (text) => {
+      const model = monaco.editor.createModel(text.join('\n'), 'apl');
+      model.applyEdits(aplFormat.formatLines(model, {}));
+      const s = model.getLinesContent();
+      model.dispose();
+      return s;
+    };
+    if (script) return format(lines);
+    const [indent] = format(['f', 'x'])[1].match(/^ */);
+    return format(['f', ...lines.map((line) => indent + line)]).slice(1)
+      .map((line) => line.slice(indent.length));
+  };
   D.Tokenizer = aplTokens;
   D.aplTradfnLines = (model) => {
     const rel = [];

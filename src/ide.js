@@ -252,6 +252,13 @@ D.IDE = function IDE(opts = {}) {
     D.send = silex.send;
     if (ideSend.sessionSend) D.send.sessionSend = ideSend.sessionSend;
   }
+  // Formats lines of the Session; see src/reformat.js.
+  ide.reformat = D.reformatCore && !ide.floating ? D.reformatCore.create({
+    send: (name, args) => D.send(name, args),
+    runRaw: (command) => (ide.promptType === 1 && D.silexCore.supports(D.remoteIdentification)
+      ? silex.run(command, { raw: true, background: true }) : null),
+  }) : { filter: () => false, cancel() {} };
+  if (ide.reformat.claims) D.reformatClaims = ide.reformat.claims;
   // Run an APL expression without trace in the session; resolves its value
   // (as ⎕JSON sees it), rejects with the APL error (#185).
   D.silex = silex.run;
@@ -317,7 +324,9 @@ D.IDE = function IDE(opts = {}) {
       while (mq.length && !blk) {
         const a = mq.shift(); // a[0]:command name, a[1]:command args
         if (!silex.filter(a[0], a[1])) {
-          if (a[0] === 'AppendSessionOutput') { // special case: batch sequences of AppendSessionOutput together
+          if (ide.reformat.filter(a[0], a[1])) {
+            // Ride's own window, which nobody else has to know.
+          } else if (a[0] === 'AppendSessionOutput') { // special case: batch sequences of AppendSessionOutput together
             const so = a[1];
             const s = [{ text: so.result, group: so.group || 0, type: so.type || 0 }];
             const nq = Math.min(mq.length, 256);
@@ -1719,6 +1728,7 @@ D.IDE.prototype = {
     if (ide.dead) return;
     ide.dead = 1;
     ide.silex && ide.silex.cancel('disconnected');
+    ide.reformat && ide.reformat.cancel();
     D.util && D.util.cancelDialogs && D.util.cancelDialogs(ide);
     ide.connected = 0;
     D.nb && D.nb.disconnected();

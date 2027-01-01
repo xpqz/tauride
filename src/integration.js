@@ -449,8 +449,9 @@ if (window.__RIDE__) {
       if (x === 'HadError' || x === 'SetPromptType' || x === 'SetHighlightLine' || x === 'OpenWindow') scheduleCapture();
     };
     const tapSend = (x, y) => { core.sent(x, y); errorCapture.sent(x, y); };
-    // A silent execute's traffic is Ride's own, not the session's (#185).
-    const mine = (dir, x, y) => !!(D.silexClaims && D.silexClaims(dir, x, y));
+    // The traffic of silent execute (#185) and of Reformat is Ride's own, not the session's.
+    const mine = (dir, x, y) => !!((D.silexClaims && D.silexClaims(dir, x, y))
+      || (D.reformatClaims && D.reformatClaims(x, y)));
     hook('recv', (x, y) => { if (!mine('recv', x, y)) relay(tapRecv, x, y); });
     hook('send', (x, y) => { if (!mine('send', x, y)) relay(tapSend, x, y); });
   })();

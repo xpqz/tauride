@@ -28,6 +28,8 @@ With multi-line input enabled:
 
 Multi-line input can be terminated by correctly terminating the input. For example, if you started a block of multi-line input with a `{` character, then a matching and similarly nested `}` character terminates it. Similarly, if you started a block of multi-line input with `:If` then a matching and similarly nested `:EndIf` terminates it. Issuing a weak interrupt aborts the multi-line input and all changes are lost.
 
+The *Reformat* command (**<RD\>**) formats the multi-line block that the cursor is in, or the current line, as it does in an **Edit** window. The lines run when you press **<ER\>**.
+
 ## Status Bar
 
 Below it, you will find the status bar which provides situational awareness. On the left, it shows whether the interpreter is ready, busy or waiting for input. While it is busy, the icon becomes a stop sign under the mouse pointer: click it for a weak interrupt (`<WI>`), and double-click for a strong interrupt (`<SI>`).

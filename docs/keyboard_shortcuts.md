@@ -85,7 +85,7 @@ The Dyalog keyboard shortcuts that are supported by the Ride are listed below; t
 | QT* | Close window (and lose changes) | <kbd>Shift</kbd> + <kbd>Esc</kbd> | Session : Undo changes to a previously-entered expression that has not been re-executed and advance the cursor to the next line Edit : Close without saving changes |
 | RBN* | Toggle ribbon |  | Use the [Ribbon](the_dyalog_development_environment.md/#ribbon) instead of the Language bar, or return to the Language bar |
 | RC | Right cursor | <kbd>Right Arrow</kbd> | Move cursor right one character |
-| RD* | Reformat | Keypad Divide; macOS also Shift-Option-F | Edit : Formats function to have correct indentation and spacing between tokens |
+| RD* | Reformat | Keypad Divide; macOS also Shift-Option-F | Edit : Formats function to have correct indentation and spacing between tokens Session : Does the same for the current line or multi-line block, or for the selected lines, and does not run them |
 | RL | Right limit | Linux: <kbd>End</kbd> macOS: <kbd>Fn</kbd> + <kbd>Right Arrow</kbd> Windows: <kbd>End</kbd> | Move cursor to the last non-blank character on the current line. If already there, move to end of line. |
 | RP* | Replace string | macOS: Command-Option-F | Edit : Replace. To do this, enter `<RP>` and type the string to replace the  current search string with (see `<SC>`); enter `<ER>` to make the change. Enter `<EP>` to clear the field. |
 | SA* | Select all | Linux: <kbd>Ctrl</kbd> + <kbd>A</kbd> macOS: <kbd>⌘</kbd> + <kbd>A</kbd> Windows: <kbd>Ctrl</kbd> + <kbd>A</kbd> | Select all text in the active window |

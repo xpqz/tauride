@@ -932,7 +932,71 @@ D.Se.prototype = {
       D.ide.Edit({ win: 0, pos, text });
     }
   },
-  RD() { /* NA */ },
+  // The lines that belong together with a line: modified lines that follow each other, those of a
+  // multi-line block, or only the line itself. Unfinished multi-line input has been sent, and
+  // `from` is its first line.
+  linesAround(l) {
+    const se = this;
+    const isDirty = (i) => se.dirty[i] != null;
+    const shift = Object.keys(se.dirty).filter((i) => +i < l && se.dirty[i] === 0).length;
+    const blocks = Object.values(se.multiLineBlocks).filter((b) => b.start)
+      .map((b) => ({ start: b.start + shift, end: b.end + shift }));
+    const open = se.promptType === 3 && blocks.pop();
+    let start = l;
+    let end = l;
+    if (isDirty(l)) {
+      while (isDirty(start - 1)) start -= 1;
+      while (isDirty(end + 1)) end += 1;
+    } else {
+      const block = blocks.find((b) => b.start <= l && l <= b.end);
+      if (block) ({ start, end } = block);
+    }
+    return { from: open ? Math.min(open.start, start) : start, start, end };
+  },
+  // The lines as the interpreter formats them, or with Ride's own indentation.
+  async format(lines) {
+    return D.prf.ilf() ? this.ide.reformat.run(lines) : D.reformatCore.indent(lines, D.indentLines);
+  },
+  // Formats the lines around the cursor, or the input lines in the selection.
+  async RD(me) {
+    const se = this;
+    // The answer to a ⍞ request is not code.
+    const canEdit = () => !se.isReadOnly && ![0, 4].includes(se.promptType);
+    if (!canEdit()) return;
+    const model = me.getModel();
+    const before = model.getLinesContent();
+    const s = me.getSelection();
+    const first = s.startLineNumber;
+    const last = s.endLineNumber - (s.endLineNumber > first && s.endColumn === 1);
+    const edits = [];
+    for (let l = first; l <= last;) {
+      const { from, start, end } = se.linesAround(l);
+      if (first === last || se.dirty[l] != null || se.isInputLine(l)) {
+        // eslint-disable-next-line no-await-in-loop -- the interpreter formats in one window
+        const formatted = await se.format(before.slice(from - 1, end));
+        const [a, b] = s.isEmpty() ? [start, end] : [Math.max(start, first), Math.min(end, last)];
+        const text = formatted.slice(a - from, b - from + 1);
+        if (text.some((line, i) => line !== before[a - 1 + i])) {
+          edits.push({ range: new monaco.Range(a, 1, b, before[b - 1].length + 1), text: text.join('\n') });
+        }
+      }
+      l = end + 1;
+    }
+    // The lines stay as they are if the user has typed or run something since.
+    if (!edits.length || !canEdit()
+      || model.getLinesContent().join('\n') !== before.join('\n')) return;
+    const { lineNumber, column } = me.getPosition();
+    const isInk = (ch) => /\S/.test(ch);
+    const ink = [...before[lineNumber - 1].slice(0, column - 1)].filter(isInk).length;
+    me.pushUndoStop();
+    me.executeEdits('D', edits);
+    me.pushUndoStop();
+    // The cursor stays after the same number of characters that are not blank.
+    const line = model.getLineContent(lineNumber);
+    let c = 0;
+    for (let n = 0; c < line.length && n < ink; c++) n += isInk(line[c]);
+    me.setPosition({ lineNumber, column: Math.max(c, Math.min(column - 1, line.search(/\S|$/))) + 1 });
+  },
   BK() { this.histMove(1); },
   FD() { this.histMove(-1); },
   QT(me) {
