@@ -89,6 +89,7 @@ What has changed since Tauride was forked from [Dyalog Ride](https://github.com/
 - `Pos` in the status bar always shows the cursor position of the pane that has the focus. † [Tauride #337](https://github.com/xpqz/tauride/issues/337)
 - The result of the first line stays in view; the Session no longer scrolls back to the start-up banner. † [Tauride #361](https://github.com/xpqz/tauride/issues/361)
 - Output of another thread no longer clears the line being typed. † [Tauride #312](https://github.com/xpqz/tauride/issues/312)
+- What is typed straight after a prefix sequence, such as `` `i10 ``, keeps its order when Ride is busy for a moment, also in editors. † [Tauride #455](https://github.com/xpqz/tauride/issues/455)
 - Exit Multiline Input leaves an empty input line, and so does an interrupt during multi-line input with an interpreter on Windows. † [Tauride #377](https://github.com/xpqz/tauride/issues/377)
 
 ## Autocomplete

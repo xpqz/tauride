@@ -9,6 +9,14 @@
       me.trigger('editor', 'hideSuggestWidget');
     }
   };
+  // Replaces a prefix sequence by its character. Monaco sets the cursor after it reports a change,
+  // so the edit waits for that in a microtask, which runs before the next key. A timer would only
+  // run after the keys that are already waiting.
+  const replaceSequence = (me, edits, selections) => queueMicrotask(() => {
+    me.listen = false;
+    me.executeEdits('D', edits, selections);
+    me.listen = true;
+  });
   const bqChangeHandlerMe = (me, o) => { // o:changeObj
     const model = me.getModel();
     const chg = o.changes[0];
@@ -30,11 +38,7 @@
         ns.push(new monaco.Selection(l1, c1 - 1, l1, c1 - 1));
       });
       bqCleanUpMe(me);
-      setTimeout(() => {
-        me.listen = false;
-        me.executeEdits('D', nr, ns);
-        me.listen = true;
-      }, 1);
+      replaceSequence(me, nr, ns);
     } else if (s.slice(sc, c - 1) === `${pk}${pk}`) { // bqbqc
       model.bqc = 0;
     } else if (s[c - 2] !== pk) {
@@ -55,11 +59,7 @@
           ns.push(new monaco.Selection(l1, selCol, l1, selCol));
         });
         bqCleanUpMe(me);
-        setTimeout(() => {
-          me.listen = false;
-          me.executeEdits('D', nr, ns);
-          me.listen = true;
-        }, 1);
+        replaceSequence(me, nr, ns);
       } else {
         bqCleanUpMe(me);
       }
