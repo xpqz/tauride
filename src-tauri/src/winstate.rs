@@ -17,7 +17,18 @@ pub struct WinState {
     db: Mutex<Value>,
     /// Per session window: whether it shows the launch page (the default).
     on_launch_page: Mutex<HashMap<String, bool>>,
+    /// Per session window: the details of its launch page, once the page has reported them.
+    details: Mutex<HashMap<String, Details>>,
     save_pending: Mutex<HashSet<String>>,
+}
+
+/// The launch page reports that it shows or hides its details before the window
+/// gets the width that goes with that.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Details {
+    shown: bool,
+    /// The physical width before the change, until the window has another one.
+    old_width: Option<u32>,
 }
 
 fn file() -> PathBuf {
@@ -63,7 +74,7 @@ impl WinState {
                 .filter(Value::is_object)
                 .unwrap_or_else(|| json!({})),
         );
-        WinState { path, db: Mutex::new(db), on_launch_page: Mutex::default(), save_pending: Mutex::default() }
+        WinState { path, db: Mutex::new(db), on_launch_page: Mutex::default(), details: Mutex::default(), save_pending: Mutex::default() }
     }
 
     pub fn get(&self) -> Value {
@@ -159,21 +170,30 @@ pub fn save_now<R: Runtime>(app: &AppHandle<R>, label: &str) {
     // before `db` is locked.
     let (Ok(scale), Ok(pos), Ok(size)) = (w.scale_factor(), w.outer_position(), w.inner_size()) else { return };
     let maximized = w.is_maximized().unwrap_or(false);
+    let details = ws.details.lock().unwrap().get_mut(label).map(|d| {
+        if d.old_width != Some(size.width) {
+            d.old_width = None;
+        }
+        *d
+    });
     let pos = pos.to_logical::<f64>(scale);
     let size = size.to_logical::<f64>(scale);
     {
         let mut db = ws.db.lock().unwrap();
-        let expanded = db["launchWin"].get("expanded").and_then(Value::as_bool).unwrap_or(false);
+        // The stored state can be that of another window.
+        let expanded = details.map_or_else(
+            || db["launchWin"].get("expanded").and_then(Value::as_bool).unwrap_or(false),
+            |d| d.shown,
+        );
+        let resizing = on_launch && details.is_some_and(|d| d.old_width.is_some());
         if !db[page].is_object() {
             db[page] = json!({});
         }
         let win = &mut db[page];
         win["x"] = json!(pos.x);
         win["y"] = json!(pos.y);
-        if !on_launch || !expanded {
-            win["width"] = json!(size.width);
-        } else {
-            win["expandedWidth"] = json!(size.width);
+        if !resizing {
+            win[if on_launch && expanded { "expandedWidth" } else { "width" }] = json!(size.width);
         }
         win["height"] = json!(size.height);
         win["maximized"] = json!(maximized);
@@ -198,12 +218,23 @@ pub fn schedule_save<R: Runtime>(app: &AppHandle<R>, label: &str) {
 
 /// The renderer's ipcRenderer.send('save-win', onLaunch): save, and on a
 /// switch between the launch page and a session restore the main page's
-/// geometry, as main.js did.
+/// geometry, as main.js did. `expanded` says whether the launch page shows its
+/// details, and comes before the window is resized for that.
 #[tauri::command]
-pub fn save_win<R: Runtime>(app: AppHandle<R>, window: WebviewWindow<R>, on_launch: bool) {
+pub fn save_win<R: Runtime>(app: AppHandle<R>, window: WebviewWindow<R>, on_launch: bool, expanded: Option<bool>) {
     let label = window.label().to_owned();
-    schedule_save(&app, &label);
     let ws = app.state::<WinState>();
+    if let Some(shown) = expanded {
+        // Asked for before `details` is locked, like the queries of `save_now`.
+        let width = window.inner_size().ok().map(|s| s.width);
+        let mut details = ws.details.lock().unwrap();
+        let before = details.get(&label).copied();
+        if before.map(|d| d.shown) != Some(shown) {
+            // The first report is of the state that the window opened with.
+            details.insert(label.clone(), Details { shown, old_width: before.and(width) });
+        }
+    }
+    schedule_save(&app, &label);
     let was = ws.on_launch_page.lock().unwrap().insert(label, on_launch).unwrap_or(true);
     if was != on_launch {
         apply(&window, restore(&app, "mainWin"));
@@ -426,6 +457,49 @@ mod tests {
         assert_eq!(launch["expandedWidth"], json!(0.0));
     }
 
+    fn details(app: &tauri::App<MockRuntime>, label: &str) -> Option<Details> {
+        app.state::<WinState>().details.lock().unwrap().get(label).copied()
+    }
+
+    #[test]
+    fn a_save_before_the_window_follows_its_details_keeps_both_widths() {
+        let d = TempDir::new("winstate");
+        let (app, w) = app_with_window(&d, "main");
+        save_win(app.handle().clone(), w.clone(), true, Some(true));
+        assert_eq!(details(&app, "main"), Some(Details { shown: true, old_width: None }));
+        save_win(app.handle().clone(), w, true, Some(false));
+        // The mock window stays 0 wide, as if it had not been resized yet.
+        assert_eq!(details(&app, "main"), Some(Details { shown: false, old_width: Some(0) }));
+        save_now(app.handle(), "main");
+        let launch = saved(&d)["launchWin"].clone();
+        assert_eq!((launch["width"].clone(), launch["expandedWidth"].clone()), (json!(400), json!(900)));
+        assert_eq!(launch["height"], json!(0.0), "the rest is saved");
+        wait_for_saves(&app, &d);
+    }
+
+    #[test]
+    fn a_save_after_the_window_has_followed_its_details_stores_the_width() {
+        let d = TempDir::new("winstate");
+        let (app, _w) = app_with_window(&d, "main");
+        app.state::<WinState>().details.lock().unwrap().insert("main".into(), Details { shown: false, old_width: Some(900) });
+        save_now(app.handle(), "main");
+        let launch = saved(&d)["launchWin"].clone();
+        assert_eq!((launch["width"].clone(), launch["expandedWidth"].clone()), (json!(0.0), json!(900)));
+        assert_eq!(details(&app, "main"), Some(Details { shown: false, old_width: None }));
+    }
+
+    #[test]
+    fn the_details_of_another_window_do_not_matter() {
+        let d = TempDir::new("winstate");
+        let (app, w) = app_with_window(&d, "main");
+        save_win(app.handle().clone(), w, true, Some(false));
+        app.state::<WinState>().set("launchWin", json!({ "width": 400, "expandedWidth": 900, "height": 400, "expanded": true }));
+        save_now(app.handle(), "main");
+        let launch = saved(&d)["launchWin"].clone();
+        assert_eq!((launch["width"].clone(), launch["expandedWidth"].clone()), (json!(0.0), json!(900)));
+        wait_for_saves(&app, &d);
+    }
+
     #[test]
     fn save_now_stores_a_session_page_under_main_win() {
         let d = TempDir::new("winstate");
@@ -483,7 +557,7 @@ mod tests {
         let d = TempDir::new("winstate");
         let (app, w) = app_with_window(&d, "main");
         // The launch page is the default; no switch, so no geometry restore.
-        save_win(app.handle().clone(), w, true);
+        save_win(app.handle().clone(), w, true, None);
         let ws = app.state::<WinState>();
         assert_eq!(ws.on_launch_page.lock().unwrap().get("main"), Some(&true));
         assert!(ws.save_pending.lock().unwrap().contains("main"));

@@ -951,7 +951,7 @@
     const toggleConfig = core.createToggleConfig({
       winstate,
       rhsVisible: () => $(q.rhs).is(':visible'),
-      wm: { main: () => D.wm.main(), saveLaunchState: (x) => D.wm.saveLaunchState(x) },
+      wm: { main: () => D.wm.main(), saveLaunchState: (...x) => D.wm.saveLaunchState(...x) },
       toggleMaximize: (x) => I.cn.toggleMaximize(x),
     });
     toggleConfig(winstate.launchWin.expanded);

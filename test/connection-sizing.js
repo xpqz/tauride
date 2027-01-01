@@ -113,6 +113,36 @@ tauriTest('cn-normal-height-resizes-after-cog-toggles', async (t) => {
   }
 });
 
+// The state is saved 2 seconds after a change, which can be before the window has followed the cog.
+tauriTest('a save before the window has its new size keeps the normal width', async (t) => {
+  const c = t.context.app.client;
+  await (await c.$('#cn_neu')).click();
+  if ((await settledLayout(c)).expanded) await toggle(c, false, true);
+  const normal = await settledLayout(c);
+  await toggle(c, true, true);
+  const stored = () => c.execute(() => ({ ...D.el.getGlobal('winstate').launchWin }));
+  const before = await stored();
+  await queuedResizes(c);
+  await c.execute(() => {
+    const w = D.wm.main();
+    const { queued } = w;
+    const released = new Promise((resolve) => { window.releaseResize = resolve; });
+    w.queued = (what, f) => queued(what, what === 'setSize' ? (x) => released.then(() => f(x)) : f);
+  });
+  await (await c.$('#cn_favs .list_sel .cog')).click();
+  // The cog has reported the new state. The next save replaces this position.
+  const MARK = 98765;
+  await c.execute((x) => { D.el.getGlobal('winstate').launchWin.x = x; }, MARK);
+  await c.waitUntil(async () => (await stored()).x !== MARK, { timeout: 10000, timeoutMsg: 'The state was not saved' });
+  const during = await stored();
+  t.false(during.expanded);
+  t.is(during.width, before.width);
+  t.is(during.expandedWidth, before.expandedWidth);
+  await c.execute(() => { window.releaseResize(); });
+  const { width } = await settledLayout(c, (x) => !x.expanded && x.width === normal.width);
+  t.is(width, normal.width);
+});
+
 for (const mode of ['fullscreen', 'maximized']) {
   tauriTest(`cn-cog-preserves-${mode}-size`, async (t) => {
     const c = t.context.app.client;
