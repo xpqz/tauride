@@ -660,7 +660,7 @@ if (process.platform === 'darwin') {
 
     await c.switchToWindow(main);
     t.deepEqual(await mainEditorState(c), initialMain, 'About menu commands do not change the session editor');
-    const backgroundLog = await openWindow(c, 'LOG');
+    const background = await openWindow(c, 'ABT');
     const backgroundSelection = await selection(c);
     t.true(await c.execute(() => document.querySelector('[data-diagnostic=find-bar]').hidden));
     await c.switchToWindow(main);
@@ -679,11 +679,11 @@ if (process.platform === 'darwin') {
     }), { timeout: 10000, timeoutMsg: 'Select All did not reach the active Log' });
     await appMenu(c, 'SC');
     await (await c.$('input[type=search]')).waitForDisplayed();
-    await c.switchToWindow(backgroundLog);
-    t.deepEqual(await selection(c), backgroundSelection, 'Edit Select All leaves the background Log selection alone');
+    await c.switchToWindow(background);
+    t.deepEqual(await selection(c), backgroundSelection, 'Edit Select All leaves the selection of the window behind alone');
     t.true(
       await c.execute(() => document.querySelector('[data-diagnostic=find-bar]').hidden),
-      'Edit Find leaves the background Log closed',
+      'Edit Find does not open in the window behind',
     );
     const backgroundLabel = await c.execute(
       () => window.__TAURI_INTERNALS__.metadata.currentWindow.label,

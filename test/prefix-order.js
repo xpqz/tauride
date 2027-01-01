@@ -4,7 +4,8 @@ const test = require('ava');
 const { Key } = require('webdriverio');
 const { tfw, keys } = require('./_utils');
 
-tfw.init({ src: 'se', interpreter: true });
+// The character of a prefix sequence depends on the keyboard layout.
+tfw.init({ src: 'se', interpreter: true, prefs: { sqp: '0', kbdLocale: 'en_US' } });
 
 const timeout = 10000;
 
@@ -17,8 +18,9 @@ const ready = (c) => c.waitUntil(
 // of them, so that the others wait. Ends when the page has handled them all.
 const typeWhileBusy = async (c, text) => {
   await c.execute(() => {
-    window.released = 0;
-    document.addEventListener('keyup', () => { window.released += 1; }, true);
+    // On macOS, a character that is sent as text has no keyup.
+    window.pressed = 0;
+    document.addEventListener('keydown', () => { window.pressed += 1; }, true);
     document.addEventListener('keydown', () => {
       const end = performance.now() + 500;
       while (performance.now() < end);
@@ -26,7 +28,7 @@ const typeWhileBusy = async (c, text) => {
   });
   // In a browser, each press is over only when the page has handled it.
   await (c.zf ? Promise.all([...text].map((k) => keys(c, k))) : keys(c, text));
-  await c.waitUntil(() => c.execute((n) => window.released >= n, text.length), { timeout, timeoutMsg: 'not all keys arrived' });
+  await c.waitUntil(() => c.execute((n) => window.pressed >= n, text.length), { timeout, timeoutMsg: 'not all keys arrived' });
   await new Promise((resolve) => { setTimeout(resolve, 100); });
 };
 
