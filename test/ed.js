@@ -390,10 +390,13 @@ floatingTest(
   async (t) => {
     const c = t.context.app.client;
     const main = await c.getWindowHandle();
-    const promptType = (type) => c.execute(
-      (x) => D.ide.handlers.SetPromptType.call(D.ide, { type: x }),
-      type,
-    );
+    // A silent query that is waiting when the prompt type is set here would never be sent, as
+    // the interpreter has another prompt, and would hold what the Session sends after it.
+    const promptType = (type) => c.waitUntil(() => c.execute((x) => {
+      if (D.ide.silex && D.ide.silex.running()) return false;
+      D.ide.handlers.SetPromptType.call(D.ide, { type: x });
+      return true;
+    }, type), { timeout: 10000, timeoutMsg: 'a silent query did not end' });
     await c.execute(() => {
       const pf = D.prf.pfkeys();
       pf[3] = '<AO>';

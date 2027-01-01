@@ -47,6 +47,21 @@ exports.moveTo = async (client, target) => {
   await nativeInput(client, 'ui_test_move_to', await pointOf(client, target));
 };
 
+// Moves the pointer to an element, and again if the page does not have the element under the
+// pointer. A move to the same place is no move, so each try starts elsewhere.
+exports.pointAt = async (client, selector) => {
+  await client.waitUntil(async () => {
+    await exports.moveTo(client, await client.$(selector));
+    const isThere = () => client.execute(
+      (s) => !!document.querySelector(s)?.matches(':hover'),
+      selector,
+    );
+    if (await client.waitUntil(isThere, { timeout: 1000 }).catch(() => false)) return true;
+    await exports.moveTo(client, { x: 10, y: await client.execute(() => window.innerHeight) - 10 });
+    return false;
+  }, { timeout: 10000, timeoutMsg: `the pointer did not get to ${selector}` });
+};
+
 // Moves the pointer off the language bar, where the last test may have left it. Its tooltip
 // covers the pane headers and stays open while the pointer is on it; a long one reaches to 30px
 // above the window's bottom, so the pointer goes below that.

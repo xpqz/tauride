@@ -1,5 +1,5 @@
 {
-  const pm = ('clearAllMarks die execCommand enclose focus gotMarks insert marksCleared open processAutocompleteReply prompt saved setTC stateChanged'
+  const pm = ('clearAllMarks die execCommand enclose exists focus gotMarks insert marksCleared open processAutocompleteReply prompt saved setTC stateChanged'
     + ' update zoom ReplyFormatCode SetHighlightLine ValueTip').split(' ');
   const noMarks = { stops: 0, traces: 0, monitors: 0 };
   D.IPC_Client = function IPCClient(winId) {

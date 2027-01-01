@@ -176,7 +176,7 @@ tauriTest('floating editor title tracks the session thread and retains its own i
   );
   await c.execute(() => D.ide.wins[46001].me.getModel().setValue('r←threadSource\nr←2'));
   await c.waitUntil(
-    async () => c.execute(() => document.title.startsWith('⬤ ')),
+    async () => c.execute(() => document.title.startsWith('∇ threadSource ⬤ in ')),
     { timeout: 10000, timeoutMsg: 'Modified editor marker did not appear' },
   );
   const before = await c.execute(() => document.title);

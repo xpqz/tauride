@@ -147,13 +147,13 @@ tauriTest('drag editor tab beside session', async (t) => {
   const editor = ctx.model.panes[0].id;
   await verify(t, ctx, 'before the drag');
   // The editor starts to the right of the session: dropping it on the left 25% swaps them.
-  await drag(ctx.c, await tabPoint(ctx.c, 'Beside'), await dropPoint(ctx.c, 'left'), { steps: 30 });
+  await drag(ctx.c, await tabPoint(ctx.c, '∇ Beside'), await dropPoint(ctx.c, 'left'), { steps: 30 });
   gestured(ctx, editor);
   let snap = await verify(t, ctx, 'after the drop on the left 25%');
   let [s, e] = [paneOf(snap, 'session'), paneOf(snap, editor)];
   t.true(s.active && e.active && s.display !== 'none' && e.display !== 'none', 'both panes are visible');
   t.true(e.rect.left + e.rect.width <= s.rect.left + 5, 'the editor is left of the session');
-  await drag(ctx.c, await tabPoint(ctx.c, 'Beside'), await dropPoint(ctx.c, 'right'), { steps: 30 });
+  await drag(ctx.c, await tabPoint(ctx.c, '∇ Beside'), await dropPoint(ctx.c, 'right'), { steps: 30 });
   gestured(ctx, editor);
   snap = await verify(t, ctx, 'after the drop on the right 25%');
   [s, e] = [paneOf(snap, 'session'), paneOf(snap, editor)];
@@ -168,7 +168,7 @@ tauriTest('drag editor tab below session', async (t) => {
   await act(ctx, { type: 'openEditor', name: 'Below' });
   const editor = ctx.model.panes[0].id;
   await verify(t, ctx, 'before the drag');
-  await drag(ctx.c, await tabPoint(ctx.c, 'Below'), await dropPoint(ctx.c, 'bottom'), { steps: 30 });
+  await drag(ctx.c, await tabPoint(ctx.c, '∇ Below'), await dropPoint(ctx.c, 'bottom'), { steps: 30 });
   gestured(ctx, editor);
   const snap = await verify(t, ctx, 'after the drop on the bottom 25%');
   const [s, e] = [paneOf(snap, 'session'), paneOf(snap, editor)];
@@ -185,7 +185,7 @@ tauriTest('drag editor tab into a stack', async (t) => {
   const [first, second] = ctx.model.panes.map((p) => p.id);
   t.deepEqual((await stacks(ctx.c)).map((x) => x.tabs.length).sort(), [1, 2], 'two editors share a stack');
   // Out of the stack, onto the bottom of the session.
-  await drag(ctx.c, await tabPoint(ctx.c, 'Second'), await (async () => {
+  await drag(ctx.c, await tabPoint(ctx.c, '∇ Second'), await (async () => {
     const [session] = await stacks(ctx.c);
     return { x: session.left + session.width / 2, y: session.top + session.height * 0.875 };
   })(), { steps: 30 });
@@ -198,14 +198,14 @@ tauriTest('drag editor tab into a stack', async (t) => {
     const h = tab.closest('.lm_header').getBoundingClientRect();
     const b = tab.getBoundingClientRect();
     return { x: b.right + (h.right - b.right) / 2, y: h.top + h.height / 2 };
-  }, 'First');
-  await drag(ctx.c, await tabPoint(ctx.c, 'Second'), target, { steps: 30 });
+  }, '∇ First');
+  await drag(ctx.c, await tabPoint(ctx.c, '∇ Second'), target, { steps: 30 });
   gestured(ctx, second);
   const snap = await verify(t, ctx, 'after the tab joined the first editor');
   const all = await stacks(ctx.c);
   const joined = all.filter((x) => x.tabs.length === 2);
   t.is(joined.length, 1, 'one stack has two tabs');
-  t.deepEqual([...joined[0].tabs].sort(), ['First', 'Second']);
+  t.deepEqual([...joined[0].tabs].sort(), ['∇ First', '∇ Second']);
   t.is(all.length, 2, 'the session and the joined stack remain');
   const [a, b] = [paneOf(snap, first), paneOf(snap, second)];
   t.true(a.active !== b.active, 'exactly one of the two tabs is active');

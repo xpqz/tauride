@@ -619,6 +619,8 @@ D.IDE = function IDE(opts = {}) {
     w.container = c;
     c.getElement().append(w.dom);
     c.on('tab', (tab) => {
+      // An editor gets a new tab when it moves, and a floating one gets its tab after it opens.
+      w.updateTab && w.updateTab();
       tab.element.click(() => {
         w.me && w.me.focus();
         w.focus();
@@ -1446,6 +1448,7 @@ D.IDE = function IDE(opts = {}) {
         ide.quitTracer = null;
         D.send('CloseWindow', { win: w }); // the reply waits until this window is ready
       }
+      if (!ee.debugger && D.edType.looksNew(ee)) ide.checkNew(ee);
       let done;
       const editorOpts = {
         id: w,
@@ -1586,6 +1589,19 @@ D.IDE.prototype = {
       return w.tc && h && h.colStart > 0 && h.colEnd > 0
         && (h.lineEnd > h.lineStart || h.colEnd > h.colStart);
     });
+  },
+  // The interpreter does not say whether the item of a new editor exists. Its editor takes it for
+  // new if it looks so, until the answer comes. The name comes without its namespace, so the item
+  // is taken for the one with this name in the current namespace if that is empty as well: a
+  // variable with empty text, a function that is only a name, or a script without content.
+  checkNew({ token, name }) {
+    if (!D.silexCore.supports(D.remoteIdentification)) return;
+    const isEmpty = "{⎕ML←1 ⋄ 0::0 ⋄ 2=⍺:(1≥×/⍴⍎⍵)∧''≡∊⍎⍵ ⋄ ⍺∊3 4:(,⊂,⍵)≡~∘' '¨⎕NR ⍵ ⋄ 9=⍺:2=≢⎕SRC⍎⍵ ⋄ 0}";
+    const quoted = `'${name.replace(/'/g, "''")}'`;
+    D.silex(`(⊃⎕NC${quoted})${isEmpty}${quoted}`, { background: true }).then((exists) => {
+      const w = this.wins[token];
+      if (exists && w) w.exists(name);
+    }).catch(() => {});
   },
   // During a background query, the unhandled messages are its own, and the command is held until
   // it ends.

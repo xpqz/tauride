@@ -11,6 +11,24 @@ An **Edit** window can be opened in any of the following ways:
 
 If the object name does not already exist, then it becomes a function or operator. Different types can be explicitly specified using the `)ED` or `⎕ED` options – see `)ED` or `⎕ED` in the [Dyalog APL Language Reference Guide](https://docs.dyalog.com/latest/Dyalog%20APL%20Language%20Reference%20Guide.pdf).
 
+The title of an **Edit** window starts with a glyph that says as what the item can be edited. It is the one that `)ED` and `⎕ED` take for the type, if there is one:
+
+| Glyph | Item |
+|---|---|
+| `∇` | function or operator |
+| `→` | simple character vector |
+| `∊` | vector of character vectors |
+| `-` | simple character matrix |
+| `⋄` | array notation |
+| `⍟` | namespace script |
+| `○` | class script |
+| `∘` | interface script |
+| `+` | several functions or operators from one source |
+
+Items that cannot be edited, such as numeric and mixed arrays, and text files have no glyph. The tooltip of the tab says in words what the item is.
+
+An item that does not exist yet has a four-pointed star after its name, until it is saved. `<FX>` creates it, with or without changes. `<EP>` without changes closes the window and does not create the item. A new array can be switched to array notation when it has been saved. An item with unsaved changes has a disc there. On the tab of a docked window, the star or the disc is the button that closes the window.
+
 A **Trace** window can be temporarily changed into an **Edit** window by pressing <kbd>Shift</kbd>+<kbd>Enter</kbd> or clicking <img src="../img/screenshots/i_intext_editname.png" style="margin-left: 3px;margin-right: 3px;margin-bottom: 0px;height: 12px;" /> while the text cursor is not on or adjacent to any name.
 
 With Dyalog 20.0 or later, pressing <kbd>Shift</kbd>+<kbd>Enter</kbd> at the start of a line, or double-clicking a line number, switches an array to array notation and back. Many arrays, such as numeric ones, can only be edited in array notation. Arrays that have no array notation, such as those that contain a reference to `#`, cannot be edited. Save any changes before switching.

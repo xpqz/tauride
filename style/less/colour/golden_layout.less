@@ -53,36 +53,36 @@
 				0  1px 0 @GL_SPLITTER_TOP inset;
 }
 .lm_header .lm_tab .lm_close_tab{
-	&::before {content: "×";}
-	// Unsaved changes: a disc, which is drawn, as the size and height of a ⬤ depend on which font of
-	// the system has one. While the pointer is on it, it has the cross in the colour of the tab.
-	&.modified::before {
-		content: "";
-		position: absolute;
-		top: 2px;
-		left: 2px;
-		width: 10px;
-		height: 10px;
-		border-radius: 50%;
-		background-color: currentColor;
-	}
-	&.modified:hover::after {
-		content: "×";
+	// Codicons: close, or circle-large-filled for unsaved changes, or google-gemini for a new item.
+	&::before, &::after {
 		position: absolute;
 		top: 0;
 		left: 0;
 		width: 100%;
+		text-align: center;
+		font: 14px/14px codicon;
+	}
+	&::before {
+		content: "\ea76";
+	}
+	&.modified::before {
+		content: "\ebb4";
 		font-size: 12px;
+	}
+	&.new::before {
+		content: "\ecd1";
+	}
+	// While the pointer is on the disc or the star, close-small in the colour of the tab lies over it.
+	&.modified:hover::after, &.new:hover::after {
+		content: "\ecee";
+		font-size: 8px;
+		-webkit-text-stroke: .5px;
 		color: @GL_TAB_BG;
 	}
 	background-image: none !important;
 	color: @GL_TAB_FG;
-	font-size: 16px;
-	// &:hover {
-	// 	color: @GL_TAB_FG;
-	// }
 }
-.lm_header .lm_tab.lm_active .lm_close_tab.modified:hover::after{
+.lm_header .lm_tab.lm_active .lm_close_tab:hover::after{
 	color: @GL_ACT_TAB_BG;
 }
 .lm_header .lm_tab:hover .lm_close_tab{

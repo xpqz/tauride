@@ -49,7 +49,7 @@ function load(timers = {}) {
     clearTimeout: timers.clearTimeout || clearTimeout,
     monaco: { languages, Range: class {}, editor: { EndOfLinePreference: { LF: 0 } } },
   });
-  ['src/syntax_info.js', 'src/mon_apl.js', 'src/ed.js', 'src/ipc.js'].forEach((file) => vm.runInContext(source(file), context));
+  ['src/syntax_info.js', 'src/mon_apl.js', 'src/ed_type.js', 'src/ed.js', 'src/ipc.js'].forEach((file) => vm.runInContext(source(file), context));
   const km = source('src/km.js');
   D.commands = vm.runInContext(`({${km.slice(km.indexOf('    CAM()'), km.indexOf('    CAW()'))}})`, context);
   D.ide = { wins: {}, promptType: 1 };
@@ -506,8 +506,8 @@ test('an editor updates its title before its GoldenLayout container exists (#268
   const { D } = load();
   // A floating editor gets its container 100 ms after it is created
   // (pendingEditor in src/ipc.js); open may call updateTitle before then.
-  const ed = {
+  const ed = Object.assign(Object.create(D.Ed.prototype), {
     title: 'test', filename: '', isModified: false, container: undefined, ide: { caption: 'CLEAR WS' },
-  };
-  assert.doesNotThrow(() => D.Ed.prototype.updateTitle.call(ed));
+  });
+  assert.doesNotThrow(() => ed.updateTitle());
 });

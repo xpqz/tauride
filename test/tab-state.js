@@ -1,5 +1,5 @@
 const test = require('ava');
-const { tfw, keys, moveTo } = require('./_utils');
+const { tfw, keys, pointAt } = require('./_utils');
 
 tfw.init({ src: 'se', interpreter: true });
 
@@ -16,7 +16,7 @@ const open = async (c, id) => {
   await c.execute((win) => {
     D.prf.indentOnOpen(0);
     D.ide.handlers.OpenWindow({
-      token: win, name: `tab${win}`, text: [`tab${win}`], entityType: 1, currentRow: 0, stop: [], trace: [], monitor: [],
+      token: win, name: `tab${win}`, text: [`r←tab${win}`], entityType: 1, currentRow: 0, stop: [], trace: [], monitor: [],
     });
   }, id);
   await c.waitUntil(
@@ -48,19 +48,16 @@ const change = async (c, id, button) => {
     { timeout: 10000, timeoutMsg: 'the tab does not show the change' },
   );
 };
-// What the button on a tab shows: a cross, a disc in the colour of the text, or that disc with a
-// cross in the colour of the tab over it.
+// What the button on a tab shows: a cross, a disc, or a disc with a cross in the colour of the tab
+// over it.
 const mark = (c, button) => c.execute((s) => {
   const e = document.querySelector(s);
   const [before, after] = ['::before', '::after'].map((x) => getComputedStyle(e, x));
-  if (before.content === '"×"') return 'cross';
-  const disc = before.borderTopLeftRadius === '50%' && before.width === before.height
-    && before.backgroundColor === getComputedStyle(e).color;
-  if (!disc) return before.content;
-  if (after.content === 'none') return 'disc';
-  const cut = after.content === '"×"'
-    && after.color === getComputedStyle(e.closest('.lm_tab')).backgroundColor;
-  return cut ? 'disc with cross' : `disc with ${after.content} in ${after.color}`;
+  const codicon = ({ content, fontFamily }) => (/^"?codicon"?$/.test(fontFamily)
+    && { '"\uea76"': 'cross', '"\uecee"': 'small cross', '"\uebb4"': 'disc' }[content]) || `${content} in ${fontFamily}`;
+  if (after.content === 'none') return codicon(before);
+  const cut = after.color === getComputedStyle(e.closest('.lm_tab')).backgroundColor;
+  return `${codicon(before)} with ${codicon(after)}${cut ? '' : ` in ${after.color}`}`;
 }, button);
 const shows = async (t, button, expected, message) => {
   const c = t.context.app.client;
@@ -95,11 +92,11 @@ for (const name of ['Dyalog Light', 'Dyalog Dark']) {
     await change(c, token, back);
     const front = await open(c, token + 1);
     await change(c, token + 1, front);
-    await moveTo(c, await c.$(back));
-    await shows(t, back, 'disc with cross', 'the tab at the back');
+    await pointAt(c, back);
+    await shows(t, back, 'disc with small cross', 'the tab at the back');
     await shows(t, front, 'disc');
-    await moveTo(c, await c.$(front));
-    await shows(t, front, 'disc with cross', 'the tab at the front');
+    await pointAt(c, front);
+    await shows(t, front, 'disc with small cross', 'the tab at the front');
     await shows(t, back, 'disc');
   });
 }

@@ -269,7 +269,7 @@ focusTest('#208 keyboard focus is kept after a tab drag', focusAfterGesture(asyn
       left: b.left, top: b.top, width: b.width, height: b.height,
     };
   });
-  await drag(c, await visibleCentre(c, '.lm_tab', 'Focus1'), { x: root.left + root.width / 2, y: root.top + root.height * 0.875 }, { steps: 30 });
+  await drag(c, await visibleCentre(c, '.lm_tab', '∇ Focus1'), { x: root.left + root.width / 2, y: root.top + root.height * 0.875 }, { steps: 30 });
 }));
 
 focusTest('#208 keyboard focus is kept after the maximise button', focusAfterGesture(async ({ c }) => {
@@ -297,13 +297,13 @@ focusTest('#208 maximising another stack does not move the focus into the pane i
       left: b.left, top: b.top, width: b.width, height: b.height,
     };
   });
-  await drag(c, await visibleCentre(c, '.lm_tab', 'Focus1'), { x: root.left + root.width / 2, y: root.top + root.height * 0.875 }, { steps: 30 });
+  await drag(c, await visibleCentre(c, '.lm_tab', '∇ Focus1'), { x: root.left + root.width / 2, y: root.top + root.height * 0.875 }, { steps: 30 });
   await settle(ctx.app);
   await act(ctx, { type: 'focus', id: 'session' });
   const inSession = () => c.execute(() => D.ide.wins[0].dom.contains(document.activeElement));
   must(await inSession(), 'the session has the keyboard focus before the click');
   const button = await c.execute(() => {
-    const tab = [...document.querySelectorAll('.lm_tab')].find((e) => e.textContent.trim() === 'Focus1');
+    const tab = [...document.querySelectorAll('.lm_tab')].find((e) => e.textContent.trim() === '∇ Focus1');
     const r = tab.closest('.lm_stack').querySelector('.lm_maximise').getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
   });
