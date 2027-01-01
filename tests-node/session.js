@@ -107,7 +107,11 @@ test('ordinary dialog cannot explain a save failure', () => {
 });
 function session() {
   const sent = []; const ide = {
-    promptType: 1, pending: [], getStats() {}, refreshInlineInspectionState() {},
+    promptType: 1,
+    pending: [],
+    wins: { 0: { hold() {} } },
+    getStats() {},
+    refreshInlineInspectionState() {},
   };
   const D = { send: (name, payload) => sent.push([name, payload]) };
   vm.runInNewContext(extract('  ide.saveRequests =', '  ide.host ='), {
@@ -158,7 +162,7 @@ test('new IDE send wrapper replaces the old IDE wrapper', () => {
 });
 test('an interrupted transfer retains cleanup until it is sent', () => {
   const s = session();
-  s.ide.wins = { 0: { focus() {} } };
+  s.ide.wins[0].focus = () => {};
   s.ide.exec(['∇ Fn arg', '[1] ⍝comment', '∇']);
   const error = ideCore.sessionHandlers({
     ide: s.ide, D: s.D, setTimeout: () => 1,

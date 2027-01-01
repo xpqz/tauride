@@ -56,6 +56,7 @@ D.Se = function Se(ide) { // constructor
     mouseWheelZoom: false,
     quickSuggestions: D.prf.autocompletion() === 'classic',
     quickSuggestionsDelay: D.prf.autocompletionDelay(),
+    readOnlyMessage: { value: 'Busy' },
     guides: { indentation: false },
     renderLineHighlight: D.prf.renderLineHighlight(),
     selectionHighlight: D.prf.selectionHighlight(),
@@ -107,14 +108,6 @@ D.Se = function Se(ide) { // constructor
         }
       }
       mouseL = l; mouseC = c; mouseTS = e.event.timestamp;
-    }
-  });
-  const messageContribution = me.getContribution('editor.contrib.messageController');
-  me.onDidAttemptReadOnlyEdit(() => {
-    if (!se.promptType) {
-      messageContribution.showMessage('Cannot edit while interpreter busy.', me.getPosition());
-    } else if (!se.ide.connected) {
-      messageContribution.showMessage('Cannot edit while disconnected from interpreter.', me.getPosition());
     }
   });
   me.onDidChangeModelContent((e) => {
@@ -190,13 +183,7 @@ D.Se = function Se(ide) { // constructor
   });
   se.histRead();
   se.taBuffer = []; // type ahead buffer
-  se.taReplay = () => {
-    if (!se.taBuffer.length) return;
-    const k = se.taBuffer.shift();
-    if (typeof k === 'string') se.insert(k);
-    else document.activeElement.dispatchEvent(k);
-    setTimeout(se.taReplay, 1);
-  };
+  document.addEventListener('keydown', (e) => se.keepKey(e), true);
   se.setPendent = $.debounce(100, (x) => se.dom.classList.toggle('pendent', x));
   se.setDecorations = $.debounce(100, () => {
     se.setGroupDecorations();
@@ -349,6 +336,7 @@ D.Se.prototype = {
     // input line before it changes the prompt.
     const fromThread = se.promptType === 1 && !D.ide.inputOperation && !isLog && !isEcho;
     const draft = (se.preserveDraft || fromThread) && se.captureDraft();
+    const busy = se.isReadOnly && !se.promptType;
     se.isReadOnly && me.updateOptions({ readOnly: false });
     se.undoChanges();
     const model = me.getModel();
@@ -410,10 +398,10 @@ D.Se.prototype = {
       { range: new monaco.Range(1, 1, 1 + truncate, 1), text: '' },
     ]);
     const ll = model.getLineCount();
-    const lc = se.isReadOnly ? scp : model.getLineMaxColumn(ll);
+    const lc = busy ? scp : model.getLineMaxColumn(ll);
     const ncp = { lineNumber: ll, column: lc };
     me.setPosition(ncp);
-    se.isReadOnly && (se.cursorPosition = ncp);
+    busy && (se.cursorPosition = ncp);
     me.revealLine(ll);
     me.setScrollLeft(0);
     se.btm = Math.max(se.dom.clientHeight + me.getScrollTop(), me.getTopForLineNumber(ll));
@@ -514,25 +502,87 @@ D.Se.prototype = {
       // The interpreter repeats the ready prompt after output of another thread; the caret stays.
       me.setPosition({ lineNumber: line, column });
     }
-    if (!x) {
-      se.taBuffer.length = 0;
-      se.taCb = se.taCb || me.onKeyDown((ke) => {
-        const be = ke.browserEvent;
-        const k = be.key;
-        if (D.mac) {
-          const label = D.keyMap.labels[monaco.KeyCode[ke.keyCode]];
-          const stroke = [be.ctrlKey && 'Ctrl', be.metaKey && 'Cmd',
-            be.shiftKey && 'Shift', be.altKey && 'Option', label].filter(Boolean).join('+');
-          const command = label && D.keyMap.dyalog[D.canonicalShortcut(stroke)];
-          if (command === 'SI' || (window.__RIDE__ && command === 'CLS')) return;
-        }
-        if (k.length === 1 && !be.ctrlKey && !be.altKey && !be.metaKey) se.taBuffer.push(k);
-        else se.taBuffer.push(be);
-      });
-    } else {
-      if (se.taCb) { se.taCb.dispose(); delete se.taCb; }
-      se.taBuffer.length && se.taReplay();
+    // At a prompt, the next of several lines may have been sent already.
+    if (!x || se.ide.inputOperation) se.hold(); else se.release();
+  },
+  // From when a line is sent until the next prompt, the Session keeps the keys that are pressed.
+  // It is read-only, because the echo of the line replaces what is on the last line.
+  hold() {
+    this.held = true;
+    this.isReadOnly = true;
+    this.me.updateOptions({ readOnly: true });
+  },
+  release() {
+    this.held = false;
+    this.replay();
+  },
+  // The interpreter has opened window `w`. Until `w` gets the focus, nothing or the Session has it,
+  // and then the formatted text replaces the text of `w`, so keys are kept until both are done.
+  // After an error, ide.focusWin gives the focus to the Session instead, and ends the wait.
+  willFocus(w) {
+    this.opening = w;
+    this.openingTries = 200;
+    this.replay();
+  },
+  keepKey(e) {
+    const se = this;
+    const { opening, heir } = se;
+    const inSession = se.hasFocus();
+    // A key that is pressed during the replay waits behind those that are left.
+    const isEarly = (inSession && (se.held || se.taBuffer.length))
+      || (opening && (inSession || document.activeElement === document.body || opening.hasFocus()))
+      || (heir && heir.hasFocus());
+    if (!isEarly || e === se.replayed) return;
+    if (['Shift', 'Control', 'Alt', 'AltGraph', 'Meta'].includes(e.key)) return;
+    const command = D.keyMap.dyalog[D.strokeOf(e)];
+    // A command acts once: at the replay if it works on what is typed, or else now.
+    const onLine = new RegExp('^(ER|TC|IT|ED|BK|FD|QT|VAL|DK|TL|LL|RL|UND|RDO|AO|DO|TGC|EXP|EMI'
+      + '|DMN|DMP|PF\\d+)$');
+    if (command && !onLine.test(command)) return;
+    // While the interpreter is busy, the other keys go on to the read-only editor, which says so.
+    if (command || !inSession || !se.held || se.promptType) {
+      e.preventDefault(); e.stopPropagation();
     }
+    // On a Mac, Option gives other characters.
+    const isText = !command && e.key.length === 1 && !e.ctrlKey && !e.metaKey
+      && (D.mac || !e.altKey);
+    se.taBuffer.push(isText ? e.key : e);
+  },
+  // Replays the kept keys, with a pause after each, in which Ride replaces a prefix and its key.
+  replay() {
+    const se = this;
+    const { taBuffer, opening } = se;
+    const hasFocus = (w) => w.dom.contains(document.activeElement);
+    const goOn = (ms) => { se.taTid = setTimeout(() => se.replay(), ms); };
+    clearTimeout(se.taTid);
+    if (opening) {
+      const isReady = hasFocus(opening) ? !opening.firstOpen
+        : document.activeElement !== document.body && !hasFocus(se);
+      if (!isReady && se.openingTries) {
+        se.openingTries -= 1;
+        goOn(10);
+        return;
+      }
+      delete se.opening;
+      // A new window gets the kept keys, as it gets those that are pressed from now on. But text
+      // is not for a tracer.
+      const hasText = taBuffer.some((k) => typeof k === 'string');
+      if (hasFocus(opening) && !(opening.tc && hasText)) se.heir = opening;
+    }
+    if (!taBuffer.length) { delete se.heir; return; }
+    const win = se.heir || se;
+    if (win === se && se.held) return; // the rest waits for the next prompt
+    const k = taBuffer.shift();
+    // A read-only window says why it does not take the text.
+    if (typeof k === 'string') win.me.trigger('editor', 'type', { text: k });
+    // An editor leaves Enter to the browser, which does not act on a key that is replayed.
+    else if (win !== se && !win.tc && D.strokeOf(k) === 'Enter') win.ER(win.me);
+    else if (hasFocus(win)) {
+      se.replayed = k;
+      document.activeElement.dispatchEvent(k);
+      delete se.replayed;
+    } else taBuffer.length = 0; // without this key, the rest would not do what was meant
+    goOn(1);
   },
   setGroupDecorations() {
     const se = this;
@@ -725,7 +775,14 @@ D.Se.prototype = {
     this.isReadOnly || this.me.trigger('editor', 'type', { text: ch });
   },
   enclose(item) { this.isReadOnly || D.util.enclose(this.me, item); },
-  die() { this.me.updateOptions({ readOnly: (this.isReadOnly = true) }); },
+  die() {
+    this.me.updateOptions({
+      readOnly: (this.isReadOnly = true),
+      readOnlyMessage: { value: 'Disconnected' },
+    });
+    this.held = false;
+    this.taBuffer.length = 0;
+  },
   getDocument() { return this.dom.ownerDocument; },
   refresh() { },
   loadLine(s) {
@@ -771,7 +828,7 @@ D.Se.prototype = {
     const se = this;
     const { me } = se;
     const model = me.getModel();
-    if (!se.promptType) return;
+    if (!se.promptType || se.held) return;
     const allLines = Object.keys(se.dirty).map((l) => +l);
     const ls = allLines.filter((l) => !/^\s*$/.test(model.getLineContent(l)));
     if (ls.length) {
@@ -806,11 +863,12 @@ D.Se.prototype = {
     // An empty line sent to a ⎕ prompt is evaluated as an empty expression and raises VALUE ERROR
     // instead of asking again, so keep waiting for a value.
     if (se.promptType === 2 && es.every((x) => /^\s*$/.test(x))) return;
-    // Traced, a blank line at the ready prompt only switches to a tracer (above): the
-    // interpreter answers it with no new prompt, so sending it would leave Ride's
-    // and silent execute's bookkeeping waiting for one.
-    if (trace && se.promptType === 1 && es.every((x) => /^\s*$/.test(x))) return;
+    // Traced, a blank line at the ready prompt only switches to a tracer (above). The interpreter
+    // has no new prompt for a blank line or for input to ⎕ or ⍞ that is traced, so sending it would
+    // leave Ride's and silent execute's bookkeeping, and the Session, waiting for one.
+    if (trace && ([2, 4].includes(se.promptType) || es.every((x) => /^\s*$/.test(x)))) return;
     se.undoChanges();
+    se.hold();
     se.ide.exec(es, trace);
     se.setDecorations();
     se.histAdd(es.filter((x) => !/^\s*$/.test(x)));

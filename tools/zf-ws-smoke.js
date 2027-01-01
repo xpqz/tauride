@@ -48,6 +48,8 @@ const main = async () => {
     const ex = await srv.waitFor((m) => m.command === 'Execute');
     if (ex.payload.text !== '      1+1\n') throw new Error(`Execute sent ${JSON.stringify(ex.payload.text)}`);
     await until('result in session', `${sessionText}.includes("canned result 2")`);
+    // The Session takes no text before the prompt that follows the result.
+    await until('the prompt after the result', 'D.ide.promptType === 1 && !D.ide.inputOperation');
     step('executed a line and saw the canned result');
 
     // Open an editor from the session (Shift+Enter on a name), edit and save.

@@ -47,6 +47,7 @@ D.IDE = function IDE(opts = {}) {
           ide.wins[0].preserveDraft = true;
         }
         ide.inputOperation = {};
+        ide.wins[0].preserveDraft || ide.wins[0].hold();
         ide.refreshInlineInspectionState();
         if (payload.text === ide.pasteCleanup) {
           ide.pasteSources.clear(); ide.pasteCleanup = null;
@@ -283,7 +284,7 @@ D.IDE = function IDE(opts = {}) {
     else if (w) w.execCommand(cmd);
   };
   function pfKeyRun() {
-    if (pfq.length && ide.wins[0].promptType && !blk) {
+    if (pfq.length && ide.wins[0].promptType && !ide.wins[0].held && !blk) {
       const step = pfq.shift();
       pfKeyStep(ide.wins[step.win] || D.ide.focusedWin, step);
     }
@@ -305,7 +306,7 @@ D.IDE = function IDE(opts = {}) {
     const steps = D.silexCore.pfKeySteps(D.prf.pfkeys()[x] || '');
     const w = ide.focusedWin;
     const ready = ide.floating ? !!(w && w.promptType)
-      : !pfq.length && !!ide.wins[0].promptType && !blk;
+      : !pfq.length && !!ide.wins[0].promptType && !ide.wins[0].held && !blk;
     if (ready && w && steps.length && steps[0].silex == null) pfKeyStep(w, steps.shift());
     if (!steps.length) return;
     if (ide.floating) ide.ipc.emit('pfKeySteps', { steps, win: w && w.id });
@@ -1406,6 +1407,7 @@ D.IDE = function IDE(opts = {}) {
       const ed = new D.Ed(ide, editorOpts);
       ed.focusTS = +new Date();
       ide.wins[w] = ed;
+      ide.wins[0].willFocus(ed);
       // The queue is unblocked even if open fails, or one editor's error would
       // hold every later message, the Session's included.
       ed.me_ready.then(() => {
@@ -1724,6 +1726,7 @@ D.IDE.prototype = {
       // A floating window that is still being shown takes the OS focus when it appears, so the
       // session asks for it afterwards.
       const focus = () => { D.wm && D.wm.main().focus(); this.wins[0].focus(); };
+      delete this.wins[0].opening;
       D.ipcShown ? D.ipcShown.then(focus, focus) : focus();
       delete this.wins[0].errorPending;
       this.hadErr = -1;

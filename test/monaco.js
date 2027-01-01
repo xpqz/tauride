@@ -232,7 +232,7 @@ test('monaco accepts interpreter autocomplete suggestions', async (t) => {
   const c = t.context.app.client;
   await c.execute(() => D.ide.exec(['monacoAlpha←1', 'monacoAlps←2'], 0));
   await c.waitUntil(async () => c.execute(() => D.ide.wins[0].promptType === 1
-    && D.ide.wins[0].me.getValue().includes('monacoAlps←2')));
+    && !D.ide.inputOperation && D.ide.wins[0].me.getValue().includes('monacoAlps←2')));
   await c.execute(() => {
     D.prf.autocompletion('classic');
     D.prf.autocompletionDelay(10000);

@@ -326,46 +326,77 @@ test('Session Close retains cancellation, spawned Exit, external Disconnect and 
   }
 });
 
-test('busy Mac Tauri Session cannot replay a canceled Close chord after the prompt returns', () => {
+// A Session that waits for the interpreter, and what it keeps of the keys that are pressed.
+function busySession(api) {
+  api.context.document = { body: {}, activeElement: {} };
+  const se = Object.assign(Object.create(api.D.Se.prototype), {
+    held: true, taBuffer: [], hasFocus: () => true,
+  });
+  const press = (key, code, keyCode, modifiers = {}) => {
+    const event = {
+      key,
+      code,
+      keyCode,
+      ctrlKey: false,
+      altKey: false,
+      metaKey: false,
+      shiftKey: false,
+      stopped: false,
+      preventDefault() {},
+      stopPropagation() { this.stopped = true; },
+      ...modifiers,
+    };
+    se.keepKey(event);
+    return event;
+  };
+  const letter = (x, modifiers) => press(x, `Key${x.toUpperCase()}`, x.toUpperCase().charCodeAt(0), modifiers);
+  return { se, press, letter };
+}
+
+test('a busy Session on a Mac does not replay a Close chord after the prompt returns', () => {
   for (const tauri of [true, false]) {
     const api = load(true, {}, tauri); api.remap({});
-    const se = { taBuffer: [] }; let capture;
-    const text = source('src/se.js');
-    const start = text.indexOf('      se.taCb = se.taCb || me.onKeyDown');
-    const end = text.indexOf('    } else {', start);
-    vm.runInNewContext(text.slice(start, end), {
-      se,
-      D: api.D,
-      monaco: api.monaco,
-      window: api.context.window,
-      me: { onKeyDown(callback) { capture = callback; return { dispose() {} }; } },
-    });
-    const chord = (letter) => ({
-      keyCode: api.monaco.KeyCode[`Key${letter.toUpperCase()}`],
-      browserEvent: {
-        key: letter, ctrlKey: false, altKey: false, metaKey: true, shiftKey: false,
-      },
-    });
-    capture(chord('w'));
-    assert.equal(se.taBuffer.length, tauri ? 0 : 1, 'the already executed Close must not be queued again');
-    se.taBuffer.length = 0;
+    const { se, press, letter } = busySession(api);
+    letter('w', { metaKey: true });
+    assert.equal(se.taBuffer.length, 0, 'the already executed Close must not be queued again');
     api.remap({ CLS: ['Cmd+Y'] });
-    capture(chord('y'));
-    assert.equal(se.taBuffer.length, tauri ? 0 : 1, 'custom Close uses its effective binding');
+    letter('y', { metaKey: true });
+    assert.equal(se.taBuffer.length, 0, 'custom Close uses its effective binding');
+    const old = letter('w', { metaKey: true });
+    assert.equal(se.taBuffer.length, 1);
+    assert.equal(se.taBuffer[0], old, 'the old default retains normal typeahead');
+    api.remap({ CLS: [] });
     se.taBuffer.length = 0;
-    capture(chord('w'));
-    assert.deepEqual(plain(se.taBuffer), [chord('w').browserEvent], 'the old default retains normal typeahead');
-    se.taBuffer.length = 0;
-    api.remap({ CLS: [] }); capture(chord('y'));
-    const textKey = { browserEvent: { key: 'a' } };
-    const pfKey = { browserEvent: { key: 'F8' } };
-    capture(textKey); capture(pfKey);
-    assert.deepEqual(
-      plain(se.taBuffer),
-      [chord('y').browserEvent, 'a', pfKey.browserEvent],
-      'unbound Close, ordinary text and PF keys retain normal typeahead',
-    );
+    const kept = [letter('y', { metaKey: true }), 'a', undefined];
+    letter('a');
+    kept[2] = press('F8', 'F8', 119);
+    assert.equal(se.taBuffer.length, 3);
+    kept.forEach((k, n) => assert.equal(se.taBuffer[n], k));
   }
+});
+
+test('a busy Session keeps the commands on the input line, and lets the others act at once', () => {
+  const api = load(false);
+  const { se, letter } = busySession(api);
+  for (const command of ['ER', 'TC', 'ED', 'BK', 'QT', 'UND', 'AO', 'EMI', 'DMN', 'PF1', 'PF48']) {
+    api.remap({ [command]: ['Ctrl+Alt+Y'] });
+    const event = letter('y', { ctrlKey: true, altKey: true });
+    assert.equal(se.taBuffer.pop(), event, `${command} waits`);
+    assert.equal(event.stopped, true, `${command} does not act now as well`);
+  }
+  for (const command of ['WI', 'SI', 'CVH', 'EP', 'TB', 'ZMI', 'PRF']) {
+    api.remap({ [command]: ['Ctrl+Alt+Y'] });
+    const event = letter('y', { ctrlKey: true, altKey: true });
+    assert.equal(se.taBuffer.length, 0, `${command} does not wait`);
+    assert.equal(event.stopped, false, `${command} acts now`);
+  }
+});
+
+test('a busy Session keeps the text that Option gives on a Mac', () => {
+  const api = load(true); api.remap({});
+  const { se, press } = busySession(api);
+  press('{', 'Digit8', 56, { altKey: true, shiftKey: true });
+  assert.deepEqual(plain(se.taBuffer), ['{']);
 });
 
 const newMac = {
@@ -558,37 +589,20 @@ test('Preferences Reset removes aliased overrides and Apply refreshes defaults f
 test('busy Session typeahead excludes the effective Strong Interrupt binding without dropping text or PF keys', () => {
   const api = load(); const pane = api.pane(0, { isReadOnly: true }); api.D.ide.promptType = 0;
   api.remap({});
-  const se = { taBuffer: [] }; let capture;
-  const text = source('src/se.js');
-  const start = text.indexOf('      se.taCb = se.taCb || me.onKeyDown');
-  const end = text.indexOf('    } else {', start);
-  vm.runInNewContext(text.slice(start, end), {
-    se,
-    D: api.D,
-    monaco: api.monaco,
-    window: api.context.window,
-    me: { onKeyDown(callback) { capture = callback; return { dispose() {} }; } },
-  });
-  const key = (code, value, modifiers = {}) => ({
-    keyCode: api.monaco.KeyCode[code],
-    browserEvent: {
-      key: value, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false, ...modifiers,
-    },
-  });
-  const interrupt = key('KeyC', 'c', { ctrlKey: true });
-  api.D.runFocusedCommand('SI'); capture(interrupt);
+  const { se, press, letter } = busySession(api);
+  api.D.runFocusedCommand('SI');
+  const interrupt = letter('c', { ctrlKey: true });
   assert.equal(se.taBuffer.length, 0, 'the executed interrupt cannot be replayed when the prompt returns');
+  assert.equal(interrupt.stopped, false, 'the interrupt goes on to the editor that runs it');
   assert.equal(api.sent.length, 1);
   api.remap({ SI: ['Ctrl+Option+I'] });
-  capture(key('KeyI', 'i', { ctrlKey: true, altKey: true }));
+  letter('i', { ctrlKey: true, altKey: true });
   assert.equal(se.taBuffer.length, 0, 'custom interrupt chords use the same effective map');
-  capture(interrupt);
-  capture(key('KeyA', 'a'));
-  capture(key('F8', 'F8'));
-  assert.deepEqual(
-    plain(se.taBuffer),
-    [interrupt.browserEvent, 'a', key('F8', 'F8').browserEvent],
-    'an unbound old chord, printable input, and PF key retain normal typeahead behavior',
-  );
+  const old = letter('c', { ctrlKey: true });
+  letter('a');
+  const pf = press('F8', 'F8', 119);
+  assert.equal(se.taBuffer.length, 3);
+  [old, 'a', pf].forEach((k, n) => assert.equal(se.taBuffer[n], k));
+  assert.equal(pf.stopped, true, 'a PF key acts at the replay only');
   pane.focus(false);
 });

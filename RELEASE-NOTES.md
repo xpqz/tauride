@@ -81,6 +81,8 @@ What has changed since Tauride was forked from [Dyalog Ride](https://github.com/
 - An error while an editor opens no longer freezes the session. [Tauride #269](https://github.com/xpqz/tauride/issues/269)
 - Trace on an empty line no longer leaves the session marked as busy. [Tauride #271](https://github.com/xpqz/tauride/issues/271)
 - PF key commands take effect before keys pressed after them. [Tauride #234](https://github.com/xpqz/tauride/issues/234)
+- What is typed right after Enter, or while a line runs, is no longer lost, and PF keys pressed then act once. † [Tauride #428](https://github.com/xpqz/tauride/issues/428)
+- Typing while a line runs shows "Busy", and typing after the interpreter is gone shows "Disconnected", not "Cannot edit in read-only editor". † [Tauride #428](https://github.com/xpqz/tauride/issues/428)
 - `⎕SI` in the status bar is updated when a function is quit in the tracer. † [Ride #1431](https://github.com/Dyalog/ride/issues/1431), [Tauride #317](https://github.com/xpqz/tauride/issues/317)
 - The input state in the status bar no longer covers other fields in a narrow window: its text goes out of view, and its icon stays. The other fields take less room. † [Tauride #337](https://github.com/xpqz/tauride/issues/337)
 - `Pos` in the status bar always shows the cursor position of the pane that has the focus. † [Tauride #337](https://github.com/xpqz/tauride/issues/337)

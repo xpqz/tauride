@@ -14,7 +14,9 @@ const run = (c, text, trace) => c.execute((s, tc) => {
 test('tracer tabs name their thread and ask to switch to it', async (t) => {
   const c = t.context.app.client;
   await run(c, "⎕FX 'Foo arg' '⎕←arg' '⍝'", 0);
-  await c.waitUntil(async () => c.execute(() => D.ide.promptType === 1));
+  await c.waitUntil(async () => c.execute(
+    () => D.ide.promptType === 1 && !D.ide.inputOperation,
+  ));
   await run(c, 'Foo&¨1 2', 1);
   const tracers = () => c.execute(() => Object.values(D.ide.wins).filter((w) => w.tc).length);
   await c.waitUntil(async () => (await tracers()) === 2);

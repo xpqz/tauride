@@ -12,7 +12,7 @@ const run = (c, text) => c.execute((s) => {
 test('silent queries answer while threads are suspended and print nothing (#323)', async (t) => {
   const c = t.context.app.client;
   const ready = () => c.waitUntil(async () => c.execute(
-    () => D.ide.promptType === 1 && !D.ide.silex.busy(),
+    () => D.ide.promptType === 1 && !D.ide.inputOperation && !D.ide.silex.busy(),
   ), { timeout: 10000 });
   await run(c, "⎕FX 'Foo arg' '⎕←arg' '⍝'");
   await ready();
