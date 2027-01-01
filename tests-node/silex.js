@@ -83,6 +83,19 @@ test('lets other messages through', () => {
   assert.equal(s.filter('OpenWindow', {}), false);
 });
 
+test('the log of the interpreter passes before the query is echoed and after', async () => {
+  const { s, sent } = fake();
+  const logs = [{ result: [{ type: 2, group: 0, text: 'T1-RIDE:' }] }, { result: ['T1-RIDE:'] }];
+  const p = s.run('1');
+  logs.forEach((log) => assert.equal(s.filter('ReplyGetLog', log), false));
+  s.filter('AppendSessionOutput', echo(sent));
+  logs.forEach((log) => assert.equal(s.filter('ReplyGetLog', log), false));
+  s.filter('SetPromptType', { type: 0 });
+  s.filter('AppendSessionOutput', { result: 'T1-RIDE:[0,1]\n' });
+  s.filter('SetPromptType', { type: 1 });
+  assert.equal(await p, 1);
+});
+
 test('refuses multi-line expressions', async () => {
   const { s, sent } = fake();
   await assert.rejects(s.run('1\n2'), /one line/);
