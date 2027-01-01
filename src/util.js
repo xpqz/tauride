@@ -126,6 +126,17 @@
         x.selectionEnd = d;
       }
     },
+    // The key after the prefix key in an <input> or <textarea> gives its APL character. e is the
+    // keydown event of the field, and set gives the field its new text.
+    prefixedKey(e, set) {
+      const field = e.target;
+      const { value, selectionStart: i } = field;
+      if (value[i - 1] !== D.prf.prefixKey() || !D.bq[e.key]
+        || e.altKey || e.ctrlKey || e.metaKey) return;
+      e.preventDefault();
+      set(value.slice(0, i - 1) + D.bq[e.key] + value.slice(i));
+      field.setSelectionRange(i, i);
+    },
     enclose(me, item) { // put each selection of the editor me, or its caret, inside a ribbon item
       const model = me.getModel();
       const parts = me.getSelections()

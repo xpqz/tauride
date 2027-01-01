@@ -210,15 +210,17 @@ test('no more windows open once the session closes', async () => {
   assert.deepEqual([api.open.length, api.files()], [0, []]);
 });
 
-test('browser-only Ride connects once the frame page has loaded, as Dyalog serves no files after that', async () => {
+test('browser-only Ride connects once the frame page and the APLcart table have loaded, as Dyalog serves no files after that', async () => {
   const init = fs.readFileSync(path.join(root, 'src/init.js'), 'utf8');
   const start = init.indexOf('      let ws;');
   let sockets = 0;
-  let loaded;
+  const loaded = [];
+  const load = () => new Promise((resolve) => { loaded.push(resolve); });
   const context = vm.createContext({
     D: {
       IDE: function IDE() {},
-      loadHtmlFrame: () => new Promise((resolve) => { loaded = resolve; }),
+      loadHtmlFrame: load,
+      aplcart: { load },
     },
     WebSocket: function WebSocket() { sockets += 1; },
     loc: { protocol: 'http:', host: 'localhost' },
@@ -229,7 +231,10 @@ test('browser-only Ride connects once the frame page has loaded, as Dyalog serve
   const settle = () => new Promise((resolve) => { setImmediate(resolve); });
   await settle();
   assert.equal(sockets, 0);
-  loaded();
+  loaded[0]();
+  await settle();
+  assert.equal(sockets, 0);
+  loaded[1]();
   await settle();
   assert.equal(sockets, 1);
 });

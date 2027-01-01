@@ -210,7 +210,7 @@ const Console = console;
       // fonts and images the stylesheets would otherwise load on first use.
       D.preloaded = [];
       const loads = [...document.fonts].map((f) => f.load());
-      loads.push(D.loadHtmlFrame());
+      loads.push(D.loadHtmlFrame(), D.aplcart.load());
       [...document.styleSheets].forEach((ss) => {
         let rules;
         try { rules = ss.cssRules; } catch (e) { return; }

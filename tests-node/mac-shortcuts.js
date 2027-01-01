@@ -343,7 +343,12 @@ test('busy Mac Tauri Session cannot replay a canceled Close chord after the prom
     const chord = (letter) => ({
       keyCode: api.monaco.KeyCode[`Key${letter.toUpperCase()}`],
       browserEvent: {
-        key: letter, ctrlKey: false, altKey: false, metaKey: true, shiftKey: false,
+        code: `Key${letter.toUpperCase()}`,
+        key: letter,
+        ctrlKey: false,
+        altKey: false,
+        metaKey: true,
+        shiftKey: false,
       },
     });
     capture(chord('w'));
@@ -357,8 +362,8 @@ test('busy Mac Tauri Session cannot replay a canceled Close chord after the prom
     assert.deepEqual(plain(se.taBuffer), [chord('w').browserEvent], 'the old default retains normal typeahead');
     se.taBuffer.length = 0;
     api.remap({ CLS: [] }); capture(chord('y'));
-    const textKey = { browserEvent: { key: 'a' } };
-    const pfKey = { browserEvent: { key: 'F8' } };
+    const textKey = { browserEvent: { code: 'KeyA', key: 'a' } };
+    const pfKey = { browserEvent: { code: 'F8', key: 'F8' } };
     capture(textKey); capture(pfKey);
     assert.deepEqual(
       plain(se.taBuffer),
@@ -572,7 +577,13 @@ test('busy Session typeahead excludes the effective Strong Interrupt binding wit
   const key = (code, value, modifiers = {}) => ({
     keyCode: api.monaco.KeyCode[code],
     browserEvent: {
-      key: value, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false, ...modifiers,
+      code,
+      key: value,
+      ctrlKey: false,
+      altKey: false,
+      metaKey: false,
+      shiftKey: false,
+      ...modifiers,
     },
   });
   const interrupt = key('KeyC', 'c', { ctrlKey: true });

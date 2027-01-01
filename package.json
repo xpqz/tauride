@@ -7,6 +7,7 @@
     "start": "tauri dev",
     "dev": "tauri dev",
     "css": "grunt less",
+    "aplcart": "node tools/update-aplcart.js",
     "test": "node tools/test-tauri.js",
     "test:layout": "node tools/test-tauri.js test/layout-walk.js test/layout-matrix.js test/layout-gestures.js test/layout-regressions.js",
     "test:zf": "node tools/test-zf.js",

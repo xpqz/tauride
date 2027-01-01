@@ -117,6 +117,12 @@ D.Se = function Se(ide) { // constructor
       messageContribution.showMessage('Cannot edit while disconnected from interpreter.', me.getPosition());
     }
   });
+  // Whether lines i to j are new since the last prompt. Undo can remove these; other lines stay in
+  // the Session as empty ones when their text is removed.
+  const inserted = (i, j) => {
+    for (let l = i; l <= j; l++) if (se.dirty[l] !== 0) return false;
+    return true;
+  };
   me.onDidChangeModelContent((e) => {
     if (!me.listen || me.getModel().bqc) return;
     e.changes.forEach((c) => {
@@ -145,6 +151,13 @@ D.Se = function Se(ide) { // constructor
         const h = se.dirty;
         se.dirty = {};
         Object.keys(h).forEach((x) => { se.dirty[+x + ((n - m) * (+x > l1))] = h[x]; });
+      } else if (n < m && e.isUndoing && dl1 === l1 && inserted(l0 + n, l1)) {
+        const h = se.dirty;
+        se.dirty = {};
+        Object.keys(h).filter((x) => +x < l0 + n || +x > l1)
+          .forEach((x) => { se.dirty[+x + ((n - m) * (+x > l1))] = h[x]; });
+        dl1 = l0 + n - 1;
+        n = m;
       } else if (n < m) {
         for (let j = n; j < m; j++) text.push(''); // pad shrinking changes with empty lines
         se.edit([{ range: new monaco.Range(l0 + n, 1, l0 + n, 1), text: '\n'.repeat(m - n) }]);
@@ -519,6 +532,8 @@ D.Se.prototype = {
       se.taCb = se.taCb || me.onKeyDown((ke) => {
         const be = ke.browserEvent;
         const k = be.key;
+        // The palette opens at once, and not again at the prompt.
+        if (D.keyMap.dyalog[D.strokeOf(be)] === 'APC') return;
         if (D.mac) {
           const label = D.keyMap.labels[monaco.KeyCode[ke.keyCode]];
           const stroke = [be.ctrlKey && 'Ctrl', be.metaKey && 'Cmd',
@@ -728,14 +743,16 @@ D.Se.prototype = {
   die() { this.me.updateOptions({ readOnly: (this.isReadOnly = true) }); },
   getDocument() { return this.dom.ownerDocument; },
   refresh() { },
-  loadLine(s) {
+  loadLine(s) { // s can have several lines
     const { me } = this;
     const model = me.getModel();
     const l = model.getLineCount();
+    const rows = s.split('\n');
+    const end = new monaco.Position(l + rows.length - 1, rows[rows.length - 1].length + 1);
     me.executeEdits('D', [{
       range: new monaco.Range(l, 1, l, model.getLineMaxColumn(l)),
       text: s,
-    }], [new monaco.Selection(l, s.length + 1, l, s.length + 1)]);
+    }], [monaco.Selection.fromPositions(end)]);
   },
   // Replaces all that Enter would run: every changed line, not only the last one. It is one
   // undo step, so that Undo brings all of it back.

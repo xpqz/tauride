@@ -16,12 +16,7 @@ D.GST = function GST() {
     toastr.warning('The Session is not at its prompt; try again when it is.', title);
     return false;
   };
-  const insert = (expr) => {
-    if (!atPrompt()) return;
-    const se = D.ide.wins[0];
-    se.replaceInput(`      ${expr}`);
-    se.focus();
-  };
+  const insert = (expr) => { D.ide.putInput([expr], title); };
 
   // The interpreter is asked because it can be on another machine; '' if it cannot be asked.
   const askParentFolder = () => (D.silex ? D.silex(parentFolder) : Promise.resolve(''))

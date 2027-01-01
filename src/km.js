@@ -457,6 +457,7 @@
       D.prf.sistack(on);
     },
     WSE() { D.prf.wse.toggle(); },
+    APC() { D.aplcart.toggle(); },
     GST: inSession('GST', () => {
       if (D.ide.gettingStartedOpen()) D.ide.hideGettingStarted();
       else D.ide.showGettingStarted();

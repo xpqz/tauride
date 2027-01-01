@@ -1,0 +1,210 @@
+#aplcart {
+	box-sizing: border-box;
+	font-family: @SANS_SERIF_FONT;
+	line-height: 1.35;
+	&:not([hidden]) {
+		display: flex;
+		flex-direction: column;
+	}
+	// src/aplcart.js gives its place and size.
+	&:not(.aplcart_docked) {
+		position: fixed;
+		border: 1px solid;
+		border-radius: 6px;
+	}
+	&.aplcart_docked {
+		height: 100%;
+	}
+	input, label {
+		font-family: inherit;
+		font-size: inherit;
+	}
+	input[type=radio], input[type=checkbox], input[type=range] {
+		vertical-align: middle;
+	}
+	label {
+		font-weight: normal;
+		vertical-align: middle;
+	}
+}
+#aplcart_search, #aplcart_legend {
+	flex: none;
+	#aplcart:not(.aplcart_docked) & {
+		cursor: move;
+		touch-action: none;
+	}
+}
+#aplcart_search {
+	position: relative;
+	padding: 0.6em;
+}
+#aplcart #aplcart_q {
+	display: block;
+	width: 100%;
+	box-sizing: border-box;
+	padding: 0.35em 2em 0.35em 0.5em;
+	font-family: @APL_FONT;
+}
+#aplcart_clear, #aplcart_dock {
+	padding: 0.2em;
+	line-height: 1;
+	&::before {
+		font: 1em codicon;
+	}
+}
+#aplcart_clear {
+	position: absolute;
+	top: 50%;
+	right: 1em;
+	transform: translateY(-50%);
+	&::before {
+		content: '\ea76';
+	}
+}
+#aplcart_foot {
+	flex: none;
+}
+#aplcart_legend, #aplcart_foot {
+	padding: 0 0.8em 0.5em;
+	font-size: 0.8em;
+}
+#aplcart_legend {
+	font-family: @APL_TEXT_FONT;
+	user-select: none;
+	p:not(:last-child) {
+		white-space: nowrap;
+		overflow: hidden;
+	}
+	span {
+		white-space: nowrap;
+		margin-right: 0.8em;
+	}
+	p:last-child span {
+		margin-right: 0.4em;
+	}
+}
+// Nothing in the list changes the layout outside it.
+#aplcart_list {
+	flex: 1;
+	min-height: 0;
+	overflow: auto;
+	contain: strict;
+	border-width: 1px 0;
+	border-style: solid;
+	cursor: default;
+	table {
+		width: 100%;
+		table-layout: fixed;
+	}
+	.aplcart_icon {
+		width: 2em;
+	}
+	.aplcart_code {
+		width: 40%;
+	}
+	td {
+		padding: 0.2em 0.3em;
+		vertical-align: middle;
+		overflow-wrap: anywhere;
+		user-select: text;
+		-webkit-user-select: text;
+	}
+	td:nth-child(2) {
+		font-family: @APL_FONT;
+		white-space: pre-wrap;
+		cursor: pointer;
+	}
+	td:last-child {
+		padding-right: 0.8em;
+		font-family: @APL_TEXT_FONT;
+		cursor: text;
+	}
+}
+.aplcart_run, .aplcart_help {
+	text-align: center;
+	cursor: pointer;
+	&::before {
+		font: 1.1em codicon;
+		vertical-align: middle;
+	}
+}
+.aplcart_run::before {
+	content: '\eba6';
+}
+.aplcart_help::before {
+	content: '\eb32';
+}
+// Two groups of settings, at the left and at the right. In a narrow palette the second one goes
+// below the first.
+#aplcart_foot {
+	padding-top: 0.5em;
+	&, > div {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.3em 1.5em;
+	}
+	> div:last-child {
+		margin-left: auto;
+		justify-content: flex-end;
+	}
+}
+#aplcart_opacity {
+	width: 7em;
+	height: 1em;
+	margin: 0 0 0 0.5em;
+}
+#aplcart_dock {
+	&::before {
+		display: block;
+		font-size: 1.25em;
+		content: '\ec83';
+	}
+	#aplcart:not(.aplcart_docked) &::before {
+		content: '\ec49';
+		transform: rotate(180deg);
+	}
+}
+// The edges and corners that resize the palette. They are outside it, so that the one at the right
+// does not cover the scroll bar.
+.aplcart_edge {
+	position: absolute;
+	touch-action: none;
+	.aplcart_docked & {
+		display: none;
+	}
+}
+.aplcart_n, .aplcart_s {
+	left: 0;
+	right: 0;
+	height: 7px;
+	cursor: ns-resize;
+}
+.aplcart_e, .aplcart_w {
+	top: 0;
+	bottom: 0;
+	width: 7px;
+	cursor: ew-resize;
+}
+.aplcart_ne, .aplcart_nw, .aplcart_se, .aplcart_sw {
+	width: 13px;
+	height: 13px;
+}
+.aplcart_n, .aplcart_ne, .aplcart_nw {
+	top: -7px;
+}
+.aplcart_s, .aplcart_se, .aplcart_sw {
+	bottom: -7px;
+}
+.aplcart_e, .aplcart_ne, .aplcart_se {
+	right: -7px;
+}
+.aplcart_w, .aplcart_nw, .aplcart_sw {
+	left: -7px;
+}
+.aplcart_ne, .aplcart_sw {
+	cursor: nesw-resize;
+}
+.aplcart_nw, .aplcart_se {
+	cursor: nwse-resize;
+}

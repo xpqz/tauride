@@ -468,9 +468,10 @@ D.IDE = function IDE(opts = {}) {
     const w = ide.focusedWin;
     const fw = ((w.me._overlayWidgets || {})['editor.contrib.findWidget'] || {}).widget;
     const ae = document.activeElement;
-    // find or replace fields focused?
-    if (!w.hasFocus() && fw && [fw._findInput.inputBox, fw._replaceInput.inputBox]
-      .some((box) => box.inputElement === ae)) {
+    // find or replace fields, or the search bar of APLcart, focused?
+    const finds = !w.hasFocus() && fw && [fw._findInput.inputBox, fw._replaceInput.inputBox]
+      .some((box) => box.inputElement === ae);
+    if (finds || D.aplcart.field()) {
       const start = ae.selectionStart;
       const { text, from, to } = D.ribbonCore.typed(s, ae.value.slice(start, ae.selectionEnd));
       D.util.insert(ae, text);
@@ -665,6 +666,11 @@ D.IDE = function IDE(opts = {}) {
     c.getElement().append(u.dom);
     return u;
   }
+  function APLcart(c) {
+    c.on('tab', (tab) => { tab.element.click(D.aplcart.focusSearch); });
+    c.getElement().append(D.aplcart.dom);
+    return { container: c };
+  }
   function HTM(c) {
     const dom = document.createElement('div');
     dom.className = 'html_pane';
@@ -718,6 +724,7 @@ D.IDE = function IDE(opts = {}) {
   gl.registerComponent('nb', NB);
   gl.registerComponent('gst', GST);
   gl.registerComponent('htm', HTM);
+  gl.registerComponent('aplcart', APLcart);
   gl.registerComponent('log', outputPane('log'));
   gl.registerComponent('status', outputPane('status'));
   // A pane drop, a panel toggle or a maximise/restore click re-parents DOM and drops the keyboard
@@ -750,6 +757,7 @@ D.IDE = function IDE(opts = {}) {
   let sctid; // stateChanged timeout id
   gl.on('stateChanged', () => {
     D.outputPanes.restore();
+    D.aplcart.restore();
     const el = maximiseFocus;
     maximiseFocus = null;
     const m = gl._maximisedItem;
@@ -799,6 +807,10 @@ D.IDE = function IDE(opts = {}) {
         x.middleClick = D.prf.statusWindow.toggle;
         cls.off('click').click(D.prf.statusWindow.toggle);
         break;
+      case 'aplcart':
+        x.middleClick = () => D.aplcart.close();
+        cls.off('click').click(x.middleClick);
+        break;
       case 'gst':
         x.middleClick = ide.hideGettingStarted;
         cls.off('click').click(ide.hideGettingStarted);
@@ -828,7 +840,8 @@ D.IDE = function IDE(opts = {}) {
       && [x, x.container.tab].some((y) => y.element[0].contains(target)));
     lastPane = pane || lastPane;
   };
-  const closes = (e) => D.keyMap.dyalog[D.strokeOf(e)] === 'CLS';
+  const commandOf = (e) => D.keyMap.dyalog[D.strokeOf(e)];
+  const closes = (e) => commandOf(e) === 'CLS';
   watch('mousedown', notePane);
   watch('focusin', notePane);
   // A click on a tab does not move the keyboard: what is typed next goes to another pane.
@@ -849,6 +862,7 @@ D.IDE = function IDE(opts = {}) {
   document.addEventListener('keydown', (e) => {
     const inLayout = e.target === document.body || ide.dom.contains(e.target);
     if (inLayout && !$('.ui-widget-overlay').length && closes(e) && ide.closePane()) e.preventDefault();
+    if (!e.defaultPrevented && commandOf(e) === 'APC') { e.preventDefault(); D.commands.APC(); }
   });
   gl.init();
 
@@ -1030,6 +1044,15 @@ D.IDE = function IDE(opts = {}) {
     column.emitBubblingEvent('stateChanged');
     return true;
   };
+  // The pane of APLcart is above all others, over the whole width. This is the item below it, which
+  // panels and editors are added to; without that pane, it is the whole layout.
+  const mainItem = () => {
+    const [item] = gl.root.contentItems;
+    const [top, main, ...others] = item.contentItems;
+    const above = item.type === 'column' && !others.length
+      && top.contentItems.length === 1 && top.contentItems[0].componentName === 'aplcart';
+    return above ? main : item;
+  };
   // `mate` names the panel that this one opens above or below, if that is open.
   const togglePanel = (on, compName, compTitle, left, w, mate, above) => {
     if (!on) {
@@ -1056,7 +1079,7 @@ D.IDE = function IDE(opts = {}) {
       return;
     }
     // var si=D.ide.wins[0].cm.getScrollInfo() //remember session scroll position
-    let p = gl.root.contentItems[0];
+    let p = mainItem();
     if (p.type !== 'row') {
       const row = gl.createContentItem({ type: 'row' }, p);
       p.parent.replaceChild(p, row);
@@ -1070,6 +1093,30 @@ D.IDE = function IDE(opts = {}) {
     ide.fitPanels();
     D.ide.focusMRUWin();
     restoreFocus(ide.getMRUWin());
+  };
+  let aplcartHeight = 40; // percent
+  ide.toggleAplcartPane = (on) => {
+    if (!on) {
+      const [pane] = gl.root.getItemsByFilter((x) => x.componentName === 'aplcart');
+      const stack = pane && pane.parent;
+      if (stack && stack.parent.type === 'column') aplcartHeight = stack.config.height;
+      togglePanel(0, 'aplcart');
+      return;
+    }
+    gl._maximisedItem && ide.toggleMaximise(gl._maximisedItem);
+    notePanels();
+    const [main] = gl.root.contentItems;
+    const column = gl.createContentItem({ type: 'column' }, gl.root);
+    gl.root.replaceChild(main, column);
+    column.addChild(main, 0, true);
+    column.addChild({
+      type: 'component', componentName: 'aplcart', title: '⊆⌈ APLcart', fixedSize: true,
+    }, 0, true);
+    column.contentItems[0].config.height = aplcartHeight;
+    main.config.height = 100 - aplcartHeight;
+    column.callDownwards('setSize');
+    column.emitBubblingEvent('stateChanged');
+    ide.fitPanels();
   };
   const toggleWSE = (x) => {
     togglePanel(x, 'wse', 'Workspace Explorer', 1, 200);
@@ -1439,7 +1486,7 @@ D.IDE = function IDE(opts = {}) {
         // column, with the panels and the session in it, only part of the window.
         p = seRow;
       } else { // add to the right
-        [p] = gl.root.contentItems;
+        p = mainItem();
         const t0 = tc ? 'column' : 'row';
         if (p.type !== t0) {
           const q = gl.createContentItem({ type: t0 }, p);
@@ -1534,6 +1581,9 @@ D.IDE.prototype = {
       && (this.quiescent() || !!(this.silex && this.silex.holds()))
       && !(this.silex && this.silex.busy()));
   },
+  // Puts lines on the input line of the Session, where they wait for Enter. The result is false if
+  // the Session is not at its prompt, which a message with the title says.
+  putInput(lines, title) { return D.ideCore.putInput({ ide: this, toastr }, lines, title); },
   refreshOutputCommandState() {
     const available = this.canRunOutputCommand();
     if (this.lastOutputCommandState === available) return;

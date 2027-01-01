@@ -336,6 +336,20 @@
     };
   };
 
+  // The method of the same name in src/ide.js. A floating window hands the lines to the window of
+  // the Session.
+  const putInput = ({ ide, toastr }, lines, title) => {
+    if (!ide.canRunOutputCommand()) {
+      toastr.warning('The Session is not at its prompt; try again when it is.', title);
+      return false;
+    }
+    if (ide.floating) { ide.ipc.emit('putInput', [lines, title]); return true; }
+    const se = ide.wins[0];
+    se.replaceInput(lines.map((line) => `      ${line}`).join('\n'));
+    se.focus();
+    return true;
+  };
+
   const api = {
     statusHandlers,
     sessionHandlers,
@@ -346,6 +360,7 @@
     clearMarks,
     getMarks,
     marksFrom,
+    putInput,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else {

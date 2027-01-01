@@ -603,6 +603,35 @@
     <p>Help &gt; Getting Started brings this pane back.</p>
   </div>
 </div>
+<div id=aplcart role=dialog aria-label=APLcart hidden><!--APLcart palette, src/aplcart.js-->
+  <div id=aplcart_search>
+    <input id=aplcart_q type=text placeholder="something to achieve/improve/optimise" aria-label="Search APLcart" aria-controls=aplcart_list aria-activedescendant=aplcart_selected
+      autocomplete=off autocapitalize=off autocorrect=off spellcheck=false>
+    <button id=aplcart_clear title="Clear the search" aria-label="Clear the search" tabindex=-1 hidden></button>
+  </div>
+  <div id=aplcart_legend></div>
+  <div id=aplcart_list role=listbox aria-label=Entries>
+    <table role=presentation>
+      <colgroup><col class=aplcart_icon><col class=aplcart_code><col class=aplcart_icon><col></colgroup>
+      <tbody id=aplcart_rows role=presentation></tbody>
+    </table>
+    <div id=aplcart_rest></div>
+  </div>
+  <div id=aplcart_foot>
+    <div>
+      <div role=radiogroup aria-label="What a click on an expression does">
+        <span><input type=radio id=aplcart_insert name=aplcart_action value=insert><label for=aplcart_insert>Insert</label></span>
+        <span><input type=radio id=aplcart_copy name=aplcart_action value=copy><label for=aplcart_copy>Copy</label></span>
+      </div>
+      <span><input type=checkbox id=aplcart_ids><label for=aplcart_ids>With identifiers</label></span>
+    </div>
+    <div>
+      <span><label for=aplcart_opacity>Opacity</label><input type=range id=aplcart_opacity min=50 max=100 step=any></span>
+      <span><input type=checkbox id=aplcart_keep><label for=aplcart_keep>Keep open</label></span>
+      <button id=aplcart_dock></button>
+    </div>
+  </div>
+</div>
 <!--About-->
 <div id=abt class=dlg hidden>
   <div id=abt_logo class=dlg_title>
@@ -1047,6 +1076,8 @@
 <script src=src/ribbon_core.js></script>
 <script src=src/ribbon.js     ></script>
 <script src=src/status_bar.js ></script>
+<script src=src/aplcart_core.js></script>
+<script src=src/aplcart.js    ></script>
 <script src=src/ide_core.js   ></script>
 <script src=src/ide.js        ></script>
 <script src=src/ipc.js        ></script>

@@ -240,3 +240,37 @@ test('Trace line on a blank input line leaves the Session ready for commands (#2
     t.is(result, '4', `a silent evaluation finishes after ${cmd} on a blank line`);
   }
 });
+
+test('Undo after several lines are pasted leaves no empty lines', async (t) => {
+  const c = t.context.app.client;
+  await c.waitUntil(() => c.execute(() => D.ide.canRunOutputCommand()), { timeout: 10000, timeoutMsg: 'not ready at start' });
+  // The text of the Session has the line ends of the platform.
+  const text = () => c.execute(() => D.ide.wins[0].me.getModel().getLinesContent().join('\n'));
+  const before = await text();
+  await c.execute(() => {
+    const { me } = D.ide.wins[0];
+    me.focus();
+    me.trigger('test', 'paste', { text: '1+2\n3+4\n5+6' });
+  });
+  t.is(await text(), `${before}1+2\n3+4\n5+6`);
+  await c.execute(() => D.commands.UND(D.ide.wins[0].me));
+  t.is(await text(), before);
+});
+
+test('text of earlier lines that is deleted leaves empty lines', async (t) => {
+  const c = t.context.app.client;
+  await c.waitUntil(() => c.execute(() => D.ide.canRunOutputCommand()), { timeout: 10000, timeoutMsg: 'not ready at start' });
+  const lines = () => c.execute(() => D.ide.wins[0].me.getModel().getLinesContent());
+  const before = await lines();
+  await c.execute(() => {
+    const { me } = D.ide.wins[0];
+    me.focus();
+    me.setSelection({
+      startLineNumber: 1, startColumn: 1, endLineNumber: 3, endColumn: 1,
+    });
+    me.trigger('test', 'deleteLeft');
+  });
+  t.is((await lines()).length, before.length);
+  await c.execute(() => D.commands.UND(D.ide.wins[0].me));
+  t.deepEqual((await lines()).filter((x) => x.trim()), before.filter((x) => x.trim()));
+});

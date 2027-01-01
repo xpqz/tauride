@@ -1,0 +1,39 @@
+#aplcart {
+	background: @DLG_BG_COL;
+	color: @THEME_WIN_FG;
+	&:not(.aplcart_docked) {
+		border-color: @DLG_OUTLINE;
+		box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+	}
+}
+#aplcart_q.aplcart_invalid {
+	border-color: @THEME_PRIMARY_ALERT;
+	outline-color: @THEME_PRIMARY_ALERT;
+}
+#aplcart_legend {
+	color: @LABEL_COL;
+	b {
+		color: @THEME_WIN_FG;
+	}
+}
+#aplcart_list {
+	border-color: @THEME_BORDER;
+}
+#aplcart_selected {
+	background: @MENU_HOVER;
+}
+// As the buttons of the toolbars.
+#aplcart_list td, #aplcart_clear, #aplcart_dock {
+	background: transparent;
+	color: @TOOLBAR_FG_COL;
+	&:hover {
+		color: @TOOLBAR_FG_HOVER_COL;
+	}
+}
+// The expression and the description change together.
+#aplcart_list tr:hover td:nth-child(2n) {
+	color: @TOOLBAR_FG_HOVER_COL;
+}
+#aplcart_opacity {
+	accent-color: @CHECKBOX_COL;
+}

@@ -134,37 +134,12 @@
       if (!fw) return;
       blurTextDisposable.dispose();
       const fi = fw._findInput;
-      fi.onKeyDown((e) => {
-        const pk = D.prf.prefixKey();
-        const s = fi.getValue();
-        const be = e.browserEvent;
-        const tgt = be.target;
-        const p = tgt.selectionStart;
-        if (s[p - 1] === pk && D.bq[be.key]
-          && !be.altKey && !be.ctrlKey && !be.metaKey && !be.key !== 'Shift') {
-          e.preventDefault();
-          const t = s.slice(0, p - 1) + D.bq[be.key] + s.slice(p);
-          fi.setValue(t);
-          tgt.selectionStart = p;
-          tgt.selectionEnd = p;
-        }
-      });
+      fi.onKeyDown(({ browserEvent }) => D.util.prefixedKey(browserEvent, (s) => fi.setValue(s)));
       const fwr = fw._replaceInput.inputBox;
-      fw._replaceInput.onKeyDown((e) => {
-        const pk = D.prf.prefixKey();
-        const s = fwr.value;
-        const be = e.browserEvent;
-        const tgt = be.target;
-        const p = tgt.selectionStart;
-        if (s[p - 1] === pk && D.bq[be.key]
-          && !be.altKey && !be.ctrlKey && !be.metaKey && !be.key !== 'Shift') {
-          be.preventDefault();
-          fwr.value = s.slice(0, p - 1) + D.bq[be.key] + s.slice(p);
-          fw._state.change({ replaceString: fwr.value }, false);
-          tgt.selectionStart = p;
-          tgt.selectionEnd = p;
-        }
-      });
+      fw._replaceInput.onKeyDown(({ browserEvent }) => D.util.prefixedKey(browserEvent, (s) => {
+        fwr.value = s;
+        fw._state.change({ replaceString: s }, false);
+      }));
     });
     return (x) => { // win:editor or session instance to set up autocompletion in
       const { ac } = me.getModel();

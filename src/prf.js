@@ -11,6 +11,12 @@ D.prfCore.definePrefs(D.prf = {}, [
   ['agent', 0], // integration port (Tauri, tauri/integration.md): open the port read only
   ['agentControl', 0], // let a client execute, edit, save and drive the tracer; implies read only
   ['agentConfirm', 0], // ask Run / Deny before each control request except an interrupt
+  ['aplcartAction', 'insert'], // what a click in the APLcart palette does: insert or copy
+  ['aplcartDocked', 0], // show APLcart as a pane at the top
+  ['aplcartIdentifiers', 1], // insert and copy with the names of the arrays
+  ['aplcartKeepOpen', 0], // whether the palette stays open after a click, also outside it
+  ['aplcartOpacity', 100], // of the palette, in percent
+  ['aplcartPlace', []], // left, top, width and height of the palette after it was moved or resized
   ['autoStart', 0], // Auto-start default configuration when Ride starts
   ['autoCloseBrackets', 1], // whether to insert {}[]() in pairs
   ['autocompletion', 'classic'],
@@ -235,6 +241,7 @@ D.prfCore.definePrefs(D.prf = {}, [
     + '\n  &Ride User Guide         =RHP'
     + '\n  Dyalog &Help             =DHI'
     + '\n  &Language Elements       =LEL'
+    + '\n  Tell me a&bout...        =APC'
     + '\n  &Documentation Centre    =DOX'
     + '\n  -'
     + '\n  Dyalog &Website          =https://dyalog.com/'

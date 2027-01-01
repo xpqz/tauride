@@ -54,6 +54,32 @@ To stop the pane opening when a session starts, tick **Don't show this again** i
 
 The pane does not open by itself if you have used an earlier version, or if the window has too little room for it. To have it open when a session starts, open it from the menu and untick **Don't show this again**.
 
+## APLcart
+
+[APLcart](https://aplcart.info/) is a searchable collection of APL expressions. To open it as a palette over the Session and the editors, press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd> (<kbd>⌘</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd> on macOS), or select `Help > Tell me about...`. <kbd>Esc</kbd>, the same keys, or a click outside the palette closes it.
+
+Type what you are looking for in the search bar:
+
+- An entry is shown if it has all the words, in any order and any case. APL characters can be typed with the prefix key, and with the language bar or the ribbon.
+- A word between slashes, such as `/^.⍳/`, is a regular expression.
+- `(>)` finds entries with an example, and `(?)` finds entries with documentation.
+
+Click an expression, or select it with the keyboard and press <kbd>Enter</kbd>. The arrow keys, <kbd>Page Up</kbd>, <kbd>Page Down</kbd>, <kbd>Ctrl</kbd> + <kbd>Home</kbd> and <kbd>Ctrl</kbd> + <kbd>End</kbd> move through the list. The settings at the bottom say what happens then:
+
+- **Insert** puts the expression at the caret of the Session or the editor that you used last, and **Copy** puts it on the clipboard. While a line runs, an inserted expression waits, and is on the next line. To copy only a part, drag over it to select it.
+- Without **With identifiers**, the names that stand for arrays, such as `X`, `Yv` and `Nm`, are left out.
+- With **Keep open**, the palette stays when you insert or copy an expression, run an example, or click outside it. <kbd>Esc</kbd> still closes it.
+- **Opacity** makes the palette translucent.
+
+Drag the line that explains the names, or the area around the search field, to move the palette, and drag an edge or a corner to resize it. The button at the bottom right makes it a pane above the others, which is always opaque and stays open. The same button turns the pane into a palette again.
+
+Some entries have icons:
+
+- The run icon puts an example on the input line, then press <kbd>Enter</kbd> to run it. The example replaces everything that you have typed or changed but not run; Undo brings that back.
+- The help icon opens the documentation. For a user command, it puts the command that shows its help on the input line.
+
+The first time that you open the palette in a session, Ride downloads the current collection from GitHub, and again after a day. If it cannot, the palette has the collection that came with Ride.
+
 ## Workspace Explorer
 
 The workspace explorer provides a tree view of the current workspace (`#`) and session namespace (`⎕SE`). It can also be used to edit or view any item by double-clicking on the item.

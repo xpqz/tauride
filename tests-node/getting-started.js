@@ -79,6 +79,7 @@ function setup({ silex = null, version, prefs = {} } = {}) {
     ready: true,
     focused: 0,
     canRunOutputCommand: () => ide.ready,
+    putInput: (...args) => ideCore.putInput({ ide, toastr: context.toastr }, ...args),
     exec: (...args) => executed.push(args),
     wins: {
       0: {

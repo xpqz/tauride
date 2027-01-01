@@ -164,6 +164,7 @@ test('browser socket closure calls die on its captured IDE', async () => {
     },
     loadHtmlFrame: () => Promise.resolve(),
     messageLog: { add() {} },
+    aplcart: { load: () => Promise.resolve() },
   };
   class WebSocket {
     constructor() { sockets.push(this); this.readyState = 0; }

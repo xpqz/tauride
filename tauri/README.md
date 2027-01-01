@@ -219,7 +219,8 @@ table in `src/ide.js`), `src/prf_core.js`
 (preference coercion and the preferences file), `src/menu_dsl.js` (the menu
 language and the default-menu fallback), `src/prf_shc_core.js` (shortcut
 duplicates and overrides), `src/ribbon_core.js` (the syntax that describes the ribbon, how much of it
-fits, and what an item types) and `tauri/shim_core.js` (path, querystring, event
+fits, and what an item types), `src/aplcart_core.js` (APLcart's table, its search, and what
+an entry gives) and `tauri/shim_core.js` (path, querystring, event
 emitter, sync-bridge errors). `src/cn_core.js` is required by `src/cn.js` and
 listed in `tauri/stage.js` with it; the others are `<script>` tags ahead of their
 users in `index.html`. The Workspace Explorer, Threads and SI Stack are tested in
@@ -371,7 +372,7 @@ writes `_/coverage/unit/lcov.info` and an HTML report. c8 attributes coverage by
 script URL. Frontend files that the tests `require` are attributed directly
 (`src/integration_core.js`, `error_context.js`, `help_local.js`,
 `silex.js`, and the pure modules the page scripts use: `cn_core.js`, `wm_core.js`, `ide_core.js`,
-`prf_core.js`, `menu_dsl.js`, `prf_shc_core.js`, `ribbon_core.js`, `tauri/shim_core.js`,
+`prf_core.js`, `menu_dsl.js`, `prf_shc_core.js`, `ribbon_core.js`, `aplcart_core.js`, `tauri/shim_core.js`,
 `tauri/sourcemap.js`). Files loaded into a `vm` context by
 `tests-node/support/frontend.js` are attributed too, because the loader gives each
 script its `file://` URL as filename. A test that cuts a file with `indexOf` and runs
@@ -380,6 +381,25 @@ the text under another name is not attributed, and the file shows 0%: `src/cn.js
 than the overall percentage.
 CI uploads both results as the `coverage-rust-<platform>` and `coverage-unit`
 artifacts.
+
+## APLcart
+
+`src/aplcart.js` (command `APC`) shows the table of [APLcart](https://github.com/abrudz/aplcart) in a
+palette over the panes, or in a pane above them. It is one element (`#aplcart`), which moves between
+the page and GoldenLayout. In `src/ide.js`, `mainItem` is the part of the layout below that pane,
+which editors, tracers and panels are added to. A floating window has only the palette.
+
+`lib/aplcart.tsv` is a snapshot of the table, which `npm run aplcart` updates; run it before a
+release. The unit tests check that every example in the snapshot can be read.
+
+The palette shows the snapshot at once. The first time it opens in a window, and again after a
+day, it requests the current table from `raw.githubusercontent.com`. The new table replaces the
+snapshot if it has the expected columns. The palette makes no request before it is opened. The
+table is untrusted: it is shown as text, only `https:` links are used, and an example runs only
+when the user presses Enter.
+
+Browser-only Ride reads the snapshot before it connects, because Dyalog serves no files while a
+session is open.
 
 ## Zero-footprint Ride
 

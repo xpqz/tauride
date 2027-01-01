@@ -278,6 +278,7 @@
       });
       srv.on('runSilex', (expr) => { D.runSilex(expr); });
       srv.on('silexFor', (data) => D.ide.silexFor(...data));
+      srv.on('putInput', ([lines, title]) => { D.ide.putInput(lines, title); });
       srv.on('openInlineInspection', ([aspect, id]) => {
         const w = D.ide.wins[id];
         w && D.ide.openInlineInspection(aspect, w.me);

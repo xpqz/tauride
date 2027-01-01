@@ -29,6 +29,7 @@ The Dyalog keyboard shortcuts that are supported by the Ride are listed below; t
 | ABT* | About | <kbd>Shift</kbd> + <kbd>F1</kbd> | Display the About dialog box |
 | AC* | Align comments |  | Edit : Align comments to current column |
 | AO* | Comment out lines |  | Session/Edit : Add comment symbol at start of each tagged or current line |
+| APC* | APLcart | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd><br />macOS: <kbd>⌘</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd> | Open APLcart, a searchable collection of APL expressions, bring the keyboard to it, or close it |
 | BH* | Run to exit (in tracer) |  | Trace : Continue execution from the current line to completion of the current function or operator. If successful, the selection advances to the next line of the calling function (if there is one). |
 | BK* | Backward or Undo | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Backspace</kbd> | Session : Show previous line in input history Edit : Undo last change (where possible) Trace : Skip back one line |
 | BP* | Toggle breakpoint |  | Trace/Edit : Toggle a breakpoint on the current line |

@@ -31,6 +31,7 @@ D.cmds = [
   ['AGR','Integration: read only',  []],
   ] : []),
   ['AO', 'Comment out lines',       []],
+  ['APC','APLcart',                 [D.mac?'Cmd+Shift+Space':'Ctrl+Shift+Space']],
   ['ASW', 'Auto Status',            []],
   ['BH', 'Run to exit (in tracer)', []],
   ['BK', 'Backward or Undo',        ['Ctrl+Shift+Backspace']],

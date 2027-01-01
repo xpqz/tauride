@@ -9,6 +9,7 @@ What has changed since Tauride was forked from [Dyalog Ride](https://github.com/
 ## New features
 
 - Getting Started pane that introduces APL and Ride, with expressions to click and run. † [Tauride #186](https://github.com/xpqz/tauride/issues/186)
+- APLcart, a collection of APL expressions, as a palette or as a pane: search it, insert or copy an expression, run an example and open the documentation (Help > Tell me about..., or Ctrl+Shift+Space). † [Tauride #452](https://github.com/xpqz/tauride/issues/452)
 - Glyph ribbon: primitives grouped by meaning, as an alternative to the language bar (View > Use Ribbon). † [Tauride #325](https://github.com/xpqz/tauride/issues/325)
 - The ribbon can be configured in Preferences > Ribbon: its groups, items and icons, phrases of your own, and the maximum number of rows. † [Tauride #351](https://github.com/xpqz/tauride/issues/351)
 - View > HTML Output shows `3500⌶` pages in one window, several windows, a pane or the session. † [Ride #1423](https://github.com/Dyalog/ride/issues/1423), [Ride #588](https://github.com/Dyalog/ride/issues/588) *(partly)*, [Tauride #69](https://github.com/xpqz/tauride/issues/69)
@@ -87,6 +88,7 @@ What has changed since Tauride was forked from [Dyalog Ride](https://github.com/
 - The result of the first line stays in view; the Session no longer scrolls back to the start-up banner. † [Tauride #361](https://github.com/xpqz/tauride/issues/361)
 - Output of another thread no longer clears the line being typed. † [Tauride #312](https://github.com/xpqz/tauride/issues/312)
 - Exit Multiline Input leaves an empty input line, and so does an interrupt during multi-line input with an interpreter on Windows. † [Tauride #377](https://github.com/xpqz/tauride/issues/377)
+- Undo after pasting several lines leaves no empty lines. † [Tauride #452](https://github.com/xpqz/tauride/issues/452)
 
 ## Autocomplete
 

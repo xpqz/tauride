@@ -21,6 +21,7 @@ const OPEN = {
   threads: () => D.prf.threads(1),
   sistack: () => D.prf.sistack(1),
   gst: () => D.commands.GST(),
+  aplcart: () => { D.prf.aplcartDocked(1); D.commands.APC(); },
   htm: () => { D.prf.htmlOutput('pane'); D.ide.exec(["{}'Page'(3500⌶)'<p>text</p>'"], 0); },
   nb: (text) => { $.confirm = (message, title, answer) => answer(false); D.nb.open(text, 'test.ipynb', null); },
 };
