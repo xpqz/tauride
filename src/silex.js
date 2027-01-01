@@ -94,6 +94,7 @@
     // stop, each of which gets a prompt.
     const reached = (name, args) => {
       if (cur.reached) return true;
+      if (name === 'ReplyGetLog') return false; // its result is a list, not text
       const s = args.result || args.input || '';
       const isEcho = name === 'EchoInput' || (name === 'AppendSessionOutput' && args.type === 14);
       if (cur.raw) cur.reached = isEcho && s.trim() === cur.sent;
