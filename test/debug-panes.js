@@ -65,10 +65,20 @@ const openEditor = async (c) => {
 const rows = (c, id) => c.execute((x) => [...I[x].querySelectorAll('.ctl_listview_item')]
   .map((r) => r.textContent.trim()), id);
 // Waits until the SI Stack pane has these functions, the innermost first.
-const stack = (c, ...names) => c.waitUntil(
-  async () => (await rows(c, 'sistack')).map((x) => /^#\.(\w+)/.exec(x)[1]).join() === names.join(),
-  { timeout, timeoutMsg: `the stack is not ${names.join() || 'empty'}` },
-);
+const stack = async (c, ...names) => {
+  let shown;
+  await c.waitUntil(async () => {
+    shown = await rows(c, 'sistack');
+    return shown.map((x) => /^#\.(\w+)/.exec(x)[1]).join() === names.join();
+  }, { timeout }).catch(async (error) => {
+    const state = await c.execute(() => ({
+      session: D.ide.wins[0].me.getModel().getLinesContent().slice(-8),
+      promptType: D.ide.promptType,
+      messages: D.messageLog.get().slice(-30).map((x) => JSON.stringify(x).slice(0, 200)),
+    }));
+    throw new Error(`the stack is not ${names.join() || 'empty'}: ${JSON.stringify({ shown, ...state }, null, 1)}`, { cause: error });
+  });
+};
 
 // The middle of the splitter below or right of a pane.
 const below = (p) => ({ x: p.left + p.width / 2, y: p.bottom + 3 });
