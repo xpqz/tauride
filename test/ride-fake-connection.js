@@ -2,7 +2,6 @@
 // recorded transcript (test/_ride_fake.js). No Dyalog is involved, so these run
 // wherever Tauride itself does.
 const fs = require('node:fs');
-const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('ava');
@@ -12,18 +11,13 @@ const {
 } = require('./_ride_fake');
 const { makeCertificate } = require('./_certs');
 const { tauriOnly } = require('./_target');
+const { freePort } = require('../tools/free-port');
 
 const tauriTest = tauriOnly(test, 'connection screen');
 
 const fixtures = path.join(__dirname, 'fixtures', 'ride');
 const connectSession = loadTranscript(path.join(fixtures, 'connect-session.json'));
 const listenSession = loadTranscript(path.join(fixtures, 'listen-session.json'));
-
-const freePort = () => new Promise((resolve, reject) => {
-  const server = net.createServer();
-  server.once('error', reject);
-  server.listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => resolve(port)); });
-});
 
 // Owns what a test starts so that teardown closes it however the test ended.
 function resources(t) {

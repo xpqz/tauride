@@ -1,13 +1,13 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const net = require('node:net');
 const { spawn, execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { StringDecoder } = require('node:string_decoder');
 const processes = require('./_processes');
 const { DesktopLock } = require('./_desktop_lock');
 const { target: testTarget } = require('./_target');
+const { freePort } = require('../tools/free-port');
 
 const root = path.resolve(__dirname, '..');
 const delay = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -94,19 +94,6 @@ async function recordedPids(file, run = promisify(execFile)) {
     }
   }
   return [...pids].filter((pid) => Number.isSafeInteger(pid) && pid > 1 && pid !== process.pid);
-}
-
-async function freePort() {
-  const server = net.createServer();
-  await new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolve);
-  });
-  const { port } = server.address();
-  await new Promise(
-    (resolve, reject) => { server.close((error) => (error ? reject(error) : resolve())); },
-  );
-  return port;
 }
 
 async function waitForStatus(port, child, timeout = 30000, checkFailure = () => {}) {

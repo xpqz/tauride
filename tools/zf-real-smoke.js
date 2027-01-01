@@ -13,20 +13,12 @@
 //
 // It fails on a step that times out, an uncaught page error, a console error
 // or a request the server could not answer.
-const net = require('net');
 const path = require('path');
 const { launch, sleep, WAIT_MS } = require('./zf-chrome');
 const { resolveLauncher, copyInstallation, startInterpreter } = require('./zf-serve');
+const { freePort } = require('./free-port');
 
 const dir = path.resolve(process.argv[2] || path.join(__dirname, '..', '_', 'zf'));
-
-const freePort = () => new Promise((resolve) => {
-  const s = net.createServer();
-  s.listen({ host: '127.0.0.1', port: 0 }, () => {
-    const { port } = s.address();
-    s.close(() => resolve(port));
-  });
-});
 
 // One cleanup owns everything the run creates, from the moment it exists:
 // the browser, the interpreter's process group and the installation copy. It

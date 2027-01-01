@@ -6,18 +6,13 @@ const { TauriApplication } = require('./_tauri');
 const { focusObservable } = require('./_layout_driver');
 const processes = require('./_processes');
 const { tauriOnly } = require('./_target');
+const { freePort } = require('../tools/free-port');
 
 // Quit is a physical Cmd-Q or Ctrl-Q, so the window must hold the OS focus.
 const quitTest = process.platform === 'darwin'
   || (process.platform === 'linux' && focusObservable()) ? tauriOnly(test, 'process control') : test.skip;
 const quitChord = [process.platform === 'darwin' ? Key.Command : Key.Control, 'q'];
 const delay = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
-
-const freePort = () => new Promise((resolve, reject) => {
-  const server = net.createServer();
-  server.on('error', reject);
-  server.listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => resolve(port)); });
-});
 
 async function listening(port, timeout = 20000) {
   const deadline = Date.now() + timeout;

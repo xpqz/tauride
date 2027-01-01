@@ -20,6 +20,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { FrameReader, commandName } = require('../test/_ride_fake');
+const { freePort } = require('./free-port');
 
 const outDir = path.join(__dirname, '..', 'test', 'fixtures', 'ride');
 
@@ -85,12 +86,6 @@ function buildTranscript(events, meta) {
   }
   return transcript;
 }
-
-const freePort = () => new Promise((resolve, reject) => {
-  const server = net.createServer();
-  server.once('error', reject);
-  server.listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => resolve(port)); });
-});
 
 async function connectWhenServing(port, timeout = 30000) {
   const deadline = Date.now() + timeout;

@@ -1,6 +1,5 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
@@ -8,20 +7,10 @@ const test = require('node:test');
 const { Worker } = require('node:worker_threads');
 const { DesktopLock, lockPort, BASE_PORT } = require('../test/_desktop_lock');
 const { TauriApplication } = require('../test/_tauri');
+const { freePort } = require('../tools/free-port');
 
 const RUN_SERIALLY = /npm test -- <files>/;
 const LOCK = path.resolve(__dirname, '../test/_desktop_lock');
-
-// A loopback port that nothing listens on now.
-function freePort() {
-  return new Promise((resolve) => {
-    const s = net.createServer();
-    s.listen({ host: '127.0.0.1', port: 0 }, () => {
-      const { port } = s.address();
-      s.close(() => resolve(port));
-    });
-  });
-}
 
 // Kills a fixture app named by the text of its pid file. Only a whole
 // decimal pid above 1 that is not this process is signalled: Number('') is 0,
