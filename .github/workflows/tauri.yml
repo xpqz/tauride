@@ -247,8 +247,12 @@ jobs:
   # is downloaded). Non-blocking until it has three green runs on main.
   ui-zf:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 30
     continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     env:
       DYALOG_VERSION: 21.0.55109
       DYALOG_SHA256: 03d9dc2fa22fa434ea91a60a6d3af47674b907bba2db8c0f30b9276c8afe509a
@@ -293,12 +297,12 @@ jobs:
         shell: bash
         run: |
           mkdir -p ci-diagnostics
-          RIDE_TEST_DYALOG="$(command -v dyalog)" npm run test:zf 2>&1 | tee ci-diagnostics/ava-zf.log
+          RIDE_TEST_DYALOG="$(command -v dyalog)" npm run test:zf -- --part=${{ matrix.part }}/3 2>&1 | tee ci-diagnostics/ava-zf.log
 
       - uses: actions/upload-artifact@v6
         if: failure()
         with:
-          name: ui-zf-diagnostics
+          name: ui-zf-${{ matrix.part }}-diagnostics
           path: ci-diagnostics
           if-no-files-found: warn
 

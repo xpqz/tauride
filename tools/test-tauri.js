@@ -1,18 +1,14 @@
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const testPart = require('./test-part');
+const { takePart } = require('./test-part');
 
 const root = path.resolve(__dirname, '..');
 const args = process.argv.slice(2);
 const buildOnly = args.includes('--build-only');
 // --part=2/6 runs the second of six parts of the suite.
-const part = args.find((arg) => arg.startsWith('--part='));
-const testArgs = args.filter((arg) => arg !== '--build-only' && arg !== part);
-if (part) {
-  const files = fs.readdirSync(path.join(root, 'test')).filter((f) => /^[^_].*\.js$/.test(f));
-  testArgs.push(...testPart(files, part.slice('--part='.length)).map((f) => `test/${f}`));
-}
+const part = takePart(args.filter((arg) => arg !== '--build-only'));
+const testArgs = [...part.rest, ...part.files];
 
 function run(command, commandArgs, options = {}) {
   const result = spawnSync(command, commandArgs, { cwd: root, stdio: 'inherit', ...options });

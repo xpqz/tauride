@@ -73,7 +73,8 @@ symlink and ends it by killing its process group. Arguments select test files,
 as for `npm test`; an AVA flag that takes a value must be written
 `--flag=value`, since in `--match foo` the `foo` is taken as a file. A run
 of the whole suite fails if fewer tests pass than `ZF_MIN_PASSED` in
-`tools/test-zf.js`. Under this target the input helpers in `test/_utils.js`
+`tools/test-zf.js`, and a run of a part (`--part=2/3`) if fewer pass than
+`ZF_MIN_PASSED_PART`. Under this target the input helpers in `test/_utils.js`
 (`keys`, `click`, `moveTo`, `drag`) use Playwright's page keyboard and mouse, with
 points in page CSS pixels; a call that needs native frame coordinates or window
 geometry throws. In `test/_target.js`, `tauriOnly(test, reason)` skips a test
@@ -110,7 +111,7 @@ under Xvfb on Linux, and compiles the test app on all three platforms. The `ui-l
 and `ui-windows` jobs install a pinned Dyalog and run the full interpreter suite,
 which includes the layout tests, in six parts side by side (`npm test -- --part=2/6`
 runs the second). On Linux it runs under Xvfb, with openbox managing the windows. The `ui-zf` job
-runs `npm run test:zf` against the same package and the runner's Chrome; it is
+runs `npm run test:zf`, in three parts, against the same package and the runner's Chrome; it is
 non-blocking until it has three green runs on main. The interpreter suite does
 not run on macOS in CI.
 

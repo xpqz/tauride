@@ -1,14 +1,20 @@
 // Runs the UI suite against zero-footprint Ride in Chrome (RIDE_TEST_TARGET=zf).
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
+const { takePart } = require('./test-part');
 
 // The fewest passing tests that counts as a run; fewer means tests were lost.
 const ZF_MIN_PASSED = 425;
+// The same for one part of the suite. Parts differ in how many of their tests run in a browser.
+const ZF_MIN_PASSED_PART = 60;
 
 const root = path.resolve(__dirname, '..');
-const testArgs = process.argv.slice(2);
+// --part=2/3 runs the second of three parts of the suite.
+const part = takePart(process.argv.slice(2));
+const testArgs = part.rest;
 // Arguments that are not flags name test files; without any the whole suite runs.
 const files = testArgs.filter((a) => !a.startsWith('-'));
+const floor = part.files.length ? ZF_MIN_PASSED_PART : ZF_MIN_PASSED;
 
 const build = spawnSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'build:zf'], {
   cwd: root, stdio: 'inherit', shell: process.platform === 'win32',
@@ -19,7 +25,7 @@ if (build.error || build.status !== 0) {
 }
 
 const ava = spawn(process.execPath, [path.join(path.dirname(require.resolve('ava')), 'cli.mjs'), '--serial', '--concurrency=1', '--no-worker-threads', '--timeout=60s',
-  ...testArgs, ...(files.length ? [] : ['test/*.js'])], {
+  ...testArgs, ...part.files, ...(files.length || part.files.length ? [] : ['test/*.js'])], {
   cwd: root,
   env: { ...process.env, RIDE_TEST_TARGET: 'zf' },
   stdio: ['inherit', 'pipe', 'pipe'],
@@ -42,11 +48,11 @@ ava.on('close', (status, signal) => {
   const passed = m ? Number(m[1])
     : (plain.match(/^ *[✔√] (?!\[expected fail\])/gm) || []).length;
   // A run of chosen files is not held to the floor of the whole suite.
-  if (status === 0 && !files.length && passed < ZF_MIN_PASSED) {
-    console.error(`zf: ${passed} tests passed, fewer than the floor of ${ZF_MIN_PASSED}`);
+  if (status === 0 && !files.length && passed < floor) {
+    console.error(`zf: ${passed} tests passed, fewer than the floor of ${floor}`);
     process.exit(1);
   }
-  console.log(`zf: ${passed} tests passed (floor ${ZF_MIN_PASSED})`);
+  console.log(`zf: ${passed} tests passed (floor ${floor})`);
   process.exit(status);
 });
 // The first signal lets AVA end its workers; a second kills AVA and exits at once.

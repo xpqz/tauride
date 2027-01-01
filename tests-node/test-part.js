@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const testPart = require('../tools/test-part');
+const { testPart, takePart } = require('../tools/test-part');
 
 const files = Array.from({ length: 20 }, (_, i) => `test/${String.fromCharCode(97 + i)}.js`);
 
@@ -18,4 +18,15 @@ test('a part that does not exist is refused', () => {
   ['0/6', '7/6', '2', '', 'a/b'].forEach((spec) => {
     assert.throws(() => testPart(files, spec), /Not a part of the suite/);
   });
+});
+
+test('--part= is replaced by its files, and the other arguments are kept', () => {
+  const { files: chosen, rest } = takePart(['--match=x', '--part=2/3']);
+  assert.deepStrictEqual(rest, ['--match=x']);
+  assert.ok(chosen.length > 0);
+  assert.ok(chosen.every((f) => /^test\/[^_].*\.js$/.test(f)));
+});
+
+test('without --part= no files are chosen', () => {
+  assert.deepStrictEqual(takePart(['test/ed.js']), { files: [], rest: ['test/ed.js'] });
 });
