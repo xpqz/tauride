@@ -11,21 +11,14 @@ tfw.init({ src: 'se', interpreter: true });
 const TIMEOUT = 10000;
 const LOG = 'Protocol Log';
 const STATUS = 'Status Output';
-const PAGE = { [LOG]: 'log.html', [STATUS]: 'status.html' };
-
 const until = (c, f, timeoutMsg) => c.waitUntil(f, { timeout: TIMEOUT, timeoutMsg });
-// The windows that show a page of this name.
-const windowsOf = async (c, name) => {
-  const current = await c.getWindowHandle();
-  const found = [];
-  for (const x of await c.getWindowHandles()) {
-    await c.switchToWindow(x);
-    const path = await c.execute(() => window.location.pathname);
-    if (path.endsWith(PAGE[name])) found.push(x);
-  }
-  await c.switchToWindow(current);
-  return found;
-};
+// The labels of the windows with this name, which are also their handles. It is the session window
+// that finds them: a script in a window that is closing may never be answered.
+const windowsOf = (c, name) => c.execute(async (wanted) => {
+  const windows = await window.__TAURI__.webviewWindow.getAllWebviewWindows();
+  const titles = await Promise.all(windows.map((w) => w.title().catch(() => '')));
+  return windows.map((w) => w.label).filter((_, k) => titles[k].startsWith(wanted));
+}, name);
 const isShown = {
   [LOG]: async (c) => (await windowsOf(c, LOG)).length > 0,
   // Its window is hidden, not closed.
@@ -51,7 +44,8 @@ const open = {
 // window, together with its font size.
 const pressIn = async (c, name, ...stroke) => {
   const main = await c.getWindowHandle();
-  await c.switchToWindow((await windowsOf(c, name))[0]);
+  const [target] = await windowsOf(c, name);
+  await c.switchToWindow(target);
   await until(
     c,
     () => c.execute(() => /\bzoom/.test(document.documentElement.className)),
@@ -61,9 +55,9 @@ const pressIn = async (c, name, ...stroke) => {
     window.focus();
     document.querySelector('textarea[readonly], #status').focus();
   });
-  // A window that the key closes may not answer. The tests check what the key has done.
-  await keys(c, ...stroke).catch(() => {});
+  // The session window sends the keys, as they can close the window that they go to.
   await c.switchToWindow(main);
+  await c.execute((targetLabel, chord) => window.__TAURI_INTERNALS__.invoke('ui_test_keys', { keys: chord, targetLabel }), target, stroke);
 };
 
 test.beforeEach(async (t) => {
