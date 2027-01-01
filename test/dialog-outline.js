@@ -2,7 +2,7 @@ const test = require('ava');
 const { tfw } = require('./_utils');
 const { target } = require('./_target');
 
-// The desktop app shows these dialogs in windows of their own.
+// The desktop app shows this dialog in a window of its own.
 const zfTest = target === 'zf' ? test : test.skip;
 
 tfw.init({ src: 'se', interpreter: true });
@@ -18,21 +18,20 @@ const contrast = (a, b) => {
 };
 
 for (const scheme of ['Dyalog Light', 'Dyalog Dark']) {
-  zfTest(`Preferences and About have an outline that stands out in ${scheme}`, async (t) => {
+  zfTest(`About has an outline that stands out in ${scheme}`, async (t) => {
     const c = t.context.app.client;
     await c.execute((name) => {
       D.prf.colourSchemeFollowSystem(0);
       D.prf.colourScheme(name);
-      D.commands.PRF();
       D.commands.ABT();
     }, scheme);
     await c.waitUntil(
-      () => c.execute(() => !I.prf_dlg.hidden && !I.abt.hidden),
-      { timeout: 10000, timeoutMsg: 'the dialogs did not open' },
+      () => c.execute(() => !I.abt.hidden),
+      { timeout: 10000, timeoutMsg: 'About did not open' },
     );
     const seen = await c.execute(() => ({
       session: getComputedStyle(document.querySelector('.ride_win .monaco-editor-background')).backgroundColor,
-      dialogs: [I.prf_dlg, I.abt].map((d) => {
+      dialogs: [I.abt].map((d) => {
         const s = getComputedStyle(d);
         // The outline is the ring among the shadows: no offset, no blur.
         const ring = /(rgba?\([^)]*\)) 0px 0px 0px (\d+)px/.exec(s.boxShadow);

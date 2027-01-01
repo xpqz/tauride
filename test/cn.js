@@ -153,6 +153,29 @@ tauriTest('Enter in a configuration field presses OK once', async (t) => {
   t.pass();
 });
 
+tauriTest('the button that Enter presses differs from the others by a line inside its edge', async (t) => {
+  const c = t.context.app.client;
+  await (await c.$('#cn_neu')).click();
+  await (await c.$('#cn_go')).waitForDisplayed();
+  const look = () => c.execute(() => [I.cn_go, I.cn_del].map((e) => {
+    const s = getComputedStyle(e);
+    return {
+      colours: [s.color, s.backgroundColor],
+      outline: s.outlineStyle === 'none' ? null : { colour: s.outlineColor, inside: parseFloat(s.outlineOffset) < 0 },
+      shadow: s.boxShadow.includes('inset'),
+    };
+  }));
+  const [ok, other] = await look();
+  t.deepEqual(ok.colours, other.colours);
+  t.deepEqual(ok.outline, { colour: ok.colours[0], inside: true });
+  t.is(other.outline, null);
+  await c.execute(() => I.cn_go.focus());
+  await keys(c, Key.Shift); // the browser shows the focus once the keyboard is in use
+  const [focused] = await look();
+  t.false(focused.outline.inside, 'the focus has its own outline');
+  t.true(focused.shadow, 'the line stays while the button has the focus');
+});
+
 tauriTest('New focuses the name field when the configuration pane is collapsed', async (t) => {
   const c = t.context.app.client;
   await c.execute(async () => {

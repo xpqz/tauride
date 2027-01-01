@@ -378,25 +378,14 @@ test('the shortcut that opened the Protocol Log closes it from inside', async (t
 
 test('Preferences offers the panes on the desktop only', async (t) => {
   const c = t.context.app.client;
-  const main = await c.getWindowHandle();
   await c.execute(() => D.prf_ui('code'));
   const desktop = !c.zf;
-  if (desktop) {
-    await until(c, async () => {
-      for (const x of await c.getWindowHandles()) {
-        await c.switchToWindow(x);
-        if (await c.execute(() => /type=prf/.test(window.location.search))) return true;
-      }
-      return false;
-    }, 'Preferences did not open');
-  }
   await wait(c, () => document.getElementById('code_mb').offsetHeight > 0, 'the tab did not open');
   t.deepEqual(
     await c.execute(() => ['code_plp', 'code_sop']
       .map((x) => document.getElementById(x).offsetHeight > 0)),
     [desktop, desktop],
   );
-  if (desktop) await c.switchToWindow(main);
 });
 
 const windowOf = async (c, page) => {

@@ -4,7 +4,7 @@ const { spawn, spawnSync } = require('child_process');
 const { takePart } = require('./test-part');
 
 // The fewest passing tests that counts as a run; fewer means tests were lost.
-const ZF_MIN_PASSED = 425;
+const ZF_MIN_PASSED = 460;
 // The same for one part of the suite. Parts differ in how many of their tests run in a browser.
 const ZF_MIN_PASSED_PART = 60;
 

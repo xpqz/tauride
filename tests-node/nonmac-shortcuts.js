@@ -8,6 +8,7 @@ const { loadFrontend } = require('./support/frontend');
 const plain = (x) => JSON.parse(JSON.stringify(x));
 const files = ['src/cmds.js', 'src/prf_core.js', 'src/prf.js', 'src/kbds.js', 'src/prf_shc_core.js', 'src/prf_shc.js', 'src/km.js'];
 const nonMac = ['win', 'linux'];
+const page = { J: {}, I: { prf: { contains: () => false } }, document: {} };
 
 function load({ platform = 'win', language = 'en-US' } = {}) {
   const timers = [];
@@ -16,7 +17,7 @@ function load({ platform = 'win', language = 'en-US' } = {}) {
     electron: false,
     language,
     files,
-    extra: { setTimeout: (fn) => timers.push(fn), J: {}, document: {} },
+    extra: { ...page, setTimeout: (fn) => timers.push(fn) },
   });
   timers.forEach((fn) => fn()); // prf_shc.js builds the active key map on a timer
   return frontend;
@@ -25,7 +26,7 @@ function load({ platform = 'win', language = 'en-US' } = {}) {
 test('the key map is complete once prf_shc.js has loaded, before any timer runs', () => {
   ['win', 'linux', 'darwin'].forEach((platform) => {
     const { D } = loadFrontend({
-      platform, electron: false, files, extra: { setTimeout() {}, J: {}, document: {} },
+      platform, electron: false, files, extra: { ...page, setTimeout() {} },
     });
     assert.equal(D.keyMap.dyalog.Enter, 'ER', `${platform} Enter executes`);
   });
@@ -215,14 +216,28 @@ function mapEditor(platform, keys) {
   const monaco = monacoStub(new Set(Object.keys(D.keyMap.labels)));
   context.monaco = monaco;
   const bound = [];
+  const commands = {};
   const actions = [];
+  const remove = (list, x) => ({ dispose() { list.splice(list.indexOf(x), 1); } });
+  monaco.editor = {
+    registerCommand(command, run) {
+      commands[command] = run;
+      return { dispose() { delete commands[command]; } };
+    },
+    addKeybindingRules([{ command, keybinding, when }]) {
+      const entry = { key: keybinding, run: (...x) => commands[command](...x), condition: when };
+      bound.push(entry);
+      return remove(bound, entry);
+    },
+  };
   const ran = [];
+  const disposed = [];
   if (keys) D.prf.keys(keys);
   const me = {
     id: 'editor-1',
     getId: () => '1',
-    addCommand: (key, run, condition) => { bound.push({ key, run, condition }); },
-    addAction: (action) => { actions.push(action); return { dispose() {} }; },
+    addAction: (action) => { actions.push(action); return remove(actions, action); },
+    onDidDispose: (f) => { disposed.push(f); },
     trigger: (...args) => { ran.push(['trigger', ...args]); },
   };
   const ed = {
@@ -232,7 +247,7 @@ function mapEditor(platform, keys) {
   const kc = monaco.KeyCode; const km = monaco.KeyMod;
   const find = (key) => bound.find((entry) => entry.key === key);
   return {
-    D, kc, km, bound, actions, ran, find, ed, me,
+    D, kc, km, bound, actions, ran, find, ed, me, disposed, commands,
   };
 }
 
@@ -279,10 +294,20 @@ test('Fix is handled by the editor on non-macOS rather than the focused-window d
   });
 });
 
-test('non-macOS key mapping keeps no per-editor disposables and can be re-applied', () => {
-  const { D, ed, bound } = mapEditor('win');
+test('mapping the keys of an editor again replaces its bindings on Windows and Linux', () => {
+  const {
+    D, ed, bound, actions, disposed, commands, find, km, kc,
+  } = mapEditor('win', { WSE: ['Ctrl+U'] });
   const before = bound.length;
+  assert.ok(find(km.CtrlCmd | kc.KeyU));
+  D.prf.keys({ WSE: ['Ctrl+M'] });
   D.mapKeys(ed);
-  assert.equal(ed.keybindingDisposables, undefined);
-  assert.equal(bound.length, before * 2, 'mapping again adds the same bindings to the editor');
+  assert.equal(bound.length, before);
+  assert.equal(actions.length, 2);
+  assert.equal(find(km.CtrlCmd | kc.KeyU), undefined, 'the former shortcut does nothing');
+  assert.ok(find(km.CtrlCmd | kc.KeyM), 'the new one works');
+  disposed.forEach((f) => f());
+  assert.deepEqual([bound.length, actions.length, Object.keys(commands).length], [0, 0, 0], 'they go with the editor');
+  D.mapKeys(ed);
+  assert.equal(bound.length, 0);
 });

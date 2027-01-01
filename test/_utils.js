@@ -148,6 +148,14 @@ exports.inWin = function inWin(id, s) {
     y ? w.insert(y) : D.commands[x] && D.commands[x](w.me);
   });
 };
+// Opens Preferences on a tab, or on the one shown last, and waits for its page.
+exports.openPreferences = async (client, tab) => {
+  await client.execute((x) => { D.prf_ui(x); }, tab);
+  await client.waitUntil(() => client.execute((x) => {
+    const page = document.getElementById(x) || document.querySelector('#prf .lm_item_container:not([style*="display: none"]) > .lm_content > div');
+    return !!page && page.offsetHeight > 0 && document.getElementById('prf').contains(page);
+  }, tab), { timeout: 10000, timeoutMsg: `Preferences did not open${tab ? ` on ${tab}` : ''}` });
+};
 
 exports.sessionLastLines = function sessionLastLines(n) {
   return D.ide.wins[0].me.getModel().getLinesContent().slice(-n);

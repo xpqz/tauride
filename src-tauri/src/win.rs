@@ -3,7 +3,7 @@
 //! the Rust side, and the few operations that API lacks.
 //!
 //! One process runs any number of sessions, each in its own window with its
-//! own helper windows (preferences, dialog, status, floating editors). A
+//! own helper windows (dialog, status, floating editors). A
 //! window's id says which session it belongs to: session k owns the ids
 //! k * SESSION_SPAN + 1 (its session window) and up. The label is "main"
 //! for id 1, the first session's window, and "w<id>" otherwise, as RIDE
@@ -308,8 +308,8 @@ mod devtools {
     mod tests {
         #[test]
         fn the_title_is_the_url_without_its_scheme() {
-            let url = tauri::Url::parse("http://tauri.localhost/index.html?type=prf&appid=ride_1").unwrap();
-            assert_eq!(super::title(&url), "DevTools - tauri.localhost/index.html?type=prf&appid=ride_1");
+            let url = tauri::Url::parse("http://tauri.localhost/index.html?type=editor&appid=ride_1").unwrap();
+            assert_eq!(super::title(&url), "DevTools - tauri.localhost/index.html?type=editor&appid=ride_1");
             let root = tauri::Url::parse("http://tauri.localhost/").unwrap();
             assert_eq!(super::title(&root), "DevTools - tauri.localhost/");
         }

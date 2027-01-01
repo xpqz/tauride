@@ -1,28 +1,18 @@
 // Preferences > General: how its controls look and what its radio buttons store.
 const test = require('ava');
 const { Key } = require('webdriverio');
-const { tfw, keys } = require('./_utils');
-const { target } = require('./_target');
+const { tfw, keys, openPreferences } = require('./_utils');
 
 tfw.init({ src: 'se', interpreter: true });
 
 const TIMEOUT = 10000;
 
-// Opens the tab, and leaves the client on its page. Returns what leads back to the Session.
 const open = async (c) => {
-  const main = target === 'zf' ? null : await c.getWindowHandle();
-  await c.execute(() => { D.prf_ui('code'); });
-  if (main) {
-    await c.waitUntil(() => c.execute(() => !!(D.prf_bw && D.prf_bw.socket)), { timeout: TIMEOUT });
-    await c.switchToWindow(await c.execute(() => D.prf_bw.win.label));
-    await c.execute(() => window.__TAURI__.window.getCurrentWindow().setFocus());
-  }
-  await (await c.$('#prf_dlg')).waitForDisplayed();
+  await openPreferences(c, 'code');
   await c.waitUntil(
     () => c.execute(() => document.hasFocus() && I.code.contains(document.activeElement)),
     { timeout: TIMEOUT, timeoutMsg: 'the tab did not take the focus' },
   );
-  return () => (main ? c.switchToWindow(main) : null);
 };
 const edges = (c, ids) => c.execute((list) => list.map((id) => {
   const {
@@ -100,7 +90,7 @@ for (const [pref, [id, values]] of Object.entries(CHOICES)) {
     const ids = values.map((x) => `code_${id}_${x}`);
     const old = values[1];
     await c.execute((k, x) => { D.prf[k](x); }, pref, old);
-    const back = await open(c);
+    await open(c);
     const checked = () => c.execute(
       (list) => list.filter((x) => document.getElementById(x).checked),
       ids,
@@ -110,15 +100,12 @@ for (const [pref, [id, values]] of Object.entries(CHOICES)) {
       await c.execute((k) => {
         I.code_mme.checked || I.code_mme.click(); // the choices of the minimap need it
         document.querySelector(`label[for=${k}]`).click();
-        I.prf_dlg_apply.click();
       }, `code_${id}_${x}`);
       t.deepEqual(await checked(), [`code_${id}_${x}`]);
-      await back();
       await c.waitUntil(
         () => c.execute((k, v) => D.prf[k]() === v, pref, x),
         { timeout: TIMEOUT, timeoutMsg: `${x} was not stored` },
       );
-      if (target !== 'zf') await c.switchToWindow(await c.execute(() => D.prf_bw.win.label));
     }
   });
 }

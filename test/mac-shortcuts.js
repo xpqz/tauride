@@ -1,6 +1,6 @@
 const test = require('ava');
 const { Key } = require('webdriverio');
-const { tfw, keys } = require('./_utils');
+const { tfw, keys, openPreferences } = require('./_utils');
 const { tauriOnly } = require('./_target');
 
 const nativeTest = process.platform === 'darwin' ? tauriOnly(test, 'native menu') : test.skip;
@@ -188,13 +188,8 @@ nativeTest('Mac Control-C interrupts the focused busy session and respects remov
   );
   await keys(c, Key.Escape);
   await keys(c, Key.Command, ',');
-  await wait(c, () => !!(D.prf_bw && D.prf_bw.socket));
-  const helper = await c.execute(() => D.prf_bw.win.label);
-  await c.switchToWindow(helper);
-  await wait(c, () => !I.prf_dlg.hidden);
-  await c.execute(async () => window.__TAURI__.webviewWindow.getCurrentWebviewWindow().setFocus());
+  await wait(c, () => I.prf.offsetHeight > 0 && I.prf.contains(document.activeElement));
   await keys(c, Key.Control, 'c');
-  await c.switchToWindow(first);
   await settle(c);
   t.is(
     await c.execute(() => window.shortcutSends.filter((x) => x === 'StrongInterrupt').length),
@@ -211,11 +206,7 @@ nativeTest('Preferences can rebind Fix for a floating editor and reset it to the
   await captureSends(c);
   await c.execute((token) => D.ide.wins[token].me.getModel().setValue('r←macKeys121\nr←84'), id);
   await c.switchToWindow(main);
-  await c.execute(() => D.prf_ui('shc'));
-  await wait(c, () => !!(D.prf_bw && D.prf_bw.socket));
-  const helper = await c.execute(() => D.prf_bw.win.label);
-  await c.switchToWindow(helper);
-  await wait(c, () => !I.prf_dlg.hidden && !document.getElementById('shc').hidden);
+  await openPreferences(c, 'shc');
   await c.execute(async () => window.__TAURI__.webviewWindow.getCurrentWebviewWindow().setFocus());
   await (await c.$('#shc_itm_FX .shc_del')).click();
   await (await c.$('#shc_itm_FX .shc_add')).click();
@@ -225,15 +216,6 @@ nativeTest('Preferences can rebind Fix for a floating editor and reset it to the
     await c.execute(() => !document.querySelector('#shc_itm_FX .shc_editor')),
     'Preferences records an existing native menu shortcut without running it',
   );
-  await wait(c, async () => {
-    try {
-      await window.__TAURI_INTERNALS__.invoke(
-        'ui_test_menu_command',
-        { command: 'IT', expectedEnabled: false, dispatch: false },
-      );
-      return true;
-    } catch (_) { return false; }
-  });
   await (await c.$('#shc_itm_FX .shc_del')).click();
   await (await c.$('#shc_itm_FX .shc_add')).click();
   await keys(c, Key.Control, Key.Alt, Key.Enter);
@@ -246,7 +228,6 @@ nativeTest('Preferences can rebind Fix for a floating editor and reset it to the
   await (await c.$('#shc_itm_FX .shc_add')).click();
   await keys(c, Key.Command, Key.Shift, 'y');
   await wait(c, () => !!document.querySelector('#shc_itm_FX .shc_text[title$="Y"]'));
-  await (await c.$('#prf_dlg_ok')).click();
   await c.switchToWindow(floating);
   await wait(c, () => D.prf.keys().FX?.some((key) => key.endsWith('Y')));
   await focus(c, id);
@@ -264,11 +245,8 @@ nativeTest('Preferences can rebind Fix for a floating editor and reset it to the
     'a floating editor sends one interrupt to its owner',
   );
   await c.switchToWindow(main);
-  await c.execute(() => D.prf_ui('shc'));
-  await c.switchToWindow(helper);
-  await wait(c, () => !I.prf_dlg.hidden);
+  await openPreferences(c, 'shc');
   await (await c.$('tr[data-code="FX"] .shc_rst')).click();
-  await (await c.$('#prf_dlg_ok')).click();
   await c.switchToWindow(floating);
   await wait(c, () => !Object.hasOwn(D.prf.keys(), 'FX'));
   await focus(c, id);

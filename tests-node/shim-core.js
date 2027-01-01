@@ -79,7 +79,7 @@ test('querystring.parse decodes, treats + as space and gathers repeated keys', (
 });
 
 test('querystring.parse agrees with Node on typical page queries', () => {
-  ['RIDE_SPAWN=%2Fusr%2Fbin%2Fdyalog&type=prf', 'a=1&a=2&b=%E2%8D%B4', 'x=%20'].forEach((q) => {
+  ['RIDE_SPAWN=%2Fusr%2Fbin%2Fdyalog&type=editor', 'a=1&a=2&b=%E2%8D%B4', 'x=%20'].forEach((q) => {
     assert.deepEqual({ ...core.querystring.parse(q) }, { ...nodeQs.parse(q) }, q);
   });
 });

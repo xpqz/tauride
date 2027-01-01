@@ -1,5 +1,5 @@
 const test = require('ava');
-const { tfw } = require('./_utils');
+const { tfw, openPreferences } = require('./_utils');
 const { target, tauriOnly } = require('./_target');
 
 const tauriTest = tauriOnly(test, 'Tauri commands');
@@ -17,20 +17,7 @@ const width = (c, font, text) => c.execute(async (f, x) => {
 }, font, text);
 
 async function openStyleTab(c) {
-  await c.execute(() => D.commands.PRF());
-  await c.waitUntil(
-    async () => c.execute(() => !!(D.prf_bw && D.prf_bw.socket)),
-    { timeout: 10000, timeoutMsg: 'Preferences window did not connect' },
-  );
-  await c.switchToWindow(await c.execute(() => D.prf_bw.win.label));
-  await c.waitUntil(
-    async () => c.execute(() => !I.prf_dlg.hidden),
-    { timeout: 10000, timeoutMsg: 'Preferences did not open' },
-  );
-  await c.execute(() => {
-    const link = document.querySelector('#prf_nav a[href="#col"]');
-    link.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
-  });
+  await openPreferences(c, 'col');
   await c.waitUntil(
     async () => c.execute(() => !I.col_fnt_sel.hidden),
     { timeout: 20000, timeoutMsg: 'The APL font list did not appear' },
@@ -55,28 +42,27 @@ tauriTest('the APL font list offers installed fonts and stores the names local()
   if (others.length) {
     const stored = await c.execute((i) => {
       I.col_fnt_sel.selectedIndex = i;
-      I.col_fnt_sel.onchange();
+      I.col_fnt_sel.dispatchEvent(new Event('change', { bubbles: true }));
       return I.col_fnt.value;
     }, BUNDLED.length);
     t.is(stored, `${others[0].fullName},${others[0].postscript}`);
     // A family name saved by hand selects its font and is stored as above.
     t.deepEqual(await c.execute((family) => {
       I.col_fnt.value = family;
-      I.col_fnt.onchange();
+      I.col_fnt.dispatchEvent(new Event('change', { bubbles: true }));
       return [I.col_fnt_sel.selectedIndex, I.col_fnt.value];
     }, others[0].family), [BUNDLED.length, stored]);
   }
 
   const unknown = await c.execute(() => {
     I.col_fnt.value = 'No Such APL Font';
-    I.col_fnt.onchange();
+    I.col_fnt.dispatchEvent(new Event('change', { bubbles: true }));
     return { sel: I.col_fnt_sel.value, shown: !I.col_fnt.hidden, missing: I.col_fnt.classList.contains('missing') };
   });
   t.deepEqual(unknown, { sel: 'other', shown: true, missing: true });
-  await c.execute(() => I.prf_dlg_ok.click());
   await c.waitUntil(
     async () => c.execute(() => D.prf.customAplFont() === 'No Such APL Font'),
-    { timeout: 10000, timeoutMsg: 'The typed font name was not saved' },
+    { timeout: 10000, timeoutMsg: 'The typed font name was not used' },
   );
 });
 
@@ -111,20 +97,23 @@ test('APL385 can be chosen in a running session, also by its name alone', async 
 
 zfTest('Preferences offers both bundled fonts in a browser', async (t) => {
   const c = t.context.app.client;
-  const choose = (i) => c.execute((x) => {
-    D.prf_ui('col');
-    const options = [...I.col_fnt_sel.options].map((o) => o.textContent);
-    if (x !== undefined) {
-      I.col_fnt_sel.selectedIndex = x;
-      I.col_fnt_sel.onchange();
-    }
-    const field = !I.col_fnt.hidden;
-    const chosen = I.col_fnt_sel.selectedIndex;
-    I.prf_dlg_ok.click();
-    return {
-      options, field, chosen, stored: D.prf.customAplFont(),
-    };
-  }, i);
+  const choose = async (i) => {
+    await openStyleTab(c);
+    const seen = await c.execute((x) => {
+      const options = [...I.col_fnt_sel.options].map((o) => o.textContent);
+      if (x !== undefined) {
+        I.col_fnt_sel.selectedIndex = x;
+        I.col_fnt_sel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      const field = !I.col_fnt.hidden;
+      const chosen = I.col_fnt_sel.selectedIndex;
+      return {
+        options, field, chosen, stored: D.prf.customAplFont(),
+      };
+    }, i);
+    await c.execute(() => { D.prfPane.close(); });
+    return seen;
+  };
   const options = [...BUNDLED.map((x) => `${x} (bundled)`), 'Other…'];
   t.deepEqual(await choose(), {
     options, field: false, chosen: 0, stored: '',

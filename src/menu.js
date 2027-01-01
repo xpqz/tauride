@@ -14,10 +14,13 @@ D.refreshOutputCommandMenu = () => {
     D.el.Menu.updateOutputCommandState(enabled);
   }
 };
-D.installMenu = function Menu(mx) {
+D.installMenu = function Menu(mx, noKeys) {
   const updates = [];
   D.refreshMenuItems = () => { updates.forEach((update) => { update(); }); };
   if (D.el && D.mac) {
+    // macOS gives a keystroke to the menu before the page, so a page that records one takes the
+    // shortcuts out of the menu meanwhile.
+    D.suspendMenuKeys = (x) => { Menu(mx, x); };
     const pk = D.effectiveKeys();
     const k = {}; // k:a map of all keyboard shortcuts
     for (let i = 0; i < D.cmds.length; i++) {
@@ -32,7 +35,7 @@ D.installMenu = function Menu(mx) {
         click: D.mac && D.focusedShortcutCommands.includes(x.cmd)
           ? () => D.runFocusedCommand(x.cmd) : x.action,
         rideCommand: x.silex ? 'SILEX' : x.cmd,
-        accelerator: x.cmd && k[x.cmd] ? k[x.cmd].replace(/-(.)/g, '+$1') : null,
+        accelerator: !noKeys && x.cmd && k[x.cmd] ? k[x.cmd].replace(/-(.)/g, '+$1') : null,
         enabled: !x.isEnabled || x.isEnabled(),
       };
       if (x.group) {

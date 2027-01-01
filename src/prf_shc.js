@@ -15,7 +15,12 @@
     let r; // r:result
     let me;
     const meta = new Set(['Shift', 'Alt', 'Ctrl', 'Cmd', 'Meta', 'Win']);
-    const close = () => { me.dispose(); e.parentNode.removeChild(e); f(r); };
+    const close = () => {
+      me.dispose();
+      e.parentNode.removeChild(e);
+      D.suspendMenuKeys && D.suspendMenuKeys(false);
+      f(r);
+    };
     const upd = (x) => { // update displayed text for new keystroke as you hold down/release keys
       const kn = monaco.KeyCode[x.keyCode];
       const be = x.browserEvent;
@@ -35,6 +40,8 @@
       if (!isMeta) {
         r = (x.keyCode === monaco.KeyCode.KEY_IN_COMPOSITION || !D.keyMap.labels[kn]) ? '' : s;
         close();
+        // The focus went with the editor. The page needs it to hear Escape.
+        I.shc.focus({ preventScroll: true });
       }
       x.preventDefault(); x.stopPropagation(); return !1;
     };
@@ -65,6 +72,7 @@
     me.onKeyDown(upd); me.onKeyUp(upd);
     me.onDidBlurEditorText(close);
     b.parentNode.insertBefore(e, b);
+    D.suspendMenuKeys && D.suspendMenuKeys(true);
     me.focus();
   };
   const keyLabels = {
@@ -99,6 +107,7 @@
     q.no_res.hidden = !empty;
   };
   const loadFrom = (h) => {
+    const { scrollTop } = q.tbl_wr;
     loadedKeys = { ...h };
     loadedEffective = D.effectiveKeys(h);
     let html = '<table>';
@@ -121,7 +130,8 @@
     const a = D.prf.pfkeys();
     for (let i = 1; i <= 48; i++) document.getElementById(`shc_val_PF${i}`).value = a[i] || '';
     updDups();
-    if (q.sc.value || q.defined.checked) { q.sc.value = ''; updSC(); }
+    if (q.sc.value || q.defined.checked) updSC();
+    q.tbl_wr.scrollTop = scrollTop;
   };
   const updKeys = (x) => {
     D.keyMap.dyalog = D.prfShcCore.invertKeys(D.effectiveKeys(x));
@@ -132,11 +142,10 @@
 
   D.prf_tabs.shc = {
     name: 'Shortcuts',
-    init(t) {
+    prefs: ['keys', 'pfkeys'],
+    init(t, changed) {
       q = J.shc;
-      q.prnt.onclick = () => {
-        D.wm.current().print();
-      };
+      q.prnt.onclick = () => { D.prfPane.print(t); return !1; };
       t.onmouseover = (e) => {
         const u = e.target.closest('.shc_del');
         if (u) u.parentNode.className += ' shc_del_hvr';
@@ -149,10 +158,17 @@
       t.onclick = (e) => {
         let u = e.target.closest('.shc_del');
         let p = u && u.parentNode; // the [x] button next to a keystroke
-        if (p) { p.parentNode.removeChild(p); updDups(); return !1; }
+        if (p) { p.parentNode.removeChild(p); changed(); return !1; }
         u = e.target.closest('.shc_add');
         p = u && u.parentNode; // the [+] button
-        if (p) { getKeystroke(u, (k) => { k && u.insertAdjacentHTML('beforebegin', keyHTML(k)); updDups(); }); return !1; }
+        if (p) {
+          getKeystroke(u, (k) => {
+            if (!k) return;
+            u.insertAdjacentHTML('beforebegin', keyHTML(k));
+            changed();
+          });
+          return !1;
+        }
         u = e.target.closest('.shc_rst');
         p = u && u.parentNode; // the [↶] button ("reset")
         if (p) {
@@ -164,15 +180,16 @@
               const a = tr.getElementsByClassName('shc_key');
               for (let j = a.length - 1; j >= 0; j--) a[j].parentNode.removeChild(a[j]);
               tr.querySelector('.shc_add').insertAdjacentHTML('beforebegin', D.cmds[i][2].map(keyHTML).join(''));
-              updDups();
             }
           }
+          changed();
           return !1;
         }
         return true;
       };
-      q.rst_all.onclick = () => { loadFrom({}); return !1; };
-      q.sc.onkeyup = updSC; q.sc.onchange = updSC;
+      // Searching changes which rows are shown, and no preference.
+      const search = (e) => { updSC(); e.stopPropagation(); };
+      q.sc.onkeyup = updSC; q.sc.onchange = search;
       q.sc_clr.onclick = () => { // [x] button to clear search
         q.sc_clr.hidden = 1;
         q.sc.value = '';
@@ -180,20 +197,25 @@
         q.sc.focus();
         return !1;
       };
-      q.defined.onchange = updSC;
+      q.defined.onchange = search;
     },
     load() { loadFrom(D.prf.keys()); },
-    validate() {
+    // A keystroke does one thing, so no shortcuts are saved while there are duplicates.
+    save(el) {
+      const texts = [''];
+      for (let i = 1; i <= 48; i++) texts.push(document.getElementById(`shc_val_PF${i}`).value);
+      D.prf.pfkeys(texts);
+      updDups();
       const dup = q.tbl_wr.getElementsByClassName('shc_dup');
       if (dup.length) {
-        dup[0].scrollIntoViewIfNeeded();
-        return { msg: 'Duplicate shortcuts', el: dup[0] };
+        return {
+          msg: 'Duplicate shortcuts. Changes to shortcuts take effect once there are none.',
+          el: q.tbl_wr,
+          show() { dup[0].closest('tr').scrollIntoView({ block: 'center' }); },
+        };
       }
-      return null;
-    },
-    save() {
       const edited = {};
-      let a = $('[id^=shc_itm_]'); // a=q.tbl_wr.querySelectorAll('.shc_text')
+      const a = $('[id^=shc_itm_]', q.tbl_wr);
       for (let i = 0; i < a.length; i++) {
         const cmdName = a[i].id.replace(/^shc_itm_/, '');
         edited[cmdName] = [...a[i].querySelectorAll('[class^=shc_text]')]
@@ -202,11 +224,12 @@
       const h = D.prfShcCore.overrides(edited, D.cmds, {
         loadedKeys, loadedEffective, mac: D.mac, canonical: D.canonicalShortcut,
       });
-      a = [''];
-      for (let i = 1; i <= 48; i++) { a.push(document.getElementById(`shc_val_PF${i}`).value); }
-      D.prf.keys(h); D.prf.pfkeys(a);
-      if (D.mac) loadFrom(h);
+      D.prf.keys(h);
+      // On macOS, a command without an override can have other shortcuts than the defaults shown.
+      if (D.mac && !el) loadFrom(h);
+      return null;
     },
-    activate() { q.sc.focus(); },
+    reset() { D.prf.keys({}); },
+    activate() { q.sc.focus(); q.sc.select(); },
   };
 }

@@ -9,6 +9,7 @@ const test = require('ava');
 const { TauriApplication } = require('./_tauri');
 const { FakeInterpreter, loadTranscript } = require('./_ride_fake');
 const { tauriOnly } = require('./_target');
+const { openPreferences } = require('./_utils');
 
 const tauriTest = tauriOnly(test, 'native bridges');
 
@@ -268,17 +269,10 @@ tauriTest('toasts show their message and title as text', async (t) => {
 
 tauriTest('a remembered task dialog answer is listed by its key as text', async (t) => {
   const { c } = await setup(t);
-  await c.execute(() => { D.prf.confirmations({ '<b>key</b> 1 onfocus=x': 1 }); D.commands.PRF(); });
-  await c.waitUntil(
-    () => c.execute(() => !!(D.prf_bw && D.prf_bw.socket)),
-    { timeout: 10000, timeoutMsg: 'Preferences did not connect' },
-  );
-  const main = await c.getWindowHandle();
-  await c.switchToWindow(await c.execute(() => D.prf_bw.win.label));
-  await (await c.$('#prf_dlg')).waitForDisplayed();
-  const options = await c.execute(() => [...document.querySelectorAll('#prf_dlg option')]
+  await c.execute(() => { D.prf.confirmations({ '<b>key</b> 1 onfocus=x': 1 }); });
+  await openPreferences(c, 'wins');
+  const options = await c.execute(() => [...document.querySelectorAll('#prf option')]
     .filter((o) => o.textContent.includes('key'))
     .map((o) => ({ text: o.textContent, value: o.value, focus: o.getAttribute('onfocus') })));
-  await c.switchToWindow(main);
   t.deepEqual(options, [{ text: '<b>key</b> 1 onfocus=x', value: '1', focus: null }]);
 });

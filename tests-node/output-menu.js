@@ -299,7 +299,7 @@ test('native focus refreshes ready/busy owning sessions and floating views, disa
   const first = focusHooks('', ready);
   const second = focusHooks('', busy);
   const floating = focusHooks('editor', ready);
-  const helper = focusHooks('prf');
+  const helper = focusHooks('other');
   for (const hooks of [second, first, floating, helper]) hooks.listeners.focus();
   assert.deepEqual(updates, [['second', false], ['first', true], ['first', true]]);
   assert.deepEqual(helper.state, [false]);

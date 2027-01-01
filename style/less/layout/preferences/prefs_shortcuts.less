@@ -1,9 +1,5 @@
 /*Prefs>Shortcuts*/
 #shc {
-	flex-direction: column;
-	&:not([hidden]) {
-		display: flex;
-	}
 	td {
 		text-align: left;
 		.shc_editor {
@@ -19,20 +15,14 @@
 	}
 	td:nth-child(3) { width: 50%; }
 }
-#shc_ctrls {
-	display: flex;
-	flex: none;
-	align-items: center;
+#shc_ctrls .prf_ctl {
+	column-gap: 0;
 }
 #shc_defined {
 	margin-left: 8px;
 }
-#shc_prnt {
-	order: 1;
-	margin: 0 7px 0 auto;
-}
-#shc_rst_all {
-	order: 2;
+#shc_defined_lb {
+	white-space: nowrap;
 }
 .shc_code {
 	padding: 2px 16px 2px 8px;
@@ -41,7 +31,6 @@
 	order: 1; // below #shc_no_res
 	flex: 1;
 	min-height: 0;
-	margin-top: 8px;
 	overflow: auto;
 	table {
 		width: 100%;
@@ -108,9 +97,6 @@
 	width: 90%;
 }
 @media print {
-  #shc:not([hidden]) {
-    display: block;
-  }
   #shc_tbl_wr {
     overflow: visible;
   }
