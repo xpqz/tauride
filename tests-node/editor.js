@@ -440,6 +440,52 @@ test('embedded newlines retain one editor source line and make the entity read o
   }
 });
 
+const shown = (x, version) => {
+  const { D } = load();
+  const ed = Object.assign(Object.create(D.Ed.prototype), {
+    ide: { connected: 1, version },
+    promptType: 1,
+    hasEmbeddedBreaks: x.text.some((line) => line.includes('\n')),
+    me: { updateOptions: (options) => Object.assign(ed.options, options) },
+    options: {},
+  });
+  ed.isReadOnlyEntity = !!x.readOnly || ed.hasEmbeddedBreaks;
+  ed.setWhyReadOnly(x);
+  ed.setRO(0);
+  return ed.options.readOnlyMessage.value;
+};
+const matrix = { entityType: 4, readOnly: 1, text: ['1 2 3', '4 5 6'] };
+const breaks = { entityType: 16, readOnly: 0, text: ['ab\ncd', 'ef'] };
+
+test('array notation is suggested from Dyalog 20.0', () => {
+  for (const version of ['20.0.12345', '21.0.55109', '22.0.1']) {
+    assert.equal(shown(matrix, version), 'Display form (try array notation)');
+    assert.equal(shown(breaks, version), 'Has line breaks (try array notation)');
+  }
+});
+
+test('array notation is not suggested for an interpreter without it', () => {
+  assert.equal(shown(matrix, '19.0.50027'), 'Uneditable');
+  assert.equal(shown(breaks, '19.0.50027'), 'Has line breaks');
+});
+
+test('Edit at the start of a line of an array opens the name there without array notation', () => {
+  for (const [version, pos] of [['19.0.50027', 0], ['20.0.12345', 4]]) {
+    const { D } = load();
+    const sent = [];
+    D.ide.Edit = (x) => sent.push(x.pos);
+    D.util = { ucLength: (x) => x.length };
+    const ed = Object.assign(Object.create(D.Ed.prototype), { ide: { version }, oText: 'a 1', addJump() {} });
+    ed.setWhyReadOnly({ entityType: 8, readOnly: 1, text: ['a 1'] });
+    ed.ED({
+      getPosition: () => ({ lineNumber: 1, column: 1 }),
+      getModel: () => ({ getLineContent: () => 'a 1' }),
+      getValue: () => 'a 1',
+    });
+    assert.deepEqual(sent, [pos]);
+  }
+});
+
 test('an editor updates its title before its GoldenLayout container exists (#268)', () => {
   const { D } = load();
   // A floating editor gets its container 100 ms after it is created

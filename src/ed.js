@@ -33,6 +33,9 @@ D.Ed = function Ed(ide, opts) { // constructor
   ed.isModified = false;
   ed.isReadOnly = !1;
   ed.isReadOnlyEntity = !1;
+  ed.whyReadOnly = 'Read-only'; // why the value cannot be edited as it is shown, if it cannot
+  ed.togglesAplan = false; // whether Edit switches it to array notation and back
+  ed.isOpenedReadOnly = false; // as far as is known
   ed.breakpoints = D.prf.breakPts();
   ed.$e.toggleClass('no-toolbar', !D.prf.showEditorToolbar());
   const fs = D.zoom2fs[D.prf.zoom() + 10];
@@ -108,6 +111,7 @@ D.Ed = function Ed(ide, opts) { // constructor
   D.remDefaultMap(me);
   D.mapScanCodes(me);
   D.mapKeys(ed); D.prf.keys(D.mapKeys.bind(this, ed));
+  D.prf.keys(() => ed.setReadOnlyMessage());
 
   me.onDidChangeCursorPosition(ed.cursorActivity.bind(ed));
 
@@ -143,8 +147,10 @@ D.Ed = function Ed(ide, opts) { // constructor
     const p = t.position;
     // In a tracer, blank space (right of a line, or the line-number gutter) is the
     // click target for switching to the editor; short functions have no text to click.
-    const inEmptySpace = t.type === mt.CONTENT_EMPTY
-      || (!!ed.tc && (t.type === mt.GUTTER_LINE_NUMBERS || t.type === mt.GUTTER_LINE_DECORATIONS));
+    // The gutter is also the one for switching a value to array notation and back.
+    const inGutter = t.type === mt.GUTTER_LINE_NUMBERS || t.type === mt.GUTTER_LINE_DECORATIONS;
+    const convert = ed.tc ? inGutter || t.type === mt.CONTENT_EMPTY
+      : ed.togglesAplan && inGutter;
     if (e.event.middleButton) {
       e.event.preventDefault();
       e.event.stopPropagation();
@@ -154,30 +160,17 @@ D.Ed = function Ed(ide, opts) { // constructor
       } else {
         ed.toggleStop(p.lineNumber - 1);
       }
-    } else if (t.type === mt.CONTENT_TEXT
-      || (ed.tc && inEmptySpace)) {
-      if (e.event.timestamp - mouseTS < 400 && mouseL === p.lineNumber && mouseC === p.column) {
-        if ((ed.tc && inEmptySpace) || (D.prf.doubleClickToEdit() && D.ide.cword(me, p))) {
-          ed.ED(me, inEmptySpace);
-          me.setPosition(p);
-        }
-      }
+    } else if (t.type === mt.CONTENT_TEXT || convert) {
+      const isDouble = e.event.timestamp - mouseTS < 400
+        && mouseL === p.lineNumber && mouseC === p.column;
       mouseL = p.lineNumber; mouseC = p.column; mouseTS = e.event.timestamp;
+      if (isDouble && (convert || (D.prf.doubleClickToEdit() && D.ide.cword(me, p)))) {
+        mouseTS = 0; // or else a third click would switch an array back
+        me.setPosition(p); // before Edit, as it closes a message
+        ed.ED(me, convert);
+      }
     }
   });
-  const messageContribution = me.getContribution('editor.contrib.messageController');
-  me.onDidAttemptReadOnlyEdit(() => {
-    if (ed.hasEmbeddedBreaks) {
-      messageContribution.showMessage('Cannot edit variable with embedded line breaks.', me.getPosition());
-    } else if (!ed.ide.connected) {
-      messageContribution.showMessage('Cannot edit while disconnected from interpreter.', me.getPosition());
-    } else if (ed.tc) {
-      messageContribution.showMessage('Cannot edit in read-only editor.', me.getPosition());
-    } else {
-      messageContribution.showMessage('Cannot edit while interpreter busy.', me.getPosition());
-    }
-  });
-
   me.onDidFocusEditorText(() => {
     ed.focusTS = +new Date();
     ed.ide.focusedWin = ed;
@@ -343,6 +336,44 @@ D.Ed.prototype = {
     const ro = ed.isReadOnlyEntity || !!x;
     ed.isReadOnly = ro;
     ed.me.updateOptions({ readOnly: ro });
+    ed.setReadOnlyMessage();
+  },
+  // Sets what the editor says when it is typed in while it is read-only.
+  setReadOnlyMessage() {
+    const ed = this;
+    const reason = () => {
+      if (!ed.ide.connected) return 'Disconnected';
+      if (ed.promptType === 0) return 'Busy';
+      if (!ed.tc) return ed.whyReadOnly;
+      const [key] = D.effectiveKeys().ED;
+      // The message is Markdown.
+      return key ? `Tracer (to edit: ${key.replace(/[!-/:-@[-`{-~]/g, '\\$&')} at the start of a line)`
+        : 'Tracer (to edit: double-click a line number)';
+    };
+    ed.me.updateOptions({ readOnlyMessage: { value: reason() } });
+  },
+  // The interpreter says readOnly both of a value that its display cannot be turned back into and
+  // of a window that is opened as read-only. The type and the text tell most of them apart, and
+  // array notation the others, as it is read-only only in a window that is opened so.
+  setWhyReadOnly({ entityType: type, text, readOnly }) {
+    const ed = this;
+    const hasAplan = parseInt(ed.ide.version, 10) >= 20;
+    const isAplan = type === 262144;
+    const is1Line = text.length === 1;
+    const isRoot = type === 256 && is1Line && ['#', '⎕SE'].includes(text[0]);
+    const isScript = type === 256 && text.some((x) => /^\s*:namespace\b/i.test(x));
+    const isText = [2, 128].includes(type);
+    const isScalar = isText && is1Line && [...text[0]].length === 1;
+    const isArray = isText || [4, 8, 16].includes(type) || (type === 256 && !isRoot && !isScript);
+    const isDisplayForm = !!readOnly && isArray && (!isText || isScalar);
+    ed.togglesAplan = hasAplan && (isArray || isAplan);
+    if (isAplan) ed.isOpenedReadOnly = !!readOnly;
+    if (type === 32 || isRoot || (isDisplayForm && !hasAplan)) ed.whyReadOnly = 'Uneditable';
+    else if (ed.isOpenedReadOnly || !(isDisplayForm || ed.hasEmbeddedBreaks)) ed.whyReadOnly = 'Read-only';
+    else {
+      ed.whyReadOnly = `${isDisplayForm ? 'Display form' : 'Has line breaks'}${
+        hasAplan ? ' (try array notation)' : ''}`;
+    }
   },
   setStop() {
     const ed = this;
@@ -493,6 +524,7 @@ D.Ed.prototype = {
     if (ed.isCode && !(ed.specialWindow >= 16 && ed.specialWindow <= 24)
       && D.prf.indentOnOpen()) ed.RD(me);
     else ed.firstOpen = false;
+    ed.setWhyReadOnly(ee);
     ed.setRO(ee.debugger);
     ed.setBP(ed.breakpoints);
     const line = ee.currentRow;
@@ -586,9 +618,9 @@ D.Ed.prototype = {
     if (x && !this.tc && this.hasFocus()) this.askMarks();
   },
   die() {
-    this.setRO(1);
     this.ide.connected = 0;
     this.ide.dom.classList.add('disconnected');
+    this.setRO(1);
   },
   getDocument() { return this.dom.ownerDocument; },
   refresh() { },
@@ -717,13 +749,19 @@ D.Ed.prototype = {
       });
     }
   },
-  ED(me, inEmptySpace) {
-    this.addJump();
+  // Asks the interpreter to open the name at the cursor. With a position after the end of the
+  // line, it turns a tracer into an editor, and switches a value to array notation or back.
+  ED(me, convert) {
     const c = me.getPosition();
-    const model = me.getModel();
-    const text = model.getLineContent(c.lineNumber);
-    const convert = inEmptySpace || (this.tc && c.column === 1);
-    const pos = convert ? text.length + 1 : D.util.ucLength(text.slice(0, c.column - 1));
+    const atEnd = convert || ((this.tc || this.togglesAplan) && c.column === 1);
+    // The interpreter switches to its own copy of the value, without the unsaved changes.
+    if (atEnd && this.togglesAplan && me.getValue() !== this.oText) {
+      me.getContribution('editor.contrib.messageController').showMessage('Unsaved changes (save first)', c);
+      return;
+    }
+    this.addJump();
+    const text = me.getModel().getLineContent(c.lineNumber);
+    const pos = atEnd ? text.length + 1 : D.util.ucLength(text.slice(0, c.column - 1));
     D.ide.Edit({ win: this.id, pos, text });
   },
   EDA() {

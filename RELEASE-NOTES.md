@@ -112,6 +112,8 @@ What has changed since Tauride was forked from [Dyalog Ride](https://github.com/
 - Outlining chevrons are smaller, in a narrower column, and are shown whole at large font sizes. † [Tauride #382](https://github.com/xpqz/tauride/issues/382)
 - Go to Line and the command palette: Escape no longer closes the editor too, and the arrow keys, Home, End, Tab, Select All and Undo work in the box, not in the editor behind it. † [Tauride #363](https://github.com/xpqz/tauride/issues/363)
 - Array notation is edited without a column for stops, traces and monitors. † [Tauride #365](https://github.com/xpqz/tauride/issues/365)
+- Typing in an editor or a tracer that does not take text says why. † [Tauride #434](https://github.com/xpqz/tauride/issues/434)
+- Edit in column 1, or a double-click on the line numbers, switches an array to array notation and back. † [Tauride #434](https://github.com/xpqz/tauride/issues/434)
 
 ## Syntax colouring
 

@@ -13,6 +13,8 @@ If the object name does not already exist, then it becomes a function or operato
 
 A **Trace** window can be temporarily changed into an **Edit** window by pressing <kbd>Shift</kbd>+<kbd>Enter</kbd> or clicking <img src="../img/screenshots/i_intext_editname.png" style="margin-left: 3px;margin-right: 3px;margin-bottom: 0px;height: 12px;" /> while the text cursor is not on or adjacent to any name.
 
+With Dyalog 20.0 or later, pressing <kbd>Shift</kbd>+<kbd>Enter</kbd> at the start of a line, or double-clicking a line number, switches an array to array notation and back. Many arrays, such as numeric ones, can only be edited in array notation. Arrays that have no array notation, such as those that contain a reference to `#`, cannot be edited. Save any changes before switching.
+
 To save your changes and exit the **Edit** window, press <kbd>Esc</kbd> (can be configured via `Edit > Preferences> Shortcuts > EP`) or click <img src="../img/screenshots/i_intext_quit.png" style="margin-left: 3px;margin-right: 3px;margin-bottom: 0px;height: 14px;" />.
 
 To exit the **Edit** window without saving, press <kbd>Shift</kbd>+<kbd>Esc</kbd> (can be configured via `Edit > Preferences> Shortcuts > QT`).
