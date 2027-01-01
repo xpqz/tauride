@@ -8,9 +8,11 @@ tfw.init({ src: 'se', interpreter: true });
 const timeout = 10000;
 const lastLines = (c, n) => c.execute((count) => (
   D.ide.wins[0].me.getModel().getLinesContent().slice(-count)), n);
+// From Enter until the next prompt, the Session is held, and refuses the text of `put`.
 const ready = (c, type = 1) => c.waitUntil(
   () => c.execute((x) => (
-    D.ide.promptType === x && D.ide.quiescent() && !D.ide.silex.running()), type),
+    D.ide.promptType === x && !D.ide.wins[0].held
+    && D.ide.quiescent() && !D.ide.silex.running()), type),
   { timeout, timeoutMsg: `no prompt of type ${type}` },
 );
 // Puts lines in the Session, in place of its last one, as pasting them does. The cursor goes to
