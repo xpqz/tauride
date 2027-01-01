@@ -15,7 +15,7 @@ A **Trace** window can be temporarily changed into an **Edit** window by pressin
 
 With Dyalog 20.0 or later, pressing <kbd>Shift</kbd>+<kbd>Enter</kbd> at the start of a line, or double-clicking a line number, switches an array to array notation and back. Many arrays, such as numeric ones, can only be edited in array notation. Arrays that have no array notation, such as those that contain a reference to `#`, cannot be edited. Save any changes before switching.
 
-To save your changes and exit the **Edit** window, press <kbd>Esc</kbd> (can be configured via `Edit > Preferences> Shortcuts > EP`) or click <img src="../img/screenshots/i_intext_quit.png" style="margin-left: 3px;margin-right: 3px;margin-bottom: 0px;height: 14px;" />.
+To save your changes and exit the **Edit** window, press <kbd>Esc</kbd> (can be configured via `Edit > Preferences> Shortcuts > EP`).
 
 To exit the **Edit** window without saving, press <kbd>Shift</kbd>+<kbd>Esc</kbd> (can be configured via `Edit > Preferences> Shortcuts > QT`).
 
@@ -37,6 +37,16 @@ To resume execution, press the |> button (can be given a keyboard shortcut via `
 To resume execution until the current function returns, press the |¯\\. button (can be given a keyboard shortcut via `Edit > Preferences> Shortcuts > BH`).
 
 To cut back the stack one level, press <kbd>Esc</kbd> (can be configured via Edit > Preferences> Shortcuts > `EP`) or click <img src="../img/screenshots/i_intext_quit.png" style="margin-left: 3px;margin-right: 3px;margin-bottom: 0px;height: 14px;" />.
+
+## Toolbar and Menu
+
+The toolbar has the buttons that apply to what is in the window. The buttons for trace, stop and monitor points show which of these the current line has.
+
+The button at the right end of the toolbar opens a menu, which shows the shortcut of each item. The menu is the same in docked and floating windows. It can be given a keyboard shortcut via `Edit > Preferences > Shortcuts > MNU`, which also works while the toolbar is hidden. Items that do not apply are disabled, for example those that change the text of a read-only object.
+
+`Go to Line` takes a line number as shown, that is, counting from 0. In a script, that is the number within the script, not within a function. `Previous Location` goes back.
+
+`Line Numbers` and `Function Line Numbers` can be shown independently of each other. The latter are the numbers of the lines within each function of a script.
 
 ## Navigating the Windows
 

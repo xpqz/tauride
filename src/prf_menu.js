@@ -32,6 +32,7 @@
       LN: { checkBoxPref: D.prf.lineNums },
       TVO: { checkBoxPref: D.prf.fold },
       TVB: { checkBoxPref: D.prf.breakPts },
+      TVF: { checkBoxPref: D.prf.fnLineNums },
       LBR: { checkBoxPref: D.prf.lbar },
       RBN: { checkBoxPref: D.prf.ribbon },
       TTB: { checkBoxPref: D.prf.showEditorToolbar },

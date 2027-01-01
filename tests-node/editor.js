@@ -12,7 +12,7 @@ const source = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 function load(timers = {}) {
   const sent = []; const errors = []; const alerts = []; const server = {}; const client = {};
   const prefs = {
-    lineNums: 1, indent: 4, indentMethods: 2, indentComments: true, prefixKey: '`',
+    lineNums: 1, fnLineNums: 1, indent: 4, indentMethods: 2, indentComments: true, prefixKey: '`',
   };
   const D = {
     informal: [],
@@ -408,6 +408,22 @@ test('script numbering has one column if the script has no tradfns', () => {
   const { D } = load();
   const ed = { isScript: true, me: { getModel: () => model([':Namespace N', 'f←{⍵}', ':EndNamespace']) } };
   assert.equal(D.Ed.prototype.lineNumFmt.call(ed)(2), '[1]');
+});
+
+test('line numbers and those within functions are shown independently of each other', () => {
+  const { D } = load();
+  const lines = [':Namespace N', '∇ f', '1', '∇', ':EndNamespace'];
+  const ed = { isScript: true, me: { getModel: () => model(lines) } };
+  const shown = (lineNums, fnLineNums) => {
+    D.prf = { lineNums: () => lineNums, fnLineNums: () => fnLineNums };
+    const fmt = D.Ed.prototype.lineNumFmt.call(ed);
+    return fmt === 'off' ? fmt : lines.map((_, i) => fmt(i + 1));
+  };
+  assert.deepEqual(shown(0, 1), ['', '[0]', '[1]', '[2]', '']);
+  assert.deepEqual(shown(1, 0), ['[0]', '[1]', '[2]', '[3]', '[4]']);
+  assert.equal(shown(0, 0), 'off');
+  ed.isScript = false;
+  assert.equal(shown(0, 1), 'off', 'an object that is not a script has none');
 });
 
 test('script numbering refreshes after model edits and replacement with the same version', () => {

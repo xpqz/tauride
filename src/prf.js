@@ -33,6 +33,7 @@ D.prfCore.definePrefs(D.prf = {}, [
   ['defaultConfig', ''], // default session configuration
   ['doubleClickToEdit', 1], // whether double clicking a function name in session or editor opens an editor on that function
   ['filenameInTitle', 1], // include filename in editor title
+  ['fnLineNums', 1], // show the numbers of lines within the functions of a script
   ['floating', 0], // floating editor and tracer windows
   ['floatSingle', 1], // create single floating edit window
   ['fold', 1], // code folding

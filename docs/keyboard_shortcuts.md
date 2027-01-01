@@ -31,7 +31,7 @@ The Dyalog keyboard shortcuts that are supported by the Ride are listed below; t
 | AO* | Comment out lines |  | Session/Edit : Add comment symbol at start of each tagged or current line |
 | BH* | Run to exit (in tracer) |  | Trace : Continue execution from the current line to completion of the current function or operator. If successful, the selection advances to the next line of the calling function (if there is one). |
 | BK* | Backward or Undo | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Backspace</kbd> | Session : Show previous line in input history Edit : Undo last change (where possible) Trace : Skip back one line |
-| BP* | Toggle breakpoint |  | Trace/Edit : Toggle a breakpoint on the current line |
+| BP* | Toggle stop |  | Trace/Edit : Set or remove a stop on the current line, or on the selected lines |
 | BT* | Back <kbd>Tab</kbd> between windows | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Tab</kbd> | Move to previous window in loop |
 | CAM* | Clear all trace/ stop/monitor |  | Remove any trace/stop/monitor flags (as set by `⎕TRACE` , `⎕STOP` and `⎕MONITOR` ) from all functions in the workspace |
 | CAW* | Close all windows |  | Close all open Edit and Trace windows |
@@ -57,6 +57,7 @@ The Dyalog keyboard shortcuts that are supported by the Ride are listed below; t
 | EXP* | Expand Selection | <kbd>Shift</kbd> + <kbd>Alt</kbd> + <kbd>Up Arrow</kbd> | Successive presses of <EXP> expand the highlighted selection Session: select the: current line entire Session log Edit: select the: current token (number, name, string, and so on) current line entire contents of window |
 | FD* | Forward or Redo | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Enter</kbd> | Session : Show next line in input history Edit : Reapply last change Trace : Skip current line |
 | FX* | Fix the current function | macOS: Command-S | Edit : Fixes the function without closing the Edit window |
+| GL* | Go to line | <kbd>Ctrl</kbd> + <kbd>G</kbd> | Edit / Trace : Ask for a line number, as shown in the window, and move the cursor there |
 | GST* | Toggle Getting Started |  | Toggle display of the Getting Started pane to the left of the Session window |
 | HLP* | Help | F1 | Display the documentation for the system command, system name, control structure keyword or primitive glyph immediately to the left of the cursor |
 | HO | <kbd>Home</kbd> cursor | Linux: <kbd>Ctrl</kbd> + <kbd>Home</kbd> macOS: <kbd>⌘</kbd> + <kbd>Up Arrow</kbd> Windows: <kbd>Ctrl</kbd> + <kbd>Home</kbd> | Session : Move cursor to top left corner of Session log Edit : Move cursor to top left corner of content |
@@ -64,7 +65,7 @@ The Dyalog keyboard shortcuts that are supported by the Ride are listed below; t
 | HTP | HTML output: pane |  | Show the output of 3500⌶ in a pane beside the Session |
 | HTS | HTML output: Session |  | Show the output of 3500⌶ in the Session |
 | HTW | HTML output: single window |  | Show the output of 3500⌶ in one window, which each call reuses |
-| JBK* | Jump back | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>J<kbd> | Edit (a class or namespace): move the cursor back to where the last double-click or Edit command (`<ED>`) was issued in the current **Edit** window. Repeatable. |
+| JBK* | Jump back | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>J</kbd> | Edit : Move the cursor back to where it was before the last Go to Line (`<GL>`), or where the last double-click or Edit command (`<ED>`) moved it within the current **Edit** window. Repeatable. |
 | JSC* | Show JavaScript Console | <kbd>Shift</kbd> + <kbd>F12</kbd> | Display the JavaScript console. Only necessary if requested by Dyalog Ltd. when reporting an issue. |
 | LBR* | Toggle Language bar |  | Toggle display of the [Language bar](the_dyalog_development_environment.md/#language-bar) at the top of the **Session** window |
 | LC | Left cursor | <kbd>Left Arrow</kbd> | Move cursor left one character |
@@ -72,8 +73,14 @@ The Dyalog keyboard shortcuts that are supported by the Ride are listed below; t
 | LN* | Toggle line numbers |  | Turn line numbers on/off in all windows of the same type as the active window |
 | LOG* | Toggle Ride protocol log | <kbd>Ctrl</kbd> + <kbd>F12</kbd> | Display or close the Ride protocol log, in a window or a pane (see [General Tab](customising_your_session.md/#general-tab)). Only necessary if requested by Dyalog Ltd when reporting an issue. |
 | MA* | Continue execution of all threads |  | Restart execution of any paused or suspended threads. For information on threads, see the Dyalog Programming Reference Guide . |
+| MNU* | Menu of the editor |  | Edit / Trace : Open the [menu](input_windows.md/#toolbar-and-menu) at the right end of the toolbar, also while the toolbar is hidden |
+| MTP* | Toggle monitor |  | Trace/Edit : Set or remove a monitor point on the current line, or on the selected lines |
 | NEW* | New Session | <kbd>Ctrl</kbd> + <kbd>N</kbd> | Starts a new Dyalog Session (a new instance of the interpreter) |
 | NX* | Next match |  | Edit / Trace : When performing a Search/Replace, locate first match after current one |
+| OCA* | Collapse all outlines |  | Edit / Trace : Close all outlined blocks |
+| OP* | Open line |  | Edit : Insert a blank line below the current one and move the cursor there |
+| OXA* | Expand all outlines |  | Edit / Trace : Open all outlined blocks |
+| OXB* | Expand all outlines below here |  | Edit / Trace : Open the block that the cursor is on and all those within it |
 | PF1* | Function Key 1 |  | user-defined functionality |
 | PF2* - PF10* | Function Keys 2 ‑ 10 | <kbd>F2</kbd> - <kbd>F10</kbd> | user-defined functionality |
 | PF11* - PF48* | Function Keys 11 ‑ 48 |  | user-defined functionality |
@@ -96,12 +103,14 @@ The Dyalog keyboard shortcuts that are supported by the Ride are listed below; t
 | STL* | Skip to line |  | Trace : Move the current execution marker to the line on which the cursor is positioned |
 | TB* | Tab between windows | <kbd>Ctrl</kbd> + <kbd>Tab</kbd> | Move to next window in loop |
 | TC* | Trace line | <kbd>Ctrl</kbd> + <kbd>Enter</kbd> | Session : If entered directly after an expression, open a Trace window for that expression (explicit trace). If there is a suspended function on the execution stack, open a Trace window for that function (naked trace). |
+| TCP* | Toggle trace |  | Trace/Edit : Set or remove a trace point on the current line, or on the selected lines |
 | TGC* | Toggle comment | macOS: Command-/ | Session/Edit : Toggle a comment glyph at the start of the line in which the cursor is located |
 | THR* | Toggle Threads |  | Toggle display of the Threads pane to the right of the Session window |
 | TIP* | Show value tips |  | For the name or glyph under or immediately before the cursor, highlight that name/glyph and display: for a name: its referent (for example, the value of a variable or the code of a function) for a glyph: the name of the glyph, the keyboard shortcut to enter it, its name and examples of its syntax, arguments and result |
 | TL* | Toggle localisation | <kbd>Ctrl</kbd> + <kbd>Up Arrow</kbd> | Edit : For tradfns, the name under the cursor is added to or removed from the list of localised names on the function's header line |
-| TO* | Toggle fold |  | Edit : Open/Close outlined blocks (by default, outlines are shown) |
+| TO* | Toggle fold |  | Edit : Close the outlined block that the cursor is in, or open it if it is closed (by default, outlines are shown) |
 | TVB* | Toggle view steps |  | Trace/Edit : Toggle display of an additional column at the left-hand side of the window in which break-points can be set/unset. Hiding this column does not remove any previously-set break points. |
+| TVF* | Toggle function line numbers |  | Edit : In scripts, turn the numbers of lines within each function on/off. This does not depend on `<LN>`. |
 | TVO* | Toggle view outline |  | Edit : Toggle code folding/outlining for control structures (including `:Section` structures) and functions. When toggled, existing code in an open Edit window is automatically updated to reflect the new rules. |
 | TFR* | Refresh threads |  | Threads pane: Forces a refresh of the threads, and of the SI Stack pane if that is open |
 | TKP* | Toggle Token Pool |  | Toggle display of the Token Pool pane to the right of the Session window |

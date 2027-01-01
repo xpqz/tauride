@@ -55,7 +55,7 @@ const SWEPT = [
   AC VAL indentOrComplete indentMoreOrAutocomplete STL TVO TVB JBK QT ER EP UC DC RC LC US DS
   RS LS UL DL HO IN II DI DP DB RD TG OP MV FD BK RT RA ED TC NB NS ST EN IF HK FX LN MC MR JP
   D1 D2 D3 D4 D5 U1 U2 U3 U4 U5 Lc Rc LW RW Lw Rw Uc Dc Ll Rl Ul Dl Us Ds DD DH BH BP AB HT TH
-  RM CB PR SR IS TL UA GL CH PU PA RZ OF FS FA TT FT PL TO MO S1 S2 OS IG`.split(/\s+/),
+  RM CB PR SR IS TL UA GL CH PU PA RZ OF FS FA TT FT PL TO MO S1 S2 OS IG TCP MTP TVF OXA OCA OXB MNU`.split(/\s+/),
   ...Array.from({ length: 48 }, (_, i) => `PF${i + 1}`),
 ];
 

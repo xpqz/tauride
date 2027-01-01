@@ -920,6 +920,15 @@ D.Se.prototype = {
     }
   },
   BP() { /* NA */ },
+  JBK() { /* NA */ },
+  MNU() { /* NA */ },
+  MTP() { /* NA */ },
+  OCA() { /* NA */ },
+  OP() { /* NA */ },
+  OXA() { /* NA */ },
+  OXB() { /* NA */ },
+  PL() { /* NA */ },
+  TCP() { /* NA */ },
   ED(me) {
     const c = me.getPosition();
     const model = me.getModel();

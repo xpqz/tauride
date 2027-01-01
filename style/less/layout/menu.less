@@ -59,3 +59,16 @@
 		margin: 3px 0 5px 0;
 	}
 }
+// The menu of an editor (src/ed_menu.js), by the right end of its toolbar.
+.ed_menu {
+	position: fixed;
+	height: auto;
+	border: none;
+	.m-box {
+		display: block;
+		position: static;
+		overflow: auto;
+		max-height: calc(100vh - 4px);
+		box-sizing: border-box;
+	}
+}

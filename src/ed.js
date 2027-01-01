@@ -29,6 +29,7 @@ D.Ed = function Ed(ide, opts) { // constructor
   ed.stop = new Set();
   ed.trace = new Set();
   ed.isCode = 1;
+  ed.kind = 'code'; // or 'aplan' (array notation) or 'data'
   ed.hasStops = true;
   ed.isModified = false;
   ed.isReadOnly = !1;
@@ -114,8 +115,13 @@ D.Ed = function Ed(ide, opts) { // constructor
   D.prf.keys(() => ed.setReadOnlyMessage());
 
   me.onDidChangeCursorPosition(ed.cursorActivity.bind(ed));
+  // Go to Line and other boxes of Monaco that move the cursor give this source.
+  me.onDidChangeCursorSelection((e) => {
+    if (e.source === 'code.jump' && e.oldSelections) ed.addJump(e.oldSelections[0].getPosition());
+  });
 
   me.getModel().onDidChangeContent((evt) => {
+    ed.updMarkButtons();
     const { range } = evt.changes[0];
     const wasModified = ed.isModified;
     ed.isModified = !ed.firstOpen;
@@ -204,7 +210,8 @@ D.Ed = function Ed(ide, opts) { // constructor
   });
   ed.setPendent = $.debounce(100, (x) => ed.dom.classList.toggle('pendent', x));
   ed.setTC(!!ed.tc);
-  ed.setLN(D.prf.lineNums());
+  ed.setLN();
+  ed.updJumpButton();
   ed.firstOpen = true;
 };
 D.Ed.prototype = {
@@ -230,12 +237,30 @@ D.Ed.prototype = {
     ed.trace = lines('tracepoint');
     ed.monitor = lines('monitorpoint');
   },
+  // The buttons for the marks are pressed while the line that the cursor is on has the mark.
+  updMarkButtons() {
+    const { me, dom } = this;
+    const line = me.getPosition().lineNumber;
+    const marks = (me.getModel().getLineDecorations(line) || [])
+      .map((d) => d.options.glyphMarginClassName);
+    [['TCP', 'tracepoint'], ['BP', 'breakpoint'], ['MTP', 'monitorpoint']]
+      .forEach(([command, className]) => {
+        const button = dom.querySelector(`.tb_${command}`);
+        const on = marks.includes(className);
+        button.classList.toggle('pressed', on);
+        button.setAttribute('aria-pressed', on);
+      });
+  },
+  updJumpButton() {
+    this.dom.querySelector('.tb_JBK').setAttribute('aria-disabled', !this.jumps.length);
+  },
   cursorActivity(e) { // handle "cursor activity" event
     // xline:the line number of the empty line inserted when you press <down> at eof
     const ed = this;
     const { me } = ed;
     const model = me.getModel();
     ed.ide.showPosition(ed);
+    ed.updMarkButtons();
     if (ed.xline == null) return;
     const n = model.getLineCount();
     const l = e.position.lineNumber;
@@ -288,21 +313,23 @@ D.Ed.prototype = {
     ed.me.updateOptions({ glyphMargin: ed.hasStops && ed.breakpoints });
   },
   lineNumChars() {
-    return this.isScript ? 13 : 5;
+    return this.isScript && D.prf.lineNums() && D.prf.fnLineNums() ? 13 : 5;
   // gutter width in characters (Monaco's default is 5); a script label "[l] [rel]" is wider than
   // "[l]"
   },
-  // Gutter formatter. A script has two columns: the line number in the script and, for the lines
-  // of its tradfns, the one in the function. Monaco aligns the text to the right and collapses
-  // ordinary spaces, so no-break spaces keep the columns apart.
+  // Gutter formatter. A script can have two columns: the line number in the script and, for the
+  // lines of its tradfns, the one in the function. Monaco aligns the text to the right and
+  // collapses ordinary spaces, so no-break spaces keep the columns apart.
   lineNumFmt() {
     const ed = this;
-    if (!D.prf.lineNums()) return 'off';
+    const all = !!D.prf.lineNums();
+    const inFunctions = !!D.prf.fnLineNums() && !!ed.isScript;
+    if (!all && !inFunctions) return 'off';
     let ver; let cachedModel; let rel; let width;
     return (l) => {
       const model = ed.me && ed.me.getModel();
       const outer = `[${l - 1}]`;
-      if (!ed.isScript || !model) return outer;
+      if (!inFunctions || !model) return outer;
       if (cachedModel !== model || ver !== model.getVersionId()) {
         cachedModel = model;
         ver = model.getVersionId();
@@ -310,15 +337,14 @@ D.Ed.prototype = {
         const last = rel.reduce((x, y) => Math.max(x, y), -1);
         width = last < 0 ? 0 : `[${last}]`.length;
       }
-      if (!width) return outer;
       const inner = rel[l] >= 0 ? `[${rel[l]}]` : '';
-      return `${outer}\u00a0${inner.padStart(width, '\u00a0')}`;
+      if (!all) return inner;
+      return width ? `${outer}\u00a0${inner.padStart(width, '\u00a0')}` : outer;
     };
   },
-  setLN(x) { // update the display of line numbers and the state of the "[...]" button
+  setLN() { // update the display of line numbers
     const ed = this;
     ed.me.updateOptions({ lineNumbers: ed.lineNumFmt(), lineNumbersMinChars: ed.lineNumChars() });
-    ed.dom.querySelector('.tb_LN').classList.toggle('pressed', !!x);
   },
   setTC(x) {
     const ed = this;
@@ -418,6 +444,7 @@ D.Ed.prototype = {
         ...ed.hlDecorations,
       ],
     );
+    ed.updMarkButtons();
   },
   toggleMonitor(l) {
     const ed = this;
@@ -500,8 +527,15 @@ D.Ed.prototype = {
     // The text is the whole source, and the first line can be that of another function.
     ed.hasSeveralFunctions = ee.entityType === 16384;
     ed.isScript = [256, 512, 1024, 16384].indexOf(ee.entityType) >= 0;
-    ed.canBeAplan = [2, 4, 8, 16, 128, 256].indexOf(ee.entityType) >= 0;
+    // The interpreter has no script for a namespace that was not made from one, only its name.
+    const unscripted = ee.entityType === 256
+      && !ee.text.some((t) => /^\s*:Namespace\b/i.test(t));
+    ed.canBeAplan = [2, 4, 8, 16, 128].indexOf(ee.entityType) >= 0 || unscripted;
     const isAplan = ee.entityType === 262144;
+    if (isAplan) ed.kind = 'aplan';
+    else ed.kind = ed.isCode && !unscripted ? 'code' : 'data';
+    ed.dom.classList.toggle('ed_aplan', ed.kind === 'aplan');
+    ed.dom.classList.toggle('ed_data', ed.kind === 'data');
     ed.hasStops = ed.isCode && !isAplan; // only lines that run can stop, be traced or be monitored
     // The source of a script can have others before it. The title does not follow their names.
     const [, first] = (ee.text[0] || '').match(D.syntax.scriptHeader) || [];
@@ -798,6 +832,7 @@ D.Ed.prototype = {
     });
   },
   TL(me) { // toggle localisation
+    if (this.kind !== 'code') return;
     const name = D.ide.cword(me);
     const model = me.getModel();
     const getState = (l) => D.aplState(model, l);
@@ -964,18 +999,24 @@ D.Ed.prototype = {
     if (!added || l < first) return l;
     return l > last ? l + added : null;
   },
-  BP(me) { // toggle breakpoint
+  BP() { this.toggleMarks('stop'); },
+  TCP() { this.toggleMarks('trace'); },
+  MTP() { this.toggleMarks('monitor'); },
+  // Gives the selected lines a mark, or removes it if the line that the cursor is on has it.
+  toggleMarks(kind) {
     const ed = this;
-    if (!ed.hasStops) return;
+    const { me } = ed;
+    if (ed.kind !== 'code') return;
     ed.updStops();
-    const t = ed.stop.has(me.getSelection().positionLineNumber - 1);
+    const marks = ed[kind];
+    const t = marks.has(me.getSelection().positionLineNumber - 1);
     me.getSelections().forEach((s) => {
       let p = { l: s.selectionStartLineNumber - 1, c: s.selectionStartColumn - 1 };
       let q = { l: s.positionLineNumber - 1, c: s.positionColumn - 1 };
       if (p.l > q.l) { const h = p; p = q; q = h; }
       const l1 = q.l - (p.l < q.l && q.c === 1);
       for (let { l } = p; l <= l1; l++) {
-        t ? ed.stop.delete(l) : ed.stop.add(l);
+        t ? marks.delete(l) : marks.add(l);
       }
     });
     ed.setStop();
@@ -1002,10 +1043,11 @@ D.Ed.prototype = {
     const s = a[0].isEmpty() ? D.ide.cword(me) : me.getModel().getValueInRange(a[0]);
     this.ide.exec([`      ${s}`], 0);
   },
-  addJump() {
+  addJump(position = this.me.getPosition()) {
     const j = this.jumps;
     // monaco doesn't have line handles so jumps may be off somewhat if lines are added/deleted
-    j.push(this.me.getPosition()) > 10 && j.shift();
+    j.push(position) > 10 && j.shift();
+    this.updJumpButton();
   },
   getUnsaved() {
     const { me } = this;
@@ -1013,8 +1055,14 @@ D.Ed.prototype = {
     return (v !== this.oText) ? v : false;
   },
   JBK(me) {
-    const p = this.jumps.pop(); p && me.setPosition(p);
+    const p = this.jumps.pop();
+    if (!p) return;
+    me.setPosition(p);
+    me.revealPositionInCenterIfOutsideViewport(p);
+    this.updJumpButton();
   },
+  PL(me) { this.JBK(me); },
+  OP(me) { me.trigger('editor', 'editor.action.insertLineAfter'); },
   SC(me) { me.trigger('editor', 'actions.find'); },
   AO(me) { me.trigger('editor', 'editor.action.addCommentLine'); },
   DO(me) { me.trigger('editor', 'editor.action.removeCommentLine'); },
@@ -1048,5 +1096,9 @@ D.Ed.prototype = {
   UC() { this.me.trigger('editor', 'cursorUp'); },
   LC() { this.me.trigger('editor', 'cursorLeft'); },
   RC() { this.me.trigger('editor', 'cursorRight'); },
-  TO() { this.me.trigger('editor', 'editor.fold'); }, // (editor.unfold) is there a toggle?
+  TO() { this.me.trigger('editor', 'editor.toggleFold'); },
+  OXA() { this.me.trigger('editor', 'editor.unfoldAll'); },
+  OCA() { this.me.trigger('editor', 'editor.foldAll'); },
+  OXB() { this.me.trigger('editor', 'editor.unfoldRecursively'); },
+  MNU() { D.edMenu(this); },
 };

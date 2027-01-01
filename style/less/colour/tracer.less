@@ -25,6 +25,10 @@
       stroke: @TOOLBAR_FG_HOVER_COL;
     }
   }
+  &[aria-disabled=true] {
+    opacity: 0.4;
+    cursor: default;
+  }
   &:active, &.pressed {
     background-color: @TOOLBAR_BT_BG_COL;
     color: @TOOLBAR_BT_FG_COL;
