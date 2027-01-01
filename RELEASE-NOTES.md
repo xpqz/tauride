@@ -35,6 +35,7 @@ What has changed since Tauride was forked from [Dyalog Ride](https://github.com/
 - Copy, Copy All and Find in Status Output. † [Tauride #360](https://github.com/xpqz/tauride/issues/360)
 - Find in About, the Protocol Log and Status Output uses the Find bar of WebView2 on Windows, and opens on F3 everywhere in the desktop app. † [Tauride #360](https://github.com/xpqz/tauride/issues/360)
 - The Protocol Log can be filtered by message, cleared, scrolled automatically and wrapped. † [Tauride #374](https://github.com/xpqz/tauride/issues/374)
+- `<LOG>` closes the window of the Protocol Log if it is open, and does not open another one. `<LOG>` and `<SSW>` work in the windows of the Protocol Log and Status Output too. † [Tauride #461](https://github.com/xpqz/tauride/issues/461)
 - The Protocol Log and Status Output have the font size of the Session, and the shortcuts and Ctrl+wheel for the font size work in them. † [Tauride #401](https://github.com/xpqz/tauride/issues/401)
 - The Protocol Log and Status Output can be panes of the main window (Preferences > General). In a browser, where neither was available, they are always panes. The Protocol Log has the APL font. † [Ride #980](https://github.com/Dyalog/ride/issues/980) *(partly)*, [Tauride #402](https://github.com/xpqz/tauride/issues/402)
 - Clear in Status Output. † [Tauride #402](https://github.com/xpqz/tauride/issues/402)

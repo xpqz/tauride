@@ -87,6 +87,14 @@
     else if (D.ide && D.ide.updMenu) D.ide.updMenu();
   };
 
+  // A window takes a moment to close. It is no longer the log at once, so that the next LOG opens
+  // a new one.
+  D.closeLogWindow = () => {
+    const w = D.logw;
+    delete D.logw;
+    w.close();
+  };
+
   $.extend(D.commands, {
     TB() { D.ide.switchWin(-1); },
     BT() { D.ide.switchWin(1); },
@@ -410,6 +418,10 @@
       }
       if (D.outputPanes.inPane('log')) {
         D.ide.toggleLogPane();
+        return;
+      }
+      if (D.logw) {
+        D.closeLogWindow();
         return;
       }
       const w = D.wm.create({

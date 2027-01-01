@@ -320,7 +320,6 @@
       srv.on('ABT', () => D.commands.ABT());
       srv.on('CVH', () => D.ide.CVH());
       srv.on('GST', () => D.commands.GST());
-      srv.on('LOG', () => D.commands.LOG());
       srv.on('NEW', () => D.commands.NEW());
       srv.on('OWS', () => D.commands.OWS());
       srv.on('ONB', () => D.commands.ONB());

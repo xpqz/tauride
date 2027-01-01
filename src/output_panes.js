@@ -20,7 +20,6 @@
       }),
     },
   };
-  const COMMANDS = ['ZMI', 'ZMO', 'ZMR', 'LOG', 'SSW'];
 
   // The element of a pane, and what src/log_view.js or src/status_view.js makes of it.
   const view = (name) => {
@@ -30,7 +29,7 @@
       dom.className = 'output_pane';
       // Outside editors nothing else handles the shortcuts.
       dom.addEventListener('keydown', (event) => {
-        const command = window.fontSize.commandOf(event, D.effectiveKeys(), COMMANDS);
+        const command = window.fontSize.commandOf(event, D.effectiveKeys());
         if (!command) return;
         event.preventDefault();
         event.stopPropagation();

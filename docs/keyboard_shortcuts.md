@@ -70,7 +70,7 @@ The Dyalog keyboard shortcuts that are supported by the Ride are listed below; t
 | LC | Left cursor | <kbd>Left Arrow</kbd> | Move cursor left one character |
 | LL | Left limit | Linux: <kbd>Home</kbd> macOS: <kbd>Fn</kbd> + <kbd>Left Arrow</kbd> Windows: <kbd>Home</kbd> | Move cursor to the first non-blank character on the current line. If already there, move cursor to start of line. |
 | LN* | Toggle line numbers |  | Turn line numbers on/off in all windows of the same type as the active window |
-| LOG* | Show Ride protocol log | <kbd>Ctrl</kbd> + <kbd>F12</kbd> | Display the Ride protocol log, in a window or a pane (see [General Tab](customising_your_session.md/#general-tab)). In a pane, the command also closes it. Only necessary if requested by Dyalog Ltd when reporting an issue. |
+| LOG* | Toggle Ride protocol log | <kbd>Ctrl</kbd> + <kbd>F12</kbd> | Display or close the Ride protocol log, in a window or a pane (see [General Tab](customising_your_session.md/#general-tab)). Only necessary if requested by Dyalog Ltd when reporting an issue. |
 | MA* | Continue execution of all threads |  | Restart execution of any paused or suspended threads. For information on threads, see the Dyalog Programming Reference Guide . |
 | NEW* | New Session | <kbd>Ctrl</kbd> + <kbd>N</kbd> | Starts a new Dyalog Session (a new instance of the interpreter) |
 | NX* | Next match |  | Edit / Trace : When performing a Search/Replace, locate first match after current one |

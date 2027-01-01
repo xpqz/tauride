@@ -1246,7 +1246,7 @@ D.IDE = function IDE(opts = {}) {
     D.outputPanes.stopLog(); // a new session starts without the pane
     D.prf.protocolLogPane((x) => {
       if (!D.el || D.ide !== ide || !(x ? D.logw : outputPaneOpen('log'))) return;
-      x ? D.logw.close() : ide.toggleLogPane();
+      x ? D.closeLogWindow() : ide.toggleLogPane();
       D.commands.LOG();
     });
     D.prf.statusOutputPane(() => {

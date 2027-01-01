@@ -1,7 +1,8 @@
-// The font size in windows without an editor (the protocol log, the status output). All windows of
-// a session share the preference `zoom`, which the session window changes when it is told to.
+// The font size and the shortcuts in windows without an editor (the protocol log, the status
+// output). All windows of a session share the preference `zoom`. The session window changes it, and
+// runs the commands, when it is told to.
 (function fontSizeModule(root) {
-  const COMMANDS = ['ZMI', 'ZMO', 'ZMR'];
+  const COMMANDS = ['ZMI', 'ZMO', 'ZMR', 'LOG', 'SSW'];
 
   // By key code, as Monaco has it: the names of keys in shortcuts (D.keyMap.labels).
   const NAMES = {};
@@ -23,14 +24,14 @@
     const key = parts.pop();
     return [...parts.map((x) => ALIASES[x] || x).sort(), key].join('+');
   };
-  // The one of some commands that a key press stands for. keys has a list of shortcuts for each.
-  const commandOf = (event, keys, commands = COMMANDS) => {
+  // The command that a key press stands for. keys has a list of shortcuts for each.
+  const commandOf = (event, keys) => {
     const name = keyName(event.keyCode);
     if (!name) return undefined;
     const pressed = normal([
       event.ctrlKey && 'Ctrl', event.shiftKey && 'Shift', event.altKey && 'Alt', event.metaKey && 'Meta', name,
     ].filter(Boolean));
-    return commands.find((command) => (keys[command] || [])
+    return COMMANDS.find((command) => (keys[command] || [])
       .some((stroke) => normal(stroke.replace(/\+(.)/g, '\n$1').split('\n')) === pressed));
   };
 

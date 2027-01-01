@@ -23,6 +23,11 @@ test('other keys and other modifiers stand for nothing', () => {
     .forEach((x) => assert.equal(commandOf(x, DEFAULTS), undefined));
 });
 
+test('the shortcuts of the Protocol Log and Status Output stand for their commands too', () => {
+  assert.equal(commandOf(press(123, 'ctrl'), { LOG: ['Ctrl+F12'] }), 'LOG');
+  assert.equal(commandOf(press(75, 'ctrl'), { SSW: ['Ctrl+K'] }), 'SSW');
+});
+
 test('a command without a shortcut has no key', () => {
   assert.equal(commandOf(press(187, 'ctrl'), { ZMI: [], ZMO: ['Ctrl+-'] }), undefined);
 });

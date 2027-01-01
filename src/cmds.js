@@ -69,7 +69,7 @@ D.cmds = [
   ['LBR','Toggle language bar',     []],
   ['LL', 'Left Limit',              ['Home']],
   ['LN', 'Toggle line numbers',     []],
-  ['LOG','Show Ride protocol log',  ['Ctrl+F12']],
+  ['LOG','Toggle Ride protocol log',  ['Ctrl+F12']],
   ['MA', 'Continue execution of all threads',[]],
   ['LNK','Link folder into #',      []],
   ['NWI','New item...',             []],
