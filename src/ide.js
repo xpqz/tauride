@@ -62,6 +62,7 @@ D.IDE = function IDE(opts = {}) {
         ide.inputOperation = {};
         ide.refreshInlineInspectionState();
       }
+      if (/Interrupt$/.test(name)) ide.interrupted = ide.promptType === 0 || !!ide.inputOperation;
       if (name === 'SaveChanges') ide.saveRequests.set(payload.win, { explained: false });
       if (ide.promptType === 3 && /^(ExitMultilineInput|WeakInterrupt|StrongInterrupt)$/.test(name)) {
         ide.wins[0].abandoned = true;
@@ -79,9 +80,12 @@ D.IDE = function IDE(opts = {}) {
   // The interpreter's ∇Name header form is refused with "defn error" when Name already
   // exists, so a pasted ⎕VR-style definition is fixed with ⎕FX instead, which also
   // redefines. Anything not clearly such a listing is left to the interpreter as typed.
+  // The result also has, for each line, the index in `a` of where it comes from.
   const fxDefns = (a) => {
     const r = [];
+    const from = [];
     for (let i = 0; i < a.length; i++) {
+      const first = i;
       const j = /^\s*∇\s*[^\s[]+[^[]*$/.test(a[i]) ? a.findIndex((l, k) => k > i && /^\s*∇\s*$/.test(l)) : -1;
       const body = j < 0 ? [] : a.slice(i + 1, j);
       if (j < 0 || !body.every((l) => /^\s*\[\d+\]/.test(l))) r.push(a[i]);
@@ -125,11 +129,27 @@ D.IDE = function IDE(opts = {}) {
         ide.pasteFinishes.set(`${finish}\n`, name);
         i = j;
       }
+      while (from.length < r.length) from.push(first);
     }
-    return r;
+    return { es: r, from };
   };
-  ide.exec = (a, tc) => {
+  // The lines that have not been run yet, as they were typed, and the cursor if it was on one of
+  // them. If the next one has been sent in part, it is among them.
+  ide.linesToRun = () => {
+    if (!ide.pending.length || !ide.typed) return { lines: [] };
+    const { lines, from, cursor } = ide.typed;
+    const next = from.length - ide.pending.length;
+    const first = from[next];
+    return {
+      lines: lines.slice(first),
+      cursor: cursor && cursor.index >= first && { ...cursor, index: cursor.index - first },
+      inPart: first === from[next - 1],
+    };
+  };
+  // `cursor` is where Enter was pressed: the index of the line in `a`, and the column.
+  ide.exec = (a, tc, cursor) => {
     if (ide.promptType === 0) return;
+    ide.interrupted = false;
     if (a && a.length) {
       let cleanup;
       if (!tc) {
@@ -137,9 +157,10 @@ D.IDE = function IDE(opts = {}) {
         ide.pasteStarts.clear();
         ide.pasteFinishes.clear();
       }
-      const es = tc || !window.__RIDE__ ? a.slice() : fxDefns(a);
+      const { es, from } = tc || !window.__RIDE__
+        ? { es: a.slice(), from: [...a.keys()] } : fxDefns(a);
       if (cleanup) { ide.pasteCleanup = `${cleanup}\n`; es.unshift(cleanup); }
-      tc || (ide.pending = es.slice(1));
+      if (!tc) { ide.pending = es.slice(1); ide.typed = { lines: a.slice(), from, cursor }; }
       // From the first line on, the Session shows its end, not the banner.
       ide.bannerDone = 1;
       D.send('Execute', { trace: tc, text: `${es[0]}\n` });

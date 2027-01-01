@@ -7,6 +7,7 @@
   // The values of the groups of radio buttons. The id of a button has the group and the value.
   const CHOICES = {
     ac: ['off', 'classic', 'shell'],
+    err: ['discard', 'keep', 'run'],
     cb: ['blink', 'smooth', 'phase', 'expand', 'solid'],
     rlh: ['none', 'gutter', 'line', 'all'],
     mmss: ['always', 'mouseover'],
@@ -65,6 +66,7 @@
       q.sh.checked = !!p.selectionHighlight();
       q.sqt.checked = !!p.squiggleTips();
       q.sls.value = p.sessionLogSize();
+      choose('err', p.afterError());
       q.ssm.checked = !!p.showSessionMargin();
       q.sqp.checked = !!p.sqp();
       q.ss.checked = !!p.snippetSuggestions();
@@ -101,6 +103,7 @@
       p.valueTips(q.vt.checked);
       p.selectionHighlight(q.sh.checked);
       p.sessionLogSize(q.sls.value);
+      p.afterError(chosen('err'));
       p.showSessionMargin(q.ssm.checked);
       p.squiggleTips(q.sqt.checked);
       p.sqp(q.sqp.checked);

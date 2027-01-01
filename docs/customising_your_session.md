@@ -141,6 +141,14 @@ Allows customisation of a variety of features.
 
         Sets the number of lines in the session log.
 
+    - Lines below an error
+
+        When you run several lines with one <kbd>Enter</kbd> and one of them gives an error or is interrupted, this is what happens to the lines below it:
+
+        - **Discard**: they are not run. `<BK>` brings them back, the last one first.
+        - **Keep to edit**: they are not run, and are put on the input line and below it instead of into the history. The cursor goes back to where it was in them, or else to their end. Change what you like, including the line with the error, and press <kbd>Enter</kbd> to run all of them. What you have typed while the lines were running is put below them, and is not run either.
+        - **Run**: they are run, for example to look at what the error left behind. After an interrupt or a stop, they are kept to edit instead.
+
     - Show session margin
 
         Toggles the session indicator margin.

@@ -109,7 +109,10 @@ function session() {
   const sent = []; const ide = {
     promptType: 1, pending: [], getStats() {}, refreshInlineInspectionState() {},
   };
-  const D = { send: (name, payload) => sent.push([name, payload]) };
+  const D = {
+    send: (name, payload) => sent.push([name, payload]),
+    prf: { afterError: () => 'discard' },
+  };
   vm.runInNewContext(extract('  ide.saveRequests =', '  ide.host ='), {
     ide, D, window: { __RIDE__: true, crypto: crypto.webcrypto, TextEncoder },
   });

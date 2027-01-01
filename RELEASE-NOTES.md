@@ -29,6 +29,8 @@ What has changed since Tauride was forked from [Dyalog Ride](https://github.com/
 - An icon for each input state. † [Ride #1339](https://github.com/Dyalog/ride/issues/1339), [Tauride PR #330](https://github.com/xpqz/tauride/pull/330)
 - Clicks in the status bar: `&` shows or hides Threads, `⎕SI` shows or hides SI Stack, and a double-click on `⎕IO` switches it between 0 and 1. † [Tauride #367](https://github.com/xpqz/tauride/issues/367)
 - The status bar has its numbers from the start, also in the browser and after connecting to an interpreter that is already running. † [Tauride #367](https://github.com/xpqz/tauride/issues/367)
+- When a line gives an error, the lines below it that were to run with it can be kept for editing or run, instead of being discarded (Preferences > General). † [Tauride #435](https://github.com/xpqz/tauride/issues/435)
+- After lines that ran together, Backward (`<BK>`) starts with the last of them. † [Tauride #435](https://github.com/xpqz/tauride/issues/435)
 - `{TID}` in window captions shows the current thread. [Ride #1386](https://github.com/Dyalog/ride/issues/1386), [Tauride #46](https://github.com/xpqz/tauride/issues/46)
 - Copy and Find in the Protocol Log and About. [Ride #1295](https://github.com/Dyalog/ride/issues/1295), [Ride #1296](https://github.com/Dyalog/ride/issues/1296), [Ride #1297](https://github.com/Dyalog/ride/issues/1297), [Tauride #43](https://github.com/xpqz/tauride/issues/43)
 - Copy, Copy All and Find in Status Output. † [Tauride #360](https://github.com/xpqz/tauride/issues/360)

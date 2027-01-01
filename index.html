@@ -759,6 +759,10 @@
       <p><label for=code_sls>Session log size
          <input id=code_sls size=6> lines (0 = unlimited)</label>
       </p>
+      <p role=radiogroup aria-labelledby=code_err_l><label id=code_err_l>Lines below an error:</label>
+        <span><input id=code_err_discard type=radio name=code_err><label for=code_err_discard>Discard</label></span>
+        <span><input id=code_err_keep type=radio name=code_err><label for=code_err_keep>Keep to edit</label></span>
+        <span><input id=code_err_run type=radio name=code_err><label for=code_err_run>Run</label></span></p>
       <p><input id=code_ssm type=checkbox><label for=code_ssm>Show session <u>m</u>argin</label></p>
       <p><input id=code_sqp type=checkbox><label for=code_sqp>Show <u>q</u>uit prompt</label></p>
       <p><input id=code_coq type=checkbox><label for=code_coq>Connect on quit</label></p>

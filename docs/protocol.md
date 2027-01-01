@@ -223,10 +223,12 @@ echo.  Therefore, Ride should wait for the [`EchoInput`](#EchoInput) message.
 If multiple lines have been modified in the session, Ride should queue them up and send them one by one, waiting for
 a response of either `SetPromptType` with `type>0` or HadError.
 ### HadError <a name=HadError></a>
-Ride should clear its queue of pending lines on `HadError` and focus the session.
+Ride should clear its queue of pending lines on `HadError`, unless the user has chosen to run them, and focus the session.
 ```json
-["HadError",{}] // Interpreter -> Ride
+["HadError",{"error":11,"dmx":0}] // Interpreter -> Ride
 ```
+* `error`: the number of the error (`⎕EN`), or 1001 for a stop, 1002 for a weak interrupt and 1003 for a strong interrupt.
+A strong interrupt that reaches the end of a line has 1002. A weak interrupt that ends `⎕DL` gives no `HadError`.
 
 ### SetPW <a name=SetPW></a>
 Ride can optionally advise the interpreter about the session's width in characters with

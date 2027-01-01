@@ -70,6 +70,23 @@
     },
   });
 
+  // Takes the lines that have not been run out of the queue. If they are to be kept, the Session
+  // shows them at the next prompt.
+  const stopLines = (ide, D) => {
+    ide.interrupted = false;
+    if (['keep', 'run'].includes(D.prf.afterError())) ide.wins[0].kept = ide.linesToRun();
+    ide.typed = null;
+    ide.pending.splice(0, ide.pending.length);
+    if (ide.pasteSources.size) {
+      const names = [...ide.pasteSources].map((name) => `'${name}'`).join(' ');
+      const cleanup = `⍬⊣⎕SE.⎕EX ${names}`;
+      ide.pending.push(cleanup);
+      ide.pasteCleanup = `${cleanup}\n`;
+    }
+    ide.pasteFinishes.clear();
+    ide.pasteStarts.clear();
+  };
+
   // Identification, prompts, errors and the session log: the handlers that
   // drive the session's input state.
   const sessionHandlers = ({
@@ -108,6 +125,8 @@
       if (t) ide.inputOperation = null;
       ide.promptType = t;
       ide.promptReceived = true;
+      // A weak interrupt ends ⎕DL without an error.
+      if (t && ide.interrupted) stopLines(ide, D);
       if (t && ide.wins[0].errorPending) {
         // The error opened no window.
         delete ide.wins[0].errorPending;
@@ -146,22 +165,18 @@
         }, 1);
       }
     },
-    HadError() {
+    HadError(x) {
       ide.quitTracer = null;
       // On error interpreter may open a new tracer window within a goldenlayout container
       // and if configured, code formatted by interpretter.
       // Each of these will set the focus on the new window,
       // but on error we want focus on SE.
-      ide.pending.splice(0, ide.pending.length);
-      if (ide.pasteSources.size) {
-        const names = [...ide.pasteSources].map((name) => `'${name}'`).join(' ');
-        const cleanup = `⍬⊣⎕SE.⎕EX ${names}`;
-        ide.pending.push(cleanup);
-        ide.pasteCleanup = `${cleanup}\n`;
-      }
-      ide.pasteFinishes.clear();
-      ide.pasteStarts.clear();
       const se = ide.wins['0'];
+      // A stop (1001) and an interrupt (1002, 1003) are not errors: the user wants to look first.
+      const isError = x && x.error > 0 && ![1001, 1002, 1003].includes(x.error);
+      if (D.prf.afterError() !== 'run' || !isError || ide.linesToRun().inPart) {
+        stopLines(ide, D);
+      }
       se.focus();
       // A window the error opens arrives before the next prompt; the prompt ends the wait.
       se.errorPending = true;

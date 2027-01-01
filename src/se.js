@@ -531,8 +531,35 @@ D.Se.prototype = {
       });
     } else {
       if (se.taCb) { se.taCb.dispose(); delete se.taCb; }
+      if (se.kept && [1, 2].includes(x) && !se.ide.inputOperation) se.showKeptLines();
       se.taBuffer.length && se.taReplay();
     }
+  },
+  // Puts the lines that were not run because of an error on the input line and below it. The cursor
+  // goes back to where it was in them, or else to their end. What was typed before the error goes
+  // on a line of its own below them, and Enter in it starts a new line.
+  showKeptLines() {
+    const se = this;
+    const { me } = se;
+    const { lines, cursor } = se.kept;
+    delete se.kept;
+    const editing = ['Backspace', 'Delete', 'Home', 'End', 'ArrowLeft', 'ArrowRight'];
+    se.taBuffer = se.taBuffer.map((k) => (k.key === 'Enter' ? '\n      ' : k))
+      .filter((k) => typeof k === 'string' || editing.includes(k.key));
+    if (!lines.length) return;
+    // They get into the history when they run.
+    se.hist.splice(1, lines.filter((x) => /\S/.test(x)).length);
+    const isTyped = se.taBuffer.length > 0;
+    const model = me.getModel();
+    const line = model.getLineCount();
+    const range = new monaco.Range(line, 1, line, model.getLineMaxColumn(line));
+    me.executeEdits('D', [{ range, text: (isTyped ? [...lines, '      '] : lines).join('\n') }]);
+    const last = model.getLineCount();
+    me.setPosition(cursor && !isTyped
+      ? { lineNumber: line + cursor.index, column: cursor.column }
+      : { lineNumber: last, column: model.getLineMaxColumn(last) });
+    me.revealLine(last);
+    me.revealPosition(me.getPosition()); // if they do not all fit
   },
   setGroupDecorations() {
     const se = this;
@@ -810,10 +837,12 @@ D.Se.prototype = {
     // interpreter answers it with no new prompt, so sending it would leave Ride's
     // and silent execute's bookkeeping waiting for one.
     if (trace && se.promptType === 1 && es.every((x) => /^\s*$/.test(x))) return;
+    const { lineNumber, column } = me.getPosition();
     se.undoChanges();
-    se.ide.exec(es, trace);
+    delete se.kept;
+    se.ide.exec(es, trace, { index: ls.indexOf(lineNumber), column });
     se.setDecorations();
-    se.histAdd(es.filter((x) => !/^\s*$/.test(x)));
+    se.histAdd(es.filter((x) => !/^\s*$/.test(x)).reverse()); // the latest line is first
     model._commandManager.clear();
   },
   autoCloseBrackets(x) { this.me.updateOptions({ autoClosingBrackets: x ? 'always' : 'never' }); },

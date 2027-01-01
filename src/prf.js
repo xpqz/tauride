@@ -8,6 +8,7 @@
 // [name, default]: the type is determined from the default value; the setter
 // enforces the type and handles encoding
 D.prfCore.definePrefs(D.prf = {}, [
+  ['afterError', 'discard'], // the lines below one that gives an error: discard, keep or run
   ['agent', 0], // integration port (Tauri, tauri/integration.md): open the port read only
   ['agentControl', 0], // let a client execute, edit, save and drive the tracer; implies read only
   ['agentConfirm', 0], // ask Run / Deny before each control request except an interrupt
