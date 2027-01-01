@@ -138,14 +138,26 @@ exports.sessionLastLines = function sessionLastLines(n) {
   return D.ide.wins[0].me.getModel().getLinesContent().slice(-n);
 };
 
+// Ride runs an empty line at the start, as the interpreter does not report its status before. Until
+// that line is answered, a line that a test sends waits, and the Session says that it is ready.
+const statusKnown = (client) => client.waitUntil(() => client.execute(() => {
+  const { ide } = D;
+  if (!ide || !ide.promptReceived || !D.remoteIdentification) return false;
+  const asks = ide.hasSubscribe && D.silexCore.supports(D.remoteIdentification)
+    && (D.prf.sbar() || /\{TID\}/i.test(D.prf.title()));
+  return (ide.statusKnown || !asks) && !ide.silex.running() && ide.quiescent();
+}), { timeout: 10000, interval: 20, timeoutMsg: 'the first line of Ride was not answered' });
+
 class TFW {
   // options, or a function of the test that returns them.
   // eslint-disable-next-line class-methods-use-this -- the instance is a namespace for the hooks
   init(options = {}) {
     test.beforeEach(async (t) => {
-      t.context.app = new TauriApplication(typeof options === 'function' ? options(t) : options);
+      const given = typeof options === 'function' ? options(t) : options;
+      t.context.app = new TauriApplication(given);
       t.context.app.testTitle = t.title.replace(/^beforeEach hook for /, '');
       await t.context.app.start();
+      if (given.src === 'se' && given.interpreter) await statusKnown(t.context.app.client);
       t.context.userData = t.context.app.userData;
     });
     test.afterEach.always(async (t) => {

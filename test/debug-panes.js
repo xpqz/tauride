@@ -255,8 +255,11 @@ test('an interpreter without subscriptions is polled only for what is shown', as
     };
   });
   const asked = async (prefs, name) => {
-    await show(c, prefs);
-    await c.execute(() => window.asked.clear());
+    // The request for a pane can be sent before the next step of the test.
+    await c.execute((p) => {
+      window.asked.clear();
+      Object.keys(p).forEach((k) => D.prf[k](p[k]));
+    }, prefs);
     // The second pane does not wait for the next poll, which is up to 5 s away.
     await c.waitUntil(() => c.execute((x) => window.asked.has(x), name), { timeout: 2500 });
     return c.execute(() => [...window.asked].sort());
