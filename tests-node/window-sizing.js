@@ -231,6 +231,27 @@ test('connection cog uses content minima without legacy frame offsets', async ()
   }
 });
 
+test('a configuration pane toggle reports the new state before it asks for another size (#470)', async () => {
+  const steps = [];
+  const toggle = cnCore.createToggleConfig({
+    winstate: { launchWin: { width: 400, expandedWidth: 900, expanded: true } },
+    rhsVisible: () => true,
+    wm: {
+      main: () => ({
+        setMinSize(...x) { steps.push(['min', ...x]); },
+        contentBounds: async () => ({ height: 700 }),
+        setContentSize(...x) { steps.push(['size', ...x]); },
+      }),
+      saveLaunchState(...x) { steps.push(['save', ...x]); },
+    },
+    toggleMaximize() {},
+    setTimer() {},
+  });
+  toggle();
+  await drain();
+  assert.deepEqual(steps, [['save', true, false], ['min', 400, 400], ['size', 400, 700]]);
+});
+
 test('a configuration pane toggle reports back once the pane is shown (#320)', () => {
   const steps = [];
   const timers = [];

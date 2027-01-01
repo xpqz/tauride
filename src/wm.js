@@ -317,7 +317,8 @@
     let main;
     D.wm = {
       main: () => { main = main || new Win(sessionBase + 1); return main; },
-      saveLaunchState: (onLaunch) => invoke('save_win', { onLaunch: !!onLaunch }),
+      // expanded: whether the launch page shows its details; reported before the resize for it.
+      saveLaunchState: (onLaunch, expanded) => invoke('save_win', { onLaunch: !!onLaunch, expanded }),
       newSession: (env) => invoke('session_new', { env: env || {} }).catch(report('new session')),
       current: () => new Win(idOf(currentLabel())),
       get: (id) => new Win(id),

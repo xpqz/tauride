@@ -107,13 +107,13 @@ const createToggleConfig = ({
   winstate.launchWin.expanded = expanded;
   const minwidth = expanded ? 885 : 400;
   const w = wm.main();
+  wm.saveLaunchState(true, expanded); // before the window gets another size
   w.setMinSize(minwidth, 400);
   w.contentBounds().then(({ height }) => w.setContentSize(newWidth, height));
   setTimer(() => {
     toggleMaximize(expanded ? winstate.launchWin.width : 0);
     done && done(); // the pane's fields can take focus only once it is shown
   }, 10);
-  wm.saveLaunchState(true);
 };
 
 module.exports = {
