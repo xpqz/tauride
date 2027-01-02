@@ -418,6 +418,7 @@ class TauriApplication {
     // a first run does.
     const stored = this.options.prefs === undefined ? { sqp: '0' } : this.options.prefs;
     if (stored) fs.writeFileSync(path.join(prefs, 'prefs.json'), JSON.stringify(stored));
+    if (this.options.winstate) fs.writeFileSync(path.join(prefs, 'winstate.json'), JSON.stringify(this.options.winstate));
     if (this.options.connections) fs.writeFileSync(path.join(prefs, 'connections.json'), JSON.stringify(this.options.connections));
   }
 

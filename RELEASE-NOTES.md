@@ -202,6 +202,8 @@ These mostly concern the new desktop shell, the Monaco upgrade or features that 
 - Opening connection details no longer shrinks a fullscreen window. [Tauride #125](https://github.com/xpqz/tauride/issues/125)
 - Connection details no longer leave the window too wide on Windows. [Tauride #221](https://github.com/xpqz/tauride/issues/221)
 - The connection window no longer stays wide at times after its details are hidden. † [Tauride #470](https://github.com/xpqz/tauride/issues/470)
+- The connection window keeps its normal size when it is maximised or full screen, and opens maximised if it was left so. † [Tauride #473](https://github.com/xpqz/tauride/issues/473)
+- A window that was minimised when Tauride quit has its size and place at the next start. † [Tauride #474](https://github.com/xpqz/tauride/issues/474)
 - Changing a size limit no longer un-maximises a window on Windows. [Tauride #216](https://github.com/xpqz/tauride/issues/216)
 - Floating editors on another display can be clicked on macOS. [Tauride #241](https://github.com/xpqz/tauride/issues/241)
 - Floating windows on Windows and Linux no longer have an empty strip above the editor. † [Tauride #342](https://github.com/xpqz/tauride/issues/342)

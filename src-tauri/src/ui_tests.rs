@@ -665,6 +665,26 @@ mod tests {
     }
 }
 
+/// Maximises or minimises the window or makes it full screen, or restores it, as its title bar
+/// does; pages may not.
+#[tauri::command]
+pub fn ui_test_spread(window: WebviewWindow, mode: String, on: bool) -> Result<(), String> {
+    match (mode.as_str(), on) {
+        ("fullscreen", _) => window.set_fullscreen(on),
+        ("minimized", true) => window.minimize(),
+        ("minimized", false) => window.unminimize(),
+        (_, true) => window.maximize(),
+        (_, false) => window.unmaximize(),
+    }.map_err(|e| e.to_string())
+}
+
+/// Saves the state of the window now, and tells whether the window is minimised.
+#[tauri::command]
+pub fn ui_test_save_state(app: AppHandle, window: WebviewWindow) -> Result<bool, String> {
+    crate::winstate::save_now(&app, window.label());
+    window.is_minimized().map_err(|e| e.to_string())
+}
+
 /// PIDs of the processes the app spawned and still runs, with their descendants.
 #[tauri::command]
 pub fn ui_test_spawned_pids<R: Runtime>(app: AppHandle<R>) -> Vec<u32> {

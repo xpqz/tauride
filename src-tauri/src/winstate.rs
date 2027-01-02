@@ -2,8 +2,8 @@
 //! main.js. A session window opens with the launch page's geometry,
 //! switches to the main page's on the renderer's `save-win`, and saves its
 //! outer position and content size (throttled to 2s) under whichever page it
-//! shows. With
-//! several session windows, the last one moved or resized is saved.
+//! shows. While the window is maximised, minimised or full screen, the geometry from
+//! before is kept. With several session windows, the last one moved or resized is saved.
 
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -27,8 +27,53 @@ pub struct WinState {
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Details {
     shown: bool,
-    /// The physical width before the change, until the window has another one.
+    /// The normal physical width before the change, until the window has another one.
     old_width: Option<u32>,
+}
+
+/// Whether a window has its normal size.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Spread {
+    Normal,
+    Maximized,
+    /// Windows moves a minimised window off the screen and gives it no size.
+    Minimized,
+    Fullscreen,
+}
+
+fn spread<R: Runtime>(w: &WebviewWindow<R>) -> Spread {
+    if w.is_minimized().unwrap_or(false) {
+        Spread::Minimized
+    } else if w.is_fullscreen().unwrap_or(false) {
+        Spread::Fullscreen
+    } else if w.is_maximized().unwrap_or(false) && fills_screen(w) {
+        Spread::Maximized
+    } else {
+        Spread::Normal
+    }
+}
+
+/// macOS also calls a window maximised while its size is pinned, as `src/wm.js` does to resize it.
+#[cfg(target_os = "macos")]
+fn fills_screen<R: Runtime>(w: &WebviewWindow<R>) -> bool {
+    let (Ok(size), Ok(Some(monitor))) = (w.outer_size(), w.current_monitor()) else { return true };
+    let area = monitor.work_area().size;
+    size.width.abs_diff(area.width) <= 2 && size.height.abs_diff(area.height) <= 2
+}
+
+#[cfg(not(target_os = "macos"))]
+fn fills_screen<R: Runtime>(_: &WebviewWindow<R>) -> bool {
+    true
+}
+
+/// Whether the window of `page` was left maximised.
+pub fn was_maximized<R: Runtime>(app: &AppHandle<R>, page: &str) -> bool {
+    app.state::<WinState>().get()[page].get("maximized").and_then(Value::as_bool).unwrap_or(false)
+}
+
+/// The key of the launch page's width with its details shown or hidden.
+fn launch_width_key(expanded: bool) -> &'static str {
+    if expanded { "expandedWidth" } else { "width" }
 }
 
 fn file() -> PathBuf {
@@ -36,7 +81,8 @@ fn file() -> PathBuf {
     crate::user_data_dir().join(format!("{name}.json"))
 }
 
-/// Fills in missing defaults. Whether DevTools are open is not window state:
+/// Fills in missing defaults, also for a page that was saved without a size, as its place is not
+/// one on the screen either. Whether DevTools are open is not window state:
 /// a stored `devTools` key is dropped so it cannot reopen them at launch.
 fn normalise(mut db: Value) -> Value {
     if let Some(o) = db.as_object_mut() {
@@ -44,6 +90,25 @@ fn normalise(mut db: Value) -> Value {
     }
     if db.get("theme").is_none() {
         db["theme"] = json!("light");
+    }
+    for page in ["launchWin", "mainWin"] {
+        let Some(win) = db.get_mut(page).and_then(Value::as_object_mut) else { continue };
+        let bad = |x: Option<&Value>| x.and_then(Value::as_f64).is_some_and(|x| x < 1.0);
+        if !["width", "expandedWidth", "height"].iter().any(|k| bad(win.get(*k))) {
+            continue;
+        }
+        let defaults = if page == "launchWin" {
+            [("width", 400), ("expandedWidth", 900), ("height", 400)].as_slice()
+        } else {
+            [("width", 800), ("height", 600)].as_slice()
+        };
+        for (k, x) in defaults {
+            if bad(win.get(*k)) {
+                win.insert((*k).into(), json!(x));
+            }
+        }
+        win.remove("x");
+        win.remove("y");
     }
     if db.get("launchWin").is_none() {
         db["launchWin"] = json!({ "expandedWidth": 900, "width": 400, "height": 400, "expanded": false });
@@ -169,7 +234,21 @@ pub fn save_now<R: Runtime>(app: &AppHandle<R>, label: &str) {
     // thread, which can itself be waiting for `db`, so they are all made
     // before `db` is locked.
     let (Ok(scale), Ok(pos), Ok(size)) = (w.scale_factor(), w.outer_position(), w.inner_size()) else { return };
-    let maximized = w.is_maximized().unwrap_or(false);
+    match spread(&w) {
+        Spread::Normal => {}
+        Spread::Maximized => {
+            {
+                let mut db = ws.db.lock().unwrap();
+                if !db[page].is_object() {
+                    db[page] = json!({});
+                }
+                db[page]["maximized"] = json!(true);
+            }
+            ws.write();
+            return;
+        }
+        Spread::Minimized | Spread::Fullscreen => return,
+    }
     let details = ws.details.lock().unwrap().get_mut(label).map(|d| {
         if d.old_width != Some(size.width) {
             d.old_width = None;
@@ -193,10 +272,10 @@ pub fn save_now<R: Runtime>(app: &AppHandle<R>, label: &str) {
         win["x"] = json!(pos.x);
         win["y"] = json!(pos.y);
         if !resizing {
-            win[if on_launch && expanded { "expandedWidth" } else { "width" }] = json!(size.width);
+            win[launch_width_key(on_launch && expanded)] = json!(size.width);
         }
         win["height"] = json!(size.height);
-        win["maximized"] = json!(maximized);
+        win["maximized"] = json!(false);
     }
     ws.write();
 }
@@ -227,18 +306,31 @@ pub fn save_win<R: Runtime>(app: AppHandle<R>, window: WebviewWindow<R>, on_laun
     if let Some(shown) = expanded {
         // Asked for before `details` is locked, like the queries of `save_now`.
         let width = window.inner_size().ok().map(|s| s.width);
+        let is_normal = spread(&window) == Spread::Normal;
+        let scale = window.scale_factor().unwrap_or(1.0);
+        let stored = ws.get()["launchWin"].clone();
         let mut details = ws.details.lock().unwrap();
         let before = details.get(&label).copied();
         if before.map(|d| d.shown) != Some(shown) {
             // The first report is of the state that the window opened with.
-            details.insert(label.clone(), Details { shown, old_width: before.and(width) });
+            let old_width = before.and_then(|d| if is_normal {
+                width
+            } else {
+                // What the window goes back to.
+                stored.get(launch_width_key(d.shown)).and_then(Value::as_f64).map(|x| (x * scale).round() as u32)
+            });
+            details.insert(label.clone(), Details { shown, old_width });
         }
     }
     schedule_save(&app, &label);
     let was = ws.on_launch_page.lock().unwrap().insert(label, on_launch).unwrap_or(true);
     if was != on_launch {
+        let maximized = was_maximized(&app, "mainWin");
+        if !maximized && spread(&window) == Spread::Maximized {
+            let _ = window.unmaximize();
+        }
         apply(&window, restore(&app, "mainWin"));
-        if ws.get()["mainWin"].get("maximized").and_then(Value::as_bool).unwrap_or(false) {
+        if maximized {
             let _ = window.maximize();
         }
     }
@@ -455,6 +547,18 @@ mod tests {
         let launch = &saved(&d)["launchWin"];
         assert_eq!(launch["width"], json!(400), "the plain width is kept while expanded");
         assert_eq!(launch["expandedWidth"], json!(0.0));
+    }
+
+    #[test]
+    fn a_page_that_was_saved_without_a_size_gets_the_default_one() {
+        let db = normalise(json!({
+            "launchWin": { "width": 0.0, "expandedWidth": 950.0, "height": 0.0, "x": -26713.0, "y": -26713.0, "expanded": false, "maximized": true },
+            "mainWin": { "width": 0, "height": 0, "x": -32000, "y": -32000 },
+        }));
+        assert_eq!(db["launchWin"], json!({ "width": 400, "expandedWidth": 950.0, "height": 400, "expanded": false, "maximized": true }));
+        assert_eq!(db["mainWin"], json!({ "width": 800, "height": 600 }));
+        let good = json!({ "width": 820.0, "height": 610.0, "x": -300.0, "y": 20.0 });
+        assert_eq!(normalise(json!({ "mainWin": good.clone() }))["mainWin"], good);
     }
 
     fn details(app: &tauri::App<MockRuntime>, label: &str) -> Option<Details> {
