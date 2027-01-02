@@ -9,17 +9,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {case: same-1, mode: http, parallel: 12}
-          - {case: same-2, mode: http, parallel: 12}
-          - {case: no-files, mode: http, parallel: 12, files: '0'}
-          - {case: short, mode: http, parallel: 12, short: '1'}
-          - {case: connect-short, mode: connect, parallel: 12, short: '1'}
+        case: [plain, nonet, http, curl, serve]
+        copy: [1, 2, 3]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      FILES: ${{ matrix.files }}
-      SHORT: ${{ matrix.short }}
       DYALOG_VERSION: 21.0.55109
       DYALOG_SHA256: 03d9dc2fa22fa434ea91a60a6d3af47674b907bba2db8c0f30b9276c8afe509a
     steps:
@@ -44,7 +38,7 @@ jobs:
           sudo mkdir -m 777 /tmp/cores
           sudo sysctl -w kernel.core_pattern=/tmp/cores/core.%e.%p
           ulimit -c unlimited
-          node repro/start.js ${{ matrix.mode }} 300 ${{ matrix.parallel }}
+          TERM=xterm repro/loop.sh ${{ matrix.case }} 300 24
       - if: always()
         run: |
           for c in $(ls /tmp/cores/* | head -5); do
