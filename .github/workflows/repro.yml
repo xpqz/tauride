@@ -9,10 +9,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [nostartup, nostartup-nonet, smallws, smallws-nonet]
-        copy: [1, 2, 3, 4]
+        case: [report]
+        copy: [1, 2, 3]
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 40
     env:
       DYALOG_VERSION: 21.0.55109
       DYALOG_SHA256: 03d9dc2fa22fa434ea91a60a6d3af47674b907bba2db8c0f30b9276c8afe509a
@@ -43,7 +43,7 @@ jobs:
             d=$(dirname "$(readlink -f "$(command -v dyalog)")")
             sudo mkdir /tmp/aside && sudo mv "$d"/StartupSession* /tmp/aside/
           fi
-          TERM=xterm repro/loop.sh ${{ matrix.case }} 300 24
+          export TERM=xterm; time sh repro/report.sh | tee out; echo "#### TOTAL report: $(sed 's/.*: //' out | sort | uniq -c | tr '\n' ' ')"
       - if: always()
         run: |
           for c in $(ls /tmp/cores/* | head -5); do
