@@ -195,11 +195,18 @@ for (const mode of ['fullscreen', 'maximized']) {
       t.deepEqual(await stored(), { ...before, maximized: true }, 'the normal size and place are kept');
     }
     await toggle(c, true);
+    await c.execute(() => {
+      window.seenWidths = [];
+      window.addEventListener('resize', () => window.seenWidths.push(window.innerWidth));
+    });
     await spread(c, mode, false);
     const restored = await settledLayout(
       c,
       (x) => !x[mode] && Math.abs(x.width - shown.width) <= 2,
     );
+    // A save at any moment may store the width, so it is never the minimum for the details.
+    const seen = await c.execute(() => window.seenWidths);
+    t.false(seen.some((x) => Math.abs(x - 885) <= 2), `no width in between: ${seen}`);
     near(t, restored.height, normal.height, 'height after the restore');
     const hidden = await toggle(c, false, true);
     near(t, hidden.width, normal.width, 'width without details');

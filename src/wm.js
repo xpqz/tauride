@@ -295,10 +295,12 @@
         wait && wait.stop && wait.stop();
       }
 
+      // While a width waits for the window to be restored, the minimum waits with it: a larger
+      // minimum alone would give the restored window a width that is neither the old nor the new.
       setMinSize(w, h) {
         this.queued('setMinSize', (sz) => {
           sz.min = new LogicalSize(w, h);
-          return this.limit(sz, false);
+          return sz.widthOnRestore ? undefined : this.limit(sz, false);
         });
       }
 

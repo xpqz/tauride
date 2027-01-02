@@ -219,6 +219,23 @@ for (const mode of ['fullscreen', 'maximized']) {
     assert.equal(state.resized.length, 0);
   });
 
+  for (const platform of ['linux', 'macos', 'windows']) {
+    test(`a minimum set after a width while ${mode} on ${platform} waits for the restore with it (#473)`, async () => {
+      const { win, calls, state } = load({ [mode]: true, platform });
+      win.setContentWidth(900);
+      win.setMinSize(885, 400);
+      await drain();
+      assert.deepEqual(calls, []);
+      state[mode] = false;
+      state.resized.slice().forEach((listener) => listener());
+      await drain();
+      assert.deepEqual(calls.find(([what]) => what === 'min'), ['min', [900, 700]], 'the width comes first');
+      assert.deepEqual(calls.filter(([what]) => what === 'min').pop(), ['min', [885, 400]]);
+      assert.deepEqual(sizes(calls), [[900, 700]]);
+      assert.equal(state.resized.length, 0);
+    });
+  }
+
   test(`a session does not get a width that the connection page set while ${mode}`, async () => {
     const {
       D, win, calls, state,
