@@ -10,10 +10,27 @@ const font = (c, selector, pseudo) => c.execute(
   selector,
   pseudo,
 );
+// Some versions of WebKit give the style of the field for its placeholder.
+const reportsPlaceholder = (c) => c.execute(() => {
+  const style = document.createElement('style');
+  style.textContent = '#zz_placeholder::placeholder { font-family: cursive; }';
+  const field = document.createElement('input');
+  field.id = 'zz_placeholder';
+  field.placeholder = 'x';
+  document.body.append(style, field);
+  const given = getComputedStyle(field, '::placeholder').fontFamily;
+  style.remove();
+  field.remove();
+  return given === 'cursive';
+});
 const isApl = async (t, c, selector) => {
   t.regex(await font(c, selector), /^"?apl"?,/, selector);
 };
 const isNotApl = async (t, c, selector, pseudo) => {
+  if (pseudo && !await reportsPlaceholder(c)) {
+    t.log('This browser does not report the font of a placeholder');
+    return;
+  }
   t.notRegex(await font(c, selector, pseudo), /^"?apl"?,/, `${selector} ${pseudo || ''}`);
 };
 
