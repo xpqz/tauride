@@ -83,6 +83,23 @@ nativeTest('Edit Select All targets focused Preferences fields without changing 
   }), { timeout: 10000, timeoutMsg: 'Main editor Select All stopped working' });
 });
 
+nativeTest('a click in the menu bar works while the menu is being replaced', async (t) => {
+  const c = t.context.app.client;
+  await openPreferences(c, 'title');
+  await focusNativeWindow(c);
+  const [clicked, later] = await c.execute(async () => {
+    const field = document.querySelector('#title_inp');
+    field.focus();
+    field.setSelectionRange(2, 2);
+    const { invoke } = window.__TAURI_INTERNALS__;
+    const id = await invoke('ui_test_menu_command', { command: 'SA', dispatch: false });
+    D.ide.updMenu();
+    return [id, await invoke('ui_test_menu_command', { command: 'SA' })];
+  });
+  t.is(later, clicked, 'the click is in the menu that is about to go');
+  await assertFieldSelected(t, c, '#title_inp');
+});
+
 nativeTest('physical Cmd+A replaces the focused Preferences Title text', async (t) => {
   const c = t.context.app.client;
   const originalMain = await mainEditorState(c);
@@ -129,6 +146,8 @@ nativeTest('Select All in one session leaves another session’s Preferences sel
   );
   await typeTitle('foreground title');
   await focusNativeWindow(c);
+  // The menu bar follows the focus: until then, it is the menu of the other session.
+  await c.waitUntil(async () => (await c.execute(() => window.__TAURI_INTERNALS__.invoke('ui_test_menu_command', { command: 'SA', dispatch: false }))).startsWith(`app:w${secondId}:`), { timeout: 10000, timeoutMsg: 'The menu bar did not follow the focus' });
   await invokeSelectAll(c);
   await assertFieldSelected(t, c, '#title_inp');
 

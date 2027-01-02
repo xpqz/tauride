@@ -700,7 +700,7 @@
   // ride-menu event with the item's id. Electron's roles map to Monaco's
   // actions when an editor has focus, else to document.execCommand.
   const menuClicks = new Map();
-  const appClicks = new Map(); // the application menu's, which popups must not clear
+  const appMenus = core.createAppMenus(); // their handlers, which popups must not clear
   let menuSeq = 0;
   let menuEvents = null;
   const pageType = new URLSearchParams(window.location.search).get('type');
@@ -746,7 +746,7 @@
   const menuReady = () => {
     if (!menuEvents) {
       menuEvents = tev().listen('ride-menu', ({ payload: id }) => {
-        const f = menuClicks.get(id) || appClicks.get(id);
+        const f = menuClicks.get(id) || appMenus.get(id);
         if (R.env.RIDE_TAURI_DEBUG) rlog('debug', `menu event ${JSON.stringify(id)}: ${f ? 'handled' : `no handler (have ${[...menuClicks.keys()]})`}`);
         if (f) f();
       });
@@ -831,11 +831,12 @@
     // Only macOS has a menu bar; elsewhere RIDE draws its menu in HTML.
     static setApplicationMenu(m) {
       if (nodePlatform !== 'darwin' || !m) return;
-      appClicks.clear();
       menuSeq += 1;
+      const number = menuSeq;
       const { label } = window.__TAURI_INTERNALS__.metadata.currentWindow;
-      const items = menuItems(m.items, `app:${label}:${menuSeq}`, appClicks, true);
+      const items = menuItems(m.items, `app:${label}:${number}`, appMenus.add(number), true);
       menuReady().then(() => invoke('set_app_menu', { items }))
+        .then((installed) => { appMenus.settled(number, installed); }) // unknown after an error
         .then(() => tev().emit('ride-inline-menu-refresh'))
         .catch((e) => rlog('error', 'application menu failed:', e));
     }
