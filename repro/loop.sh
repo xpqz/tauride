@@ -8,8 +8,10 @@ dir=$(mktemp -d); cd "$dir" || exit 1
 run=(dyalog +s -q); input=$here/off.apl
 case $case in
   off) ;;
-  nonet) export DYALOG_NETCORE=0 ;;
+  nostartup) ;;
+  nonet|nostartup-nonet) export DYALOG_NETCORE=0 ;;
   smallws) export MAXWS=32M ;;
+  smallws-nonet) export MAXWS=32M DYALOG_NETCORE=0 ;;
   noaslr) run=(setarch -R dyalog +s -q) ;;
   fix) input=$here/fix.apl ;;
 esac

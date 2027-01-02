@@ -9,8 +9,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [off, nonet, smallws, noaslr, fix, nostartup]
-        copy: [1, 2]
+        case: [nostartup, nostartup-nonet, smallws, smallws-nonet]
+        copy: [1, 2, 3, 4]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -38,7 +38,8 @@ jobs:
           sudo mkdir -m 777 /tmp/cores
           sudo sysctl -w kernel.core_pattern=/tmp/cores/core.%e.%p
           ulimit -c unlimited
-          if [ ${{ matrix.case }} = nostartup ]; then
+          lscpu | grep -E 'Model name|^CPU\(s\)|L2|L3'; dotnet --list-runtimes | grep NETCore
+          if [[ ${{ matrix.case }} = nostartup* ]]; then
             d=$(dirname "$(readlink -f "$(command -v dyalog)")")
             sudo mkdir /tmp/aside && sudo mv "$d"/StartupSession* /tmp/aside/
           fi
