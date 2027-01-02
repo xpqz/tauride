@@ -75,6 +75,7 @@ pub fn session_window<R: Runtime, M: Manager<R>>(manager: &M, label: &str) -> ta
     let mut b = WebviewWindowBuilder::new(manager, label, WebviewUrl::App("index.html".into()))
         .title("Tauride")
         .inner_size(width, height)
+        .maximized(crate::winstate::was_maximized(app, "launchWin"))
         .theme(crate::theme::native(app));
     // macOS paints this behind the title bar too.
     #[cfg(not(target_os = "macos"))]

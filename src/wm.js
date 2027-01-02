@@ -3,7 +3,7 @@
 // Browser Ride keeps its in-page UI without a desktop window adapter.
 // D.wm.create takes window options and a URL, or a function
 // from the new window's id to its URL; a window handle has
-// show, hide, focus, close, destroy, setTitle, setContentBounds, setContentSize,
+// show, hide, focus, close, destroy, setTitle, setContentBounds, setContentSize, setContentWidth,
 // setMinSize, navigate, print, toggleDevTools, onClosed(f), and the promises
 // contentBounds(), isFocused(), exists(), settled() and eval(js). handle.native identifies
 // the parent window for desktop dialogs. Positions and sizes (create's x, y,
@@ -55,9 +55,11 @@
     // show; hiding frees the window first, so that it is never shown pinned.
     // GTK ignores a move of a hidden window and shows it where it was, so on
     // Linux a position set while it is hidden also waits for the next show.
-    // Per label: { min, pending, pendingPosition, positioned, queue, restore };
+    // Per label: { min, pending, pendingPosition, positioned, queue, restore, widthOnRestore };
     // the queue keeps one window's position and size changes and visibility in
     // order, and positioned is set once setContentBounds has been given x and y.
+    // widthOnRestore is { width, stop }: the width that a maximised or fullscreen
+    // window gets once it is restored, and what ends the wait for that.
     const sizing = new Map();
     const sizingOf = (label) => {
       if (!sizing.has(label)) {
@@ -68,6 +70,7 @@
           positioned: false,
           queue: Promise.resolve(),
           restore: null,
+          widthOnRestore: null,
         });
       }
       return sizing.get(label);
@@ -256,6 +259,42 @@
         });
       }
 
+      // Keeps the height. A maximised or fullscreen window gets the width when it is restored.
+      setContentWidth(w) {
+        this.queued('setSize', async (sz) => {
+          if (!await this.ww.isVisible()) {
+            sz.pending = await this.withWidth(w);
+          } else if (!await this.spread()) {
+            this.forgetWidth();
+            await this.resizeShown(sz, await this.withWidth(w));
+          } else if (sz.widthOnRestore) {
+            sz.widthOnRestore.width = w;
+          } else {
+            const wait = { width: w };
+            sz.widthOnRestore = wait;
+            wait.stop = await this.ww.onResized(() => this.queued('restore the width', async () => {
+              if (sz.widthOnRestore !== wait || await this.spread()) return;
+              this.forgetWidth();
+              await this.resizeShown(sz, await this.withWidth(wait.width));
+            }));
+            if (sz.widthOnRestore !== wait) wait.stop();
+          }
+        });
+      }
+
+      async withWidth(w) {
+        const [size, scale] = await Promise.all([this.ww.innerSize(), this.ww.scaleFactor()]);
+        return new LogicalSize(w, size.toLogical(scale).height);
+      }
+
+      // The window no longer gets the width that was set while it was maximised or fullscreen.
+      forgetWidth() {
+        const sz = sizingOf(this.label);
+        const wait = sz.widthOnRestore;
+        sz.widthOnRestore = null;
+        wait && wait.stop && wait.stop();
+      }
+
       setMinSize(w, h) {
         this.queued('setMinSize', (sz) => {
           sz.min = new LogicalSize(w, h);
@@ -318,7 +357,10 @@
     D.wm = {
       main: () => { main = main || new Win(sessionBase + 1); return main; },
       // expanded: whether the launch page shows its details; reported before the resize for it.
-      saveLaunchState: (onLaunch, expanded) => invoke('save_win', { onLaunch: !!onLaunch, expanded }),
+      saveLaunchState(onLaunch, expanded) {
+        if (!onLaunch) D.wm.main().forgetWidth(); // it is the launch page's
+        return invoke('save_win', { onLaunch: !!onLaunch, expanded });
+      },
       newSession: (env) => invoke('session_new', { env: env || {} }).catch(report('new session')),
       current: () => new Win(idOf(currentLabel())),
       get: (id) => new Win(id),

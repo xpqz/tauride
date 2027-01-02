@@ -52,10 +52,10 @@ async function setContentHeight(c, height) {
 }
 
 // The cog shows or hides #cn_rhs at once, but queues the native resize
-// (setContentSize, a 'setSize' step in the main window's sizing queue) only
-// once a contentBounds() round trip returns. A layout sampled before that step
-// has run can be stable at the old width, so a toggle counts the queued resizes
-// and waits for the cog's to be queued and the queue to drain. A drained queue
+// (setContentWidth, a 'setSize' step in the main window's sizing queue). A
+// layout sampled before that step has run can be stable at the old width, so a
+// toggle counts the queued resizes and waits for the cog's to be queued and the
+// queue to drain. A drained queue
 // means the resize was requested, not that the window manager has applied it,
 // so at normal size, where the cog changes the width, a toggle also waits for
 // the width to change.
@@ -142,6 +142,58 @@ tauriTest('a save before the window has its new size keeps the normal width', as
   const { width } = await settledLayout(c, (x) => !x.expanded && x.width === normal.width);
   t.is(width, normal.width);
 });
+
+const spread = (c, mode, on) => c.execute(
+  (m, x) => window.__TAURI_INTERNALS__.invoke('ui_test_spread', { mode: m, on: x }),
+  mode,
+  on,
+);
+const near = (t, actual, expected, what) => {
+  t.true(Math.abs(actual - expected) <= 2, `${what}: ${actual}, expected ${expected}`);
+};
+
+for (const mode of ['fullscreen', 'maximized']) {
+  tauriTest(`a ${mode} connection window goes back to the normal size for what it shows (#473)`, async (t) => {
+    const c = t.context.app.client;
+    await (await c.$('#cn_neu')).click();
+    if ((await settledLayout(c)).expanded) await toggle(c, false, true);
+    await setContentHeight(c, 475);
+    const normal = await settledLayout(c);
+    const shown = await toggle(c, true, true);
+    await toggle(c, false, true);
+    const stored = () => c.execute(() => ({ ...D.el.getGlobal('winstate').launchWin }));
+    await c.waitUntil(async () => Math.abs((await stored()).height - 475) < 1, { timeout: 10000, timeoutMsg: 'The normal size was not saved' });
+    const before = await stored();
+
+    await spread(c, mode, true);
+    await settledLayout(c, (x) => x[mode] && x.width > shown.width);
+    if (mode === 'maximized') {
+      await c.waitUntil(async () => (await stored()).maximized, { timeout: 10000, timeoutMsg: 'The maximised state was not saved' });
+      t.deepEqual(await stored(), { ...before, maximized: true }, 'the normal size and place are kept');
+    }
+    await toggle(c, true);
+    await spread(c, mode, false);
+    const restored = await settledLayout(
+      c,
+      (x) => !x[mode] && Math.abs(x.width - shown.width) <= 2,
+    );
+    near(t, restored.height, normal.height, 'height after the restore');
+    const hidden = await toggle(c, false, true);
+    near(t, hidden.width, normal.width, 'width without details');
+
+    // Hidden while the window is large.
+    await toggle(c, true, true);
+    await spread(c, mode, true);
+    await settledLayout(c, (x) => x[mode] && x.width > shown.width);
+    await toggle(c, false);
+    await spread(c, mode, false);
+    await settledLayout(c, (x) => !x[mode] && Math.abs(x.width - normal.width) <= 2);
+    await c.waitUntil(async () => !(await stored()).maximized, { timeout: 10000, timeoutMsg: 'The restored state was not saved' });
+    const after = await stored();
+    near(t, after.width, before.width, 'stored width');
+    near(t, after.expandedWidth, before.expandedWidth, 'stored width with details');
+  });
+}
 
 for (const mode of ['fullscreen', 'maximized']) {
   tauriTest(`cn-cog-preserves-${mode}-size`, async (t) => {

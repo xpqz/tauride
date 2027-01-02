@@ -2,8 +2,8 @@
 //! main.js. A session window opens with the launch page's geometry,
 //! switches to the main page's on the renderer's `save-win`, and saves its
 //! outer position and content size (throttled to 2s) under whichever page it
-//! shows. With
-//! several session windows, the last one moved or resized is saved.
+//! shows. While the window is maximised or full screen, the geometry from before
+//! is kept. With several session windows, the last one moved or resized is saved.
 
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -27,8 +27,49 @@ pub struct WinState {
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Details {
     shown: bool,
-    /// The physical width before the change, until the window has another one.
+    /// The normal physical width before the change, until the window has another one.
     old_width: Option<u32>,
+}
+
+/// Whether a window has its normal size.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Spread {
+    Normal,
+    Maximized,
+    Fullscreen,
+}
+
+fn spread<R: Runtime>(w: &WebviewWindow<R>) -> Spread {
+    if w.is_fullscreen().unwrap_or(false) {
+        Spread::Fullscreen
+    } else if w.is_maximized().unwrap_or(false) && fills_screen(w) {
+        Spread::Maximized
+    } else {
+        Spread::Normal
+    }
+}
+
+/// macOS also calls a window maximised while its size is pinned, as `src/wm.js` does to resize it.
+#[cfg(target_os = "macos")]
+fn fills_screen<R: Runtime>(w: &WebviewWindow<R>) -> bool {
+    let (Ok(size), Ok(Some(monitor))) = (w.outer_size(), w.current_monitor()) else { return true };
+    let area = monitor.work_area().size;
+    size.width.abs_diff(area.width) <= 2 && size.height.abs_diff(area.height) <= 2
+}
+
+#[cfg(not(target_os = "macos"))]
+fn fills_screen<R: Runtime>(_: &WebviewWindow<R>) -> bool {
+    true
+}
+
+/// Whether the window of `page` was left maximised.
+pub fn was_maximized<R: Runtime>(app: &AppHandle<R>, page: &str) -> bool {
+    app.state::<WinState>().get()[page].get("maximized").and_then(Value::as_bool).unwrap_or(false)
+}
+
+/// The key of the launch page's width with its details shown or hidden.
+fn launch_width_key(expanded: bool) -> &'static str {
+    if expanded { "expandedWidth" } else { "width" }
 }
 
 fn file() -> PathBuf {
@@ -169,7 +210,21 @@ pub fn save_now<R: Runtime>(app: &AppHandle<R>, label: &str) {
     // thread, which can itself be waiting for `db`, so they are all made
     // before `db` is locked.
     let (Ok(scale), Ok(pos), Ok(size)) = (w.scale_factor(), w.outer_position(), w.inner_size()) else { return };
-    let maximized = w.is_maximized().unwrap_or(false);
+    match spread(&w) {
+        Spread::Normal => {}
+        Spread::Maximized => {
+            {
+                let mut db = ws.db.lock().unwrap();
+                if !db[page].is_object() {
+                    db[page] = json!({});
+                }
+                db[page]["maximized"] = json!(true);
+            }
+            ws.write();
+            return;
+        }
+        Spread::Fullscreen => return,
+    }
     let details = ws.details.lock().unwrap().get_mut(label).map(|d| {
         if d.old_width != Some(size.width) {
             d.old_width = None;
@@ -193,10 +248,10 @@ pub fn save_now<R: Runtime>(app: &AppHandle<R>, label: &str) {
         win["x"] = json!(pos.x);
         win["y"] = json!(pos.y);
         if !resizing {
-            win[if on_launch && expanded { "expandedWidth" } else { "width" }] = json!(size.width);
+            win[launch_width_key(on_launch && expanded)] = json!(size.width);
         }
         win["height"] = json!(size.height);
-        win["maximized"] = json!(maximized);
+        win["maximized"] = json!(false);
     }
     ws.write();
 }
@@ -227,18 +282,31 @@ pub fn save_win<R: Runtime>(app: AppHandle<R>, window: WebviewWindow<R>, on_laun
     if let Some(shown) = expanded {
         // Asked for before `details` is locked, like the queries of `save_now`.
         let width = window.inner_size().ok().map(|s| s.width);
+        let is_normal = spread(&window) == Spread::Normal;
+        let scale = window.scale_factor().unwrap_or(1.0);
+        let stored = ws.get()["launchWin"].clone();
         let mut details = ws.details.lock().unwrap();
         let before = details.get(&label).copied();
         if before.map(|d| d.shown) != Some(shown) {
             // The first report is of the state that the window opened with.
-            details.insert(label.clone(), Details { shown, old_width: before.and(width) });
+            let old_width = before.and_then(|d| if is_normal {
+                width
+            } else {
+                // What the window goes back to.
+                stored.get(launch_width_key(d.shown)).and_then(Value::as_f64).map(|x| (x * scale).round() as u32)
+            });
+            details.insert(label.clone(), Details { shown, old_width });
         }
     }
     schedule_save(&app, &label);
     let was = ws.on_launch_page.lock().unwrap().insert(label, on_launch).unwrap_or(true);
     if was != on_launch {
+        let maximized = was_maximized(&app, "mainWin");
+        if !maximized && spread(&window) == Spread::Maximized {
+            let _ = window.unmaximize();
+        }
         apply(&window, restore(&app, "mainWin"));
-        if ws.get()["mainWin"].get("maximized").and_then(Value::as_bool).unwrap_or(false) {
+        if maximized {
             let _ = window.maximize();
         }
     }

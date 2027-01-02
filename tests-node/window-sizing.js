@@ -48,6 +48,8 @@ function load({
 
     async isVisible() { return state.visible; }
 
+    async innerSize() { return { toLogical: () => ({ width: 500, height: state.height || 700 }) }; }
+
     async isFullscreen() { return state.fullscreen; }
 
     async isMaximized() { return state.maximized; }
@@ -81,7 +83,7 @@ function load({
         dpi: { LogicalSize: Size, LogicalPosition: Position },
         event: { listen(event, handler) { listeners[event] = handler; } },
       },
-      __TAURI_INTERNALS__: { metadata: { currentWindow: { label: 'main' } } },
+      __TAURI_INTERNALS__: { metadata: { currentWindow: { label: 'main' } }, invoke: () => Promise.resolve() },
       __rideSync() {},
     },
     setTimeout(callback) { callback(); },
@@ -195,6 +197,56 @@ for (const mode of ['fullscreen', 'maximized']) {
   });
 }
 
+const sizes = (calls) => calls.filter(([what]) => what === 'size').map(([, size]) => size);
+
+for (const mode of ['fullscreen', 'maximized']) {
+  test(`a width set while ${mode} applies with the normal height once the window is restored (#473)`, async () => {
+    const { win, calls, state } = load({ [mode]: true });
+    win.setContentWidth(900);
+    win.setContentWidth(400);
+    win.setContentWidth(950);
+    await drain();
+    assert.equal(state.resized.length, 1, 'one restore listener');
+    state.resized[0]();
+    await drain();
+    assert.deepEqual(calls, [], 'a resize that leaves the window spread changes nothing');
+    state[mode] = false;
+    state.height = 450;
+    state.resized[0]();
+    state.resized[0]();
+    await drain();
+    assert.deepEqual(sizes(calls), [[950, 450]]);
+    assert.equal(state.resized.length, 0);
+  });
+
+  test(`a session does not get a width that the connection page set while ${mode}`, async () => {
+    const {
+      D, win, calls, state,
+    } = load({ [mode]: true });
+    win.setContentWidth(900);
+    await drain();
+    const [listener] = state.resized;
+    D.wm.saveLaunchState(false);
+    state[mode] = false;
+    listener();
+    await drain();
+    assert.deepEqual(sizes(calls), []);
+    assert.equal(state.resized.length, 0);
+  });
+}
+
+test('a width for a normal window replaces one that waits for a restore', async () => {
+  const { win, calls, state } = load({ maximized: true });
+  win.setContentWidth(900);
+  await drain();
+  const [listener] = state.resized;
+  state.maximized = false;
+  win.setContentWidth(400);
+  listener();
+  await drain();
+  assert.deepEqual(sizes(calls), [[400, 700]]);
+});
+
 test('on Windows a minimum for a normal window applies at once', async () => {
   const { win, calls, state } = load({ platform: 'windows' });
   win.setMinSize(885, 400);
@@ -239,8 +291,7 @@ test('a configuration pane toggle reports the new state before it asks for anoth
     wm: {
       main: () => ({
         setMinSize(...x) { steps.push(['min', ...x]); },
-        contentBounds: async () => ({ height: 700 }),
-        setContentSize(...x) { steps.push(['size', ...x]); },
+        setContentWidth(...x) { steps.push(['width', ...x]); },
       }),
       saveLaunchState(...x) { steps.push(['save', ...x]); },
     },
@@ -249,7 +300,7 @@ test('a configuration pane toggle reports the new state before it asks for anoth
   });
   toggle();
   await drain();
-  assert.deepEqual(steps, [['save', true, false], ['min', 400, 400], ['size', 400, 700]]);
+  assert.deepEqual(steps, [['save', true, false], ['min', 400, 400], ['width', 400]]);
 });
 
 test('a configuration pane toggle reports back once the pane is shown (#320)', () => {
@@ -260,7 +311,7 @@ test('a configuration pane toggle reports back once the pane is shown (#320)', (
     rhsVisible: () => false,
     wm: {
       main: () => ({
-        setMinSize() {}, contentBounds: async () => ({ height: 700 }), setContentSize() {},
+        setMinSize() {}, setContentWidth() {},
       }),
       saveLaunchState() {},
     },

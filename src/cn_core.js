@@ -109,7 +109,7 @@ const createToggleConfig = ({
   const w = wm.main();
   wm.saveLaunchState(true, expanded); // before the window gets another size
   w.setMinSize(minwidth, 400);
-  w.contentBounds().then(({ height }) => w.setContentSize(newWidth, height));
+  w.setContentWidth(newWidth);
   setTimer(() => {
     toggleMaximize(expanded ? winstate.launchWin.width : 0);
     done && done(); // the pane's fields can take focus only once it is shown
