@@ -107,13 +107,15 @@ disabled on the line, or for the file, with the reason after `--`.
 interpreter; `test:fake-interpreter` runs the connection tests against a fake one. `test:unit` runs frontend and harness regressions without a display
 or interpreter, including session, editor, tokenizer, floating-window IPC and
 app lifecycle checks. CI runs these regressions and the connection-screen cases
-under Xvfb on Linux, and compiles the test app on all three platforms. The `ui-linux`
+under Xvfb on Linux, and compiles the test app on Linux and Windows. The `ui-linux`
 and `ui-windows` jobs install a pinned Dyalog and run the full interpreter suite,
 which includes the layout tests, in six parts side by side (`npm test -- --part=2/6`
 runs the second). On Linux it runs under Xvfb, with openbox managing the windows. The `ui-zf` job
 runs `npm run test:zf`, in three parts, against the same package and the runner's Chrome; it is
-non-blocking until it has three green runs on main. The interpreter suite does
-not run on macOS in CI.
+non-blocking until it has three green runs on main. 
+CI builds for macOS only for a release tag, as GitHub often has no free macOS machine, and
+runs no interpreter suite there. So before a merge, run `npm run lint:rust`,
+`cargo test` in `src-tauri`, `npm run test:unit` and `npm test` on a Mac.
 
 Without a window manager, an X11 display gives no window focus and does not
 maximise or make windows fullscreen, so the tests that check those skip their
