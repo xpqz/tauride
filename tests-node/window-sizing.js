@@ -265,7 +265,6 @@ test('on macOS a minimum applies at once to a maximised window', async () => {
 
 test('connection cog uses content minima without legacy frame offsets', async () => {
   const { win, calls } = load();
-  win.contentBounds = async () => ({ height: 700 });
   const winstate = { launchWin: { width: 400, expandedWidth: 900, expanded: false } };
   const toggle = cnCore.createToggleConfig({
     winstate,
@@ -278,7 +277,9 @@ test('connection cog uses content minima without legacy frame offsets', async ()
     calls.length = 0;
     toggle(expanded);
     await drain();
-    assert.deepEqual(calls[0], ['min', [expanded ? 885 : 400, 400]]);
+    const width = expanded ? 900 : 400;
+    assert.deepEqual(calls[0], ['min', [width, expanded ? 700 : 400]], 'no width in between');
+    assert.deepEqual(sizes(calls), [[width, 700]]);
     assert.deepEqual(calls.at(-1), ['min', [expanded ? 885 : 400, 400]]);
   }
 });
