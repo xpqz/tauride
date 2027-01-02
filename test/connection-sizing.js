@@ -152,6 +152,29 @@ const near = (t, actual, expected, what) => {
   t.true(Math.abs(actual - expected) <= 2, `${what}: ${actual}, expected ${expected}`);
 };
 
+for (const from of ['normal', 'maximized']) {
+  tauriTest(`minimising a ${from} window keeps its size and place as they are stored (#474)`, async (t) => {
+    const c = t.context.app.client;
+    const save = () => c.execute(() => window.__TAURI_INTERNALS__.invoke('ui_test_save_state'));
+    const stored = () => c.execute(() => ({ ...D.el.getGlobal('winstate').launchWin }));
+    // The page sets its size when it starts.
+    await c.execute(() => D.wm.main().settled());
+    const { width } = await settledLayout(c);
+    if (from === 'maximized') {
+      await spread(c, from, true);
+      await settledLayout(c, (x) => x.maximized && x.width > width);
+    }
+    await save();
+    const before = await stored();
+    t.true(before.width > 0 && before.height > 0);
+    await spread(c, 'minimized', true);
+    await c.waitUntil(save, { timeout: 10000, timeoutMsg: 'The window was not minimised' });
+    t.deepEqual(await stored(), before);
+    await spread(c, 'minimized', false);
+    await c.waitUntil(async () => !await save(), { timeout: 10000, timeoutMsg: 'The window did not come back' });
+  });
+}
+
 for (const mode of ['fullscreen', 'maximized']) {
   tauriTest(`a ${mode} connection window goes back to the normal size for what it shows (#473)`, async (t) => {
     const c = t.context.app.client;

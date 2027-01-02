@@ -449,6 +449,8 @@ pub fn run() {
         #[cfg(feature = "ui-tests")]
         ui_tests::ui_test_spread,
         #[cfg(feature = "ui-tests")]
+        ui_tests::ui_test_save_state,
+        #[cfg(feature = "ui-tests")]
         ui_tests::ui_test_spawned_pids,
         log,
         #[cfg(windows)]
