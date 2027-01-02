@@ -17,18 +17,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-24.04
-            name: linux-x64
-            bin: tauride
-            bundles: deb,rpm,appimage
-          - os: windows-latest
-            name: windows-x64
-            bin: tauride.exe
-            bundles: nsis,msi
-          - os: macos-latest
-            name: macos-arm64
-            bundles: dmg
+        # GitHub often has no free macOS machine, so macOS is built here only
+        # for a release, whose dmg comes from this job. Its tests run on a Mac
+        # (tauri/README.md).
+        include: >-
+          ${{ fromJSON(format('[{0},{1}{2}]',
+          '{"os":"ubuntu-24.04","name":"linux-x64","bin":"tauride","bundles":"deb,rpm,appimage"}',
+          '{"os":"windows-latest","name":"windows-x64","bin":"tauride.exe","bundles":"nsis,msi"}',
+          startsWith(github.ref, 'refs/tags/v')
+          && ',{"os":"macos-latest","name":"macos-arm64","bundles":"dmg"}' || '')) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
