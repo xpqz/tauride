@@ -1,0 +1,48 @@
+name: Interpreter start
+on:
+  push:
+    branches: [repro-471]
+permissions:
+  contents: read
+jobs:
+  start:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [connect, http]
+        parallel: [1, 4, 12]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      DYALOG_VERSION: 21.0.55109
+      DYALOG_SHA256: 03d9dc2fa22fa434ea91a60a6d3af47674b907bba2db8c0f30b9276c8afe509a
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache@v4
+        id: dyalog-cache
+        with:
+          path: ${{ runner.temp }}/dyalog.deb
+          key: dyalog-deb-${{ env.DYALOG_VERSION }}
+      - if: steps.dyalog-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/dyalog.deb" \
+            "https://www.dyalog.com/uploads/php/download.dyalog.com/download.php?file=21.0/linux_64_${DYALOG_VERSION}_unicode.x86_64.deb"
+      - run: |
+          echo "${DYALOG_SHA256}  ${RUNNER_TEMP}/dyalog.deb" | sha256sum -c -
+          sudo apt-get update
+          sudo apt-get install -y gdb "$RUNNER_TEMP/dyalog.deb"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+      - run: |
+          sudo mkdir -m 777 /tmp/cores
+          sudo sysctl -w kernel.core_pattern=/tmp/cores/core.%e.%p
+          ulimit -c unlimited
+          node repro/start.js ${{ matrix.mode }} 300 ${{ matrix.parallel }}
+      - if: always()
+        run: |
+          for c in $(ls /tmp/cores/* | head -5); do
+            echo "== $c"
+            exe=$(file "$c" | sed -n "s/.*execfn: '\([^']*\)'.*/\1/p")
+            sudo gdb -batch -ex 'thread apply all bt 25' "$exe" "$c" 2>/dev/null | grep -E '^(#|Thread|Program)' | head -90
+          done
