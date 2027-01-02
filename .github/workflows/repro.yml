@@ -9,11 +9,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [connect, http]
-        parallel: [1, 4, 12]
+        include:
+          - {case: same-1, mode: http, parallel: 12}
+          - {case: same-2, mode: http, parallel: 12}
+          - {case: no-files, mode: http, parallel: 12, files: '0'}
+          - {case: short, mode: http, parallel: 12, short: '1'}
+          - {case: connect-short, mode: connect, parallel: 12, short: '1'}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
+      FILES: ${{ matrix.files }}
+      SHORT: ${{ matrix.short }}
       DYALOG_VERSION: 21.0.55109
       DYALOG_SHA256: 03d9dc2fa22fa434ea91a60a6d3af47674b907bba2db8c0f30b9276c8afe509a
     steps:

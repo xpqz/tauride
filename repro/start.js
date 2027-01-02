@@ -1,6 +1,7 @@
 // Starts the Dyalog interpreter many times as Ride does, and counts the starts that it does not
 // survive. Needs only Node 22 and an interpreter.
 //   node start.js <connect|http> <seconds> <parallel> [interpreter]
+// FILES=0: request no files but the page itself. SHORT=1: send only the five opening messages.
 // connect: RIDE_INIT=CONNECT, as the desktop app starts it. http: RIDE_INIT=HTTP, with a page's
 // requests for files before and while its WebSocket opens.
 const net = require('node:net');
@@ -12,7 +13,7 @@ const { spawn } = require('node:child_process');
 const [mode, seconds, parallel, exe = 'dyalog'] = process.argv.slice(2);
 const until = Date.now() + seconds * 1000;
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
-const count = { starts: 0, ready: 0, silent: 0 };
+const count = { starts: 0, ready: 0, silent: 0, silentBeforeIdentify: 0, portTaken: 0 };
 const crashes = [];
 const FIRST = [
   'SupportedProtocols=2', 'UsingProtocol=2', '["Identify",{"apiVersion":1,"identity":1}]',
@@ -53,7 +54,7 @@ async function once(n) {
   const gap = [0, 0, 20, 100][n % 4]; // the longest pause between two messages
   const talk = async (send) => {
     FIRST.forEach((x) => { note(`send ${x}`); send(x); });
-    for (const x of NEXT) { if (gap) await sleep(Math.random() * gap); note(`send ${x}`); send(x); }
+    for (const x of process.env.SHORT === '1' ? [] : NEXT) { if (gap) await sleep(Math.random() * gap); note(`send ${x}`); send(x); }
   };
   const port = await freePort();
   let server;
@@ -98,7 +99,7 @@ async function once(n) {
       const get = (x) => fetch(base + x).then((r) => r.arrayBuffer()).catch(() => null);
       while (!await get('') && Date.now() - t0 < 20000) await sleep(20);
       note('serving');
-      const files = ['index.html', 'style/ride.css', 'lib/jquery.min.js', 'src/init.js', 'src/ide.js', 'style/fonts/APL387.woff'];
+      const files = process.env.FILES === '0' ? [] : ['index.html', 'style/ride.css', 'lib/jquery.min.js', 'src/init.js', 'src/ide.js', 'style/fonts/APL387.woff'];
       const loads = Promise.all(files.map(get));
       if (n % 2) await loads;
       ws = new WebSocket(`ws://127.0.0.1:${port}`);
@@ -111,10 +112,12 @@ async function once(n) {
   // It can also end just after the first prompt.
   const last = first === 'ready' ? await Promise.race([ended, sleep(400).then(() => 'ready')]) : first;
   if (typeof last === 'string') count[last] += 1;
+  else if (/port \(\d+\) is not available/.test(out)) count.portTaken += 1;
   else {
     crashes.push(last);
     console.log(`#### CRASH start ${n}, gap ${gap}, after ${Date.now() - t0} ms: ${JSON.stringify(last)}\n${log.join('\n')}\n${out.slice(-300)}`);
   }
+  if (last === 'silent' && !/ReplyIdentify/.test(inbox)) count.silentBeforeIdentify += 1;
   if (last === 'silent') console.log(`#### SILENT start ${n}, gap ${gap}\n${log.join('\n')}`);
   try { process.kill(-child.pid, 'SIGKILL'); } catch { /* ended */ }
   await ended;
