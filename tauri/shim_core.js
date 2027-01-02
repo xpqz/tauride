@@ -328,6 +328,34 @@
     };
   };
 
+  // The click handlers of the application menus that a window makes. The menu on
+  // screen is replaced some time after its successor is made, or not at all if
+  // another window has the focus, and a click in it can arrive after that. So the
+  // handlers of a menu stay until the one after its successor is on screen.
+  const createAppMenus = () => {
+    const menus = new Map(); // by sequence number, which only grows
+    let shown = 0;
+    return {
+      add(seq) {
+        const clicks = new Map();
+        menus.set(seq, clicks);
+        return clicks;
+      },
+      // installed: whether the menu came on screen
+      settled(seq, installed) {
+        if (!installed) menus.delete(seq);
+        else if (seq > shown) {
+          [...menus.keys()].forEach((x) => { if (x < shown) menus.delete(x); });
+          shown = seq;
+        }
+      },
+      get(id) {
+        const clicks = [...menus.values()].find((x) => x.has(id));
+        return clicks && clicks.get(id);
+      },
+    };
+  };
+
   const api = {
     schemeUrl,
     SESSION_SPAN,
@@ -348,6 +376,7 @@
     installCopyGuard,
     createSocketClass,
     createOrderedSend,
+    createAppMenus,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.__rideShimCore = api;

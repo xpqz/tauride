@@ -237,6 +237,7 @@ These mostly concern the new desktop shell, the Monaco upgrade or features that 
 - Browser-only Ride: fonts and images load after the session connects. † [Tauride #278](https://github.com/xpqz/tauride/issues/278)
 - Pages are no longer drawn at a negative zoom on some Wayland desktops. [Tauride PR #171](https://github.com/xpqz/tauride/pull/171)
 - Silent expressions, such as those of menu items, no longer show in the Session after a reconnection. † [Tauride #381](https://github.com/xpqz/tauride/issues/381)
+- A click in the macOS menu bar is no longer lost while the menu is being updated. † [d1cf5360](https://github.com/xpqz/tauride/commit/d1cf53608470528770ef314ab857d0397a0048f8)
 
 Explain Last Error ([Tauride #145](https://github.com/xpqz/tauride/issues/145)) was added after 4.8.4 and removed before 4.8.5 ([Tauride #228](https://github.com/xpqz/tauride/issues/228)), so no release contains it.
 - Silent expressions, such as those of menu items, no longer wait for the next line after a line was skipped in the tracer or the SI Stack was clicked. † [Tauride #369](https://github.com/xpqz/tauride/issues/369)

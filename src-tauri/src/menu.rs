@@ -95,21 +95,22 @@ pub fn popup_menu<R: Runtime>(window: WebviewWindow<R>, items: Vec<Item>) -> Res
 }
 
 /// Electron's Menu.setApplicationMenu: the menu bar on macOS.
+/// Tells whether it was installed: only the session with the focus has its menu there.
 #[tauri::command]
 pub fn set_app_menu<R: Runtime>(
     app: tauri::AppHandle<R>,
     window: WebviewWindow<R>,
     mut items: Vec<Item>,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let Some(focused) = app.webview_windows().into_values()
-        .find(|window| window.is_focused().unwrap_or(false)) else { return Ok(()); };
-    if !owns_focused_window(window.label(), focused.label()) { return Ok(()); }
+        .find(|window| window.is_focused().unwrap_or(false)) else { return Ok(false); };
+    if !owns_focused_window(window.label(), focused.label()) { return Ok(false); }
     let url = focused.url().map_err(|e| e.to_string())?;
     filter_edit_accelerators(&mut items, &url);
     let built = build(&app, &items).map_err(|e| e.to_string())?;
     let refs: Vec<&dyn IsMenuItem<R>> = built.iter().map(|c| c.as_ref()).collect();
     let menu = Menu::with_items(&app, &refs).map_err(|e| e.to_string())?;
-    if !focused.is_focused().map_err(|e| e.to_string())? { return Ok(()); }
+    if !focused.is_focused().map_err(|e| e.to_string())? { return Ok(false); }
     app.set_menu(menu.clone()).map_err(|e| e.to_string())?;
     // macOS lists the open windows in its Window menu and adds its search
     // field to the Help menu. This must follow set_menu, which creates the
@@ -124,7 +125,7 @@ pub fn set_app_menu<R: Runtime>(
             }
         }
     }
-    Ok(())
+    Ok(true)
 }
 
 fn restore_checkbox<R: Runtime>(items: Vec<MenuItemKind<R>>, id: &str) -> tauri::Result<bool> {

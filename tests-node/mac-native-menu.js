@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const menuDsl = require('../src/menu_dsl');
+const { createAppMenus } = require('../tauri/shim_core');
 
 const root = process.env.TAURIDE_TEST_ROOT || path.resolve(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
@@ -81,7 +82,7 @@ function shimMenu() {
   const end = text.indexOf('  const shell =', begin);
   const context = vm.createContext({
     menuClicks: new Map(),
-    appClicks: new Map(),
+    appMenus: createAppMenus(),
     menuSeq: 0,
     window: { __TAURI_INTERNALS__: { metadata: { currentWindow: { label: 'w1000001' } } } },
     nodePlatform: 'darwin',

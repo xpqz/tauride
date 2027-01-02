@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { createAppMenus } = require('../tauri/shim_core');
 
 const root = process.env.TAURIDE_TEST_ROOT || path.resolve(__dirname, '..');
 const views = [
@@ -185,7 +186,7 @@ function shimMenu() {
   const invoked = [];
   const context = vm.createContext({
     menuClicks: clicks,
-    appClicks: new Map(),
+    appMenus: createAppMenus(),
     menuSeq: 0,
     window: { __TAURI_INTERNALS__: { metadata: { currentWindow: { label: 'main' } } } },
     nodePlatform: 'darwin',
