@@ -57,6 +57,15 @@ input,textarea,pre,tt{
   font-family:Roboto;
   font-size:14px;
 }
+// What is searched for is often APL. The mirror is Monaco's copy of the text, which gives the field
+// its height.
+#shc_sc,
+.diagnostic_find input,
+.monaco-editor .find-widget .monaco-inputbox > .ibwrapper > .input,
+.monaco-editor .find-widget .monaco-inputbox > .ibwrapper > .mirror{
+  font-family:@APL_FONT;
+  &::placeholder{font-family:Roboto;}
+}
 input,textarea,select,a{
   outline:0;
 }

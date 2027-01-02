@@ -116,6 +116,7 @@ What has changed since Tauride was forked from [Dyalog Ride](https://github.com/
 - The source of several functions is shown as code: with colours, folding, stops, and line numbers for the source and for each function. † [Tauride #442](https://github.com/xpqz/tauride/issues/442)
 - Show Value Tip shows the tip at the cursor. † [Tauride #272](https://github.com/xpqz/tauride/issues/272)
 - Outlining chevrons are smaller, in a narrower column, and are shown whole at large font sizes. † [Tauride #382](https://github.com/xpqz/tauride/issues/382)
+- Search and replace fields show what is typed in the APL font. † [Tauride #469](https://github.com/xpqz/tauride/issues/469)
 - Go to Line and the command palette: Escape no longer closes the editor too, and the arrow keys, Home, End, Tab, Select All and Undo work in the box, not in the editor behind it. † [Tauride #363](https://github.com/xpqz/tauride/issues/363)
 - Array notation is edited without a column for stops, traces and monitors. † [Tauride #365](https://github.com/xpqz/tauride/issues/365)
 - Typing in an editor or a tracer that does not take text says why. † [Tauride #434](https://github.com/xpqz/tauride/issues/434)
